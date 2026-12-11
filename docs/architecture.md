@@ -131,7 +131,7 @@ flowchart LR
 - **`ResourceDecoder` 경계 (`DQ-19`)**: `nltk-infra`는 문법(`cfg`, `pcfg`, `fcfg`)이나 논리식(`fol`, `val`) 파서를 알지 못합니다. 상위 크레이트가 `ResourceDecoder`를 구현하여 `DataFinder::load_with`에 전달함으로써 원본 `data ↔ grammar ↔ sem` 순환을 완전히 끊습니다.
 - **`HttpTransport` 경계 (`DQ-24`, `O-3`)**: `Downloader<T: HttpTransport>`는 구체적인 HTTP·TLS 클라이언트에 의존하지 않습니다. 기본 빌드에서는 `MemoryTransport`로 결정론적 오프라인 E2E 검증을 수행하고, 미연결 네트워크 경로는 `OfflineTransport`가 `NltkError::Unimplemented { deferred_id: "O-3", feature: "http_transport" }`를 반환하도록 명시적으로 봉인합니다.
 
-### 3.4 1계층 `nltk-core` 6개 모듈 경계, 내부 단방향 DAG 및 파사드 경로 연속성 (`DQ-27`~`DQ-48`)
+### 3.4 1계층 `nltk-core` 6개 모듈 경계, 내부 단방향 DAG 및 파사드 경로 연속성 (`DQ-27`~`DQ-49`)
 
 `crates/nltk-core`는 루트 워크스페이스의 4번째 멤버로 편성되어 `nltk -> nltk-core -> nltk-infra` 단방향 DAG를 유지하며, `core-1`과 `core-2` 전 구간에서 신규 외부 크레이트 0건(`DQ-28`, `DQ-41`)으로 순수 Rust 표준 라이브러리와 `nltk-infra`에만 의존합니다. 내부 6개 모듈(`probability`, `tree`, `dependency`, `logic`, `featstruct`, `grammar`) 또한 아래 단방향 DAG와 `ResourceDecoder` 5종 어댑터 경계를 준수합니다.
 
@@ -198,7 +198,7 @@ flowchart LR
 
 ### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 58건(`F-1`~`F-3`, `DQ-1`~`DQ-48`, `O-1`~`O-3`, 기각 4종)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 59건(`F-1`~`F-3`, `DQ-1`~`DQ-49`, `O-1`~`O-3`, 기각 4종)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
 
 ### 5.2 `cargo xtask ci` 5단계 품질 게이트
 

@@ -645,6 +645,30 @@
         "tests/core_facade.rs"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-49",
+      "title": "core-2 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "core-2 STOP-0에서 로컬 ../nltk-original/nltk/ 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) nltk_core::logic의 Type::from_string은 원본이 누락한 이벤트 타입 'v'를 포함해 'e', 't', 'v', '?', <a,b>를 모두 지원한다. 연산자 우선순위(1 \\ -> 2 - -> 3 APP -> 4 =/!= -> 5 exists/all/iota -> 6 & -> 7 | -> 8 -> -> 9 <->), 변수 4분류(Individual/Event/Function/Constant), IotaExpression, !=의 Negated(Equality) 탈당, variables()의 ?/@ 접두 상수 포함 규칙을 원본 패리티대로 구현한다. Expression의 PartialEq/Eq는 알파 동치(alpha-equivalence)를 기준으로 비교하고 Ord/PartialOrd/Hash도 Eq와 일관된 결정론적 정규 형태로 비교하며, 기본 상한 상수는 DEFAULT_MAX_LOGIC_DEPTH = 200, DEFAULT_MAX_LOGIC_NODES = 10_000, DEFAULT_MAX_BETA_STEPS = 1_000, DEFAULT_MAX_EXPR_NODES = 10_000으로 확정한다. (2) nltk_core::featstruct는 타 비-GUI 모듈이 실제로 참조하는 특수 키 2종(FeatKey::Type [*type*], FeatKey::Slash [*slash*])과 일반 키(FeatKey::Name(String)), 그리고 핵심 FeatValue 7종(None, Bool(bool), Int(i64), String(String), Variable(logic::Variable), Expression(logic::Expression), Ref(NodeId))을 구현하며, 타 비-GUI 모듈 참조가 0건인 RangeFeature·CustomFeatureValue·FeatureValueTuple/Set/Union/Concat은 core-2에서 제외하고 #[non_exhaustive] 확장 여지로 남긴다. (3) FeatStruct::from_string은 NP[NUM=sg], VP[+fin]/NP, (1)[a=1, b->(1)], S[SEM=<?vp(?np)>], 레거시 <app(?x, ?y)> 호환, +feat/-feat, *type*/*slash*, True/False/None, 정수, 이스케이프 포함 따옴표 문자열, FeatList([...])를 지원한다. *slash* 기본값은 Bool(false)로 취급해 NP[]/VP[]와 NP[]의 단일화가 Ok(None)을 반환하도록 하고, 단일화 종료 시 Expression 내부 variables()에 바인딩된 값을 포획 회피 치환한 뒤 simplify()를 적용한다. Display는 한 줄 콤팩트 표기, pformat은 다중 행 FVM 박스 표기를 제공하며, 기본 상한은 DEFAULT_MAX_FSTRUCT_DEPTH = 100, DEFAULT_MAX_FSTRUCT_NODES = 10_000, DEFAULT_MAX_UNIFY_STEPS = 100_000, UnifyConfig::default()는 rename_vars = true, allow_cycles = true(false 설정 시 순환을 Err(NltkError::Domain { module: \"featstruct\", .. })로 차단)로 확정한다. (4) nltk_core::grammar의 기본 상수를 PCFG::EPSILON = 0.01_f64, DEFAULT_CNF_PADDING = \"@$@\", DEFAULT_MAX_GRAMMAR_PRODUCTIONS = 100_000, DEFAULT_MAX_GRAMMAR_LINE_LEN = 65_536, DEFAULT_PROB_TOLERANCE = 0.01_f64, DEFAULT_MAX_DEP_TOKEN_LEN = 512(CWE-407 방어)로 확정한다. CFG::chomsky_normal_form(new_token_padding, flexible)은 순환 안전 remove_unitary_rules(CWE-835 방어)를 포함해 완전 구현하고, B -> 'b' | ''(빈 문자열 터미널)와 B -> 'b' |(빈 rhs)를 구분하며, Tree::productions()는 전위 순회(pre-order) 순서로 출력한다. ProbabilisticDependencyGrammar는 BTreeMap 기반 확률 분포로 contains 및 규칙 확률 조회를 제공한다. (5) ResourceDecoder 5종 어댑터(LogicDecoder, CfgDecoder, PcfgDecoder, FeatureGrammarDecoder, DependencyGrammarDecoder)는 모두 UTF-8 엄격 검증(유효하지 않은 바이트 시 NltkError::Serialization { format: \"utf-8\", .. } 반환, 암묵적 Latin-1 폴백 금지)과 Default/with_config 생성자를 제공한다. LogicDecoder는 read_logic 규약(# 주석 및 빈 줄 건너뛰기, Vec<Expression> 반환)을 따르고, 문법 디코더 4종은 from_string_with_config에 위임하며 원본 Chat80Repair 같은 특정 파일 SHA-256 하드코딩 패치는 도입하지 않는다. (6) 최상위 nltk 파사드(src/lib.rs)는 DQ-48 명세대로 pub mod featstruct, pub mod grammar, pub mod sem(내부 pub mod logic 및 직하 편의 기호 Expression, Variable, Type, LogicDecoder, read_logic)을 명시적 pub use로 개설하고, 루트(nltk::*) 편의 재노출은 DQ-48의 11종(FeatStruct, FeatDict, FeatList, Nonterminal, Production, ProbabilisticProduction, CFG, PCFG, FeatureGrammar, DependencyGrammar, induce_pcfg)으로 유지하며 unify·subsumes 등 동사형 자유 함수는 루트에 추가하지 않는다.",
+      "rationale": "core-2 STOP-0 원본 실측에서 확정된 논리식 타입·알파 동치·보안 상한, 피처 구조 특수 키·자질 값 범위와 단일화 규약, 문법 CNF·CWE-407/835 방어 및 전위 순회 Tree::productions(), ResourceDecoder 5종 UTF-8 엄격 검증, 그리고 최상위 파사드 재노출 경계를 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 core 아크를 공식 종결하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/logic/mod.rs",
+        "crates/nltk-core/src/logic/parser.rs",
+        "crates/nltk-core/src/featstruct/mod.rs",
+        "crates/nltk-core/src/featstruct/parser.rs",
+        "crates/nltk-core/src/featstruct/format.rs",
+        "crates/nltk-core/src/featstruct/unify.rs",
+        "crates/nltk-core/src/grammar/mod.rs",
+        "crates/nltk-core/src/grammar/parser.rs",
+        "crates/nltk-core/src/grammar/cnf.rs",
+        "crates/nltk-core/src/tree/mod.rs",
+        "src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
