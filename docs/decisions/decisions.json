@@ -6,11 +6,11 @@
       "title": "로컬 참조 원본 저장소 경로 및 STOP-0 기준선 실측 확정",
       "status": "active",
       "phase": "infra-1",
-      "decision": "로컬 읽기 전용 참조 원본 저장소 경로를 리포지토리 루트 기준 형제 디렉토리인 ../nltk-original/으로 지정한다. 해당 저장소의 정확한 Git 브랜치, 태그, 최신 커밋 해시는 infra-1 집행 시점의 STOP-0에서 실측하여 기록한다.",
+      "decision": "로컬 읽기 전용 참조 원본 저장소 경로를 리포지토리 루트 기준 형제 디렉토리인 ../nltk-original/으로 지정한다. 해당 저장소의 정확한 Git 브랜치, 태그, 최신 커밋 해시는 infra-1 집행 시점의 STOP-0에서 실측하여 기록한다. [infra-1 STOP-0 실측 보강(DQ-15): ../nltk-original/은 nltk/, nltk_contrib/, nltk_data/, wordnet/ 4개 저장소를 담는 상위 디렉토리이며, 실제 nltk/nltk Git 저장소는 ../nltk-original/nltk/에 위치한다(브랜치 develop, 태그 v3.10.4-111-gaf02250e5, 커밋 af02250e57016cfacfc89cd5da6ccfd02a69ee85).]",
       "rationale": "원본 저장소의 기준 커밋을 추정하지 않고 실측값으로 고정함으로써, 모든 후속 아크의 기능 및 경계 동작 패리티 대조 기준선을 명확하게 유지하기 위함이다.",
       "affects": [
         "GEMINI.md",
-        "../nltk-original/"
+        "../nltk-original/nltk/"
       ],
       "supersedes": []
     },
@@ -182,6 +182,22 @@
       "rationale": "Python의 import nltk와 최상위 편의 함수 호출 경험을 Rust에서도 자연스럽게 이어 가면서도, 원본의 네임스페이스 가림 결함(Issue #4044)을 원천 차단하기 위함이다.",
       "affects": [
         "src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-15",
+      "title": "infra-1 STOP-0 원본 실측 기준선 및 세부 경계 규칙 보강",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "infra-1 STOP-0에서 로컬 원본 저장소를 실측한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) ../nltk-original/은 nltk/, nltk_contrib/, nltk_data/, wordnet/ 4개 저장소를 담는 상위 디렉토리이며 실제 nltk/nltk Git 저장소는 ../nltk-original/nltk/에 위치한다(브랜치 develop, 태그 v3.10.4-111-gaf02250e5, 커밋 af02250e57016cfacfc89cd5da6ccfd02a69ee85). (2) nltk_infra::util::choose는 원본 nltk.util.choose(n, k)의 이항 계수 패리티를 우선하여 pub fn choose(n: usize, k: usize) -> Result<u128>로 구현하며, k > n이면 Ok(0), k == 0 || k == n이면 Ok(1), u128 오버플로 시 NltkError::InvalidArgument를 반환한다. (3) nltk_infra::redos::RedosLimits::default()의 기본 상수 4종을 DEFAULT_MAX_PATTERN_LEN = 100_000, DEFAULT_MAX_INPUT_LEN = 1_048_576, DEFAULT_COMPILED_SIZE_LIMIT = 10 * 1024 * 1024, DEFAULT_DFA_SIZE_LIMIT = 2 * 1024 * 1024로 확정한다. (4) everygrams의 시작 위치 우선 출력 순서를 유지하고 CWE-770 방어 상한인 MAX_EVERYGRAMS_DEFAULT_LEN = 256과 MAX_SKIPGRAMS_COMBINATIONS_PER_WINDOW = 1_000_000을 도입하여 초과 시 NltkError::InvalidArgument를 반환한다. (5) pathsec::validate_archive_member_path에 공백 전용 문자열, ASCII 제어 문자(< 0x20 및 0x7F), 경로 세그먼트 후행 마침표와 공백, Windows 예약 장치명(CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM1~COM9, LPT1~LPT9 및 확장자 포함 변형) 차단을 추가하여 SecurityErrorKind::InvalidArchiveEntry로 거부한다. (6) infra-1 구현 범위는 DQ-9와 DQ-10의 기호로 한정하고 LazyIteratorList, Trie, Index, acyclic_*, edge_closure, unweighted_minimum_spanning_* 등은 후속 페이즈와 아크로 이관하며, ConcordanceIndex·ContextIndex·TokenSearcher가 nltk/util.py가 아니라 nltk/text.py 소속임을 실측 사실로 기록한다.",
+      "rationale": "infra-1 STOP-0 실측으로 확인된 원본 저장소 구조, 이항 계수 시그니처, CWE-770 및 경로 보안 상한, 모듈 소속 사실을 결정 원장에 정본으로 고정하여 코드와 원장 사이의 불일치를 제거하기 위함이다.",
+      "affects": [
+        "GEMINI.md",
+        "crates/nltk-infra/src/collections.rs",
+        "crates/nltk-infra/src/util.rs",
+        "crates/nltk-infra/src/pathsec.rs",
+        "crates/nltk-infra/src/redos.rs"
       ],
       "supersedes": []
     }
