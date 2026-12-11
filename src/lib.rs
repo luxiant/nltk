@@ -325,3 +325,50 @@ pub mod collocations {
         TrigramCollocationFinder,
     };
 }
+
+/// Safe thread-safe corpus readers, pure-Rust encodings, lazy views, and stateless corpus loaders.
+pub mod corpus {
+    // DD:DQ-81 — Explicitly re-export 2-tier stateless corpus loaders without wildcard re-exports.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_corpus::{
+        brown, brown_with_finder, cmudict, cmudict_with_finder, conll2000, conll2000_with_finder,
+        conll2002, conll2002_with_finder, dependency_treebank, dependency_treebank_with_finder,
+        gutenberg, gutenberg_with_finder, knbc, knbc_with_finder, movie_reviews,
+        movie_reviews_with_finder, names, names_with_finder, opinion_lexicon,
+        opinion_lexicon_with_finder, qc, qc_with_finder, reuters, reuters_with_finder,
+        sentence_polarity, sentence_polarity_with_finder, shakespeare, shakespeare_with_finder,
+        stopwords, stopwords_with_finder, subjectivity, subjectivity_with_finder, swadesh,
+        swadesh_with_finder, treebank, treebank_chunk, treebank_chunk_with_finder, treebank_raw,
+        treebank_raw_with_finder, treebank_with_finder, twitter_samples,
+        twitter_samples_with_finder, words, words_with_finder,
+    };
+
+    /// Standard corpus reader traits, block utilities, encodings, limits, and concrete readers.
+    pub mod reader {
+        // DD:DQ-81 — Explicitly re-export corpus-1 common types and confirmed readers under nltk::corpus::reader.
+        pub use nltk_corpus::encoding::{CorpusEncoding, EncodingSpec};
+        pub use nltk_corpus::limits::{
+            CorpusLimits, DEFAULT_CORPUS_MAX_FILE_BYTES, DEFAULT_CORPUS_MAX_FILES,
+            DEFAULT_CORPUS_MAX_LINE_BYTES, DEFAULT_CORPUS_MAX_XML_BYTES,
+            DEFAULT_CORPUS_MAX_XML_DEPTH,
+        };
+        pub use nltk_corpus::reader::{
+            BracketParseCorpusReader, BracketParseOptions, CMUDictCorpusReader,
+            CategorizedBracketParseCorpusReader, CategorizedCorpusReader,
+            CategorizedPlaintextCorpusReader, CategorizedSentencesCorpusReader,
+            CategorizedTaggedCorpusReader, CategoryMap, CategorySource, ChunkNode, ChunkTree,
+            ChunkedCorpusReader, ChunkedOptions, ChunkedParaSplit, ChunkedSentSplit,
+            ConllChunkCorpusReader, ConllChunkNode, ConllChunkTree, ConllColumn, ConllCorpusReader,
+            ConllOptions, CorpusBase, CorpusBlockIter, CorpusFilter, CorpusReader, CorpusRoot,
+            CorpusView, DependencyCorpusReader, DetectBlocks, FileIdSpec, IobToken,
+            KNBCorpusReader, KnbMorph, OpinionLexiconCorpusReader, PlaintextCorpusReader,
+            PlaintextOptions, SrlSpan, StopwordsCorpusReader, StringCategoryCorpusReader,
+            SwadeshCorpusReader, TaggedCorpusReader, TaggedOptions, TaggedWord,
+            TwitterCorpusReader, WordListCorpusReader, XMLCorpusReader, curly_variants,
+            default_knbc_morphs2str, read_blankline_block, read_blankline_block_with_limit,
+            read_line_block, read_line_block_with_limit, read_regexp_block, read_sexpr_block,
+            read_whitespace_block, read_wordpunct_block, str2tuple,
+            tagged_treebank_para_block_reader, tagstr2tree, tuple2str,
+        };
+    }
+}

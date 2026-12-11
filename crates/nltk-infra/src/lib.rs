@@ -12,8 +12,6 @@
 mod archive;
 // DD:DQ-23 — Keep pure-Rust SHA-256 and MD5 checksum helpers behind a private adapter.
 mod checksum;
-// DD:DQ-22 — Keep pure-Rust safe XML parser behind a private adapter.
-mod xml;
 
 pub mod collections;
 pub mod data;
@@ -24,6 +22,8 @@ pub mod pathsec;
 pub mod redos;
 pub mod tabdata;
 pub mod util;
+// DD:DQ-72 — Promote pure-Rust safe XML parser to a public nltk-infra module without exposing it on the top-level nltk facade.
+pub mod xml;
 
 // DD:DQ-21 — Re-export ArchiveLimits and its default bounds at the crate root without leaking zip types.
 pub use crate::archive::{

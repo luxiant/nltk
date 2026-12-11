@@ -181,10 +181,10 @@ pub fn parse_index_xml(xml_input: &str) -> Result<DownloadIndex> {
 
     let mut index = DownloadIndex::default();
 
-    for section in &root.children {
+    for section in root.children_elements() {
         match section.name.as_str() {
             "packages" => {
-                for pkg_el in &section.children {
+                for pkg_el in section.children_elements() {
                     if pkg_el.name != "package" {
                         continue;
                     }
@@ -199,7 +199,7 @@ pub fn parse_index_xml(xml_input: &str) -> Result<DownloadIndex> {
                 }
             }
             "collections" => {
-                for col_el in &section.children {
+                for col_el in section.children_elements() {
                     if col_el.name != "collection" {
                         continue;
                     }
@@ -299,7 +299,7 @@ fn parse_collection_element(el: &XmlElement) -> Result<Collection> {
     let name = attrs.remove("name").unwrap_or_else(|| id.clone());
 
     let mut packages = Vec::new();
-    for child in &el.children {
+    for child in el.children_elements() {
         if child.name == "item"
             && let Some(reference) = child.attributes.get("ref")
             && !reference.is_empty()

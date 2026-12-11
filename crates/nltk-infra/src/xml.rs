@@ -1,4 +1,4 @@
-//! Pure-Rust safe lightweight XML parser for NLTK data index documents.
+//! Pure-Rust safe lightweight XML parser for NLTK data indexes and XML corpora.
 //!
 //! Defends against XXE, entity expansion (billion laughs), DTD declarations, and unbounded
 //! document size or element nesting without depending on external XML crates.
@@ -8,30 +8,188 @@ use std::collections::BTreeMap;
 use crate::error::{NltkError, Result, SecurityErrorKind};
 
 // DD:DQ-22 — Bound XML input size and element nesting depth to prevent XML DoS attacks.
-/// Default maximum byte length accepted by the internal safe XML parser (8 MiB).
+/// Default maximum byte length accepted by the safe XML parser (8 MiB).
 pub const DEFAULT_MAX_XML_BYTES: usize = 8 * 1024 * 1024;
 
-/// Default maximum element nesting depth accepted by the internal safe XML parser.
+/// Default maximum element nesting depth accepted by the safe XML parser.
 pub const DEFAULT_MAX_XML_DEPTH: usize = 32;
 
-/// Parsed XML element node with deterministically ordered attributes.
+// DD:DQ-16 — Provide Default and builder-style setters on public configuration types.
+// DD:DQ-72 — Configure byte and nesting depth ceilings via XmlParseConfig.
+/// Configuration governing resource ceilings for [`parse_xml_with_config`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct XmlParseConfig {
+    /// Maximum XML document byte length permitted.
+    pub max_bytes: usize,
+    /// Maximum element nesting depth permitted.
+    pub max_depth: usize,
+}
+
+impl Default for XmlParseConfig {
+    fn default() -> Self {
+        Self {
+            max_bytes: DEFAULT_MAX_XML_BYTES,
+            max_depth: DEFAULT_MAX_XML_DEPTH,
+        }
+    }
+}
+
+impl XmlParseConfig {
+    /// Create a default [`XmlParseConfig`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Override the maximum accepted document byte size.
+    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_bytes = max_bytes;
+        self
+    }
+
+    /// Override the maximum accepted element nesting depth.
+    pub fn with_max_depth(mut self, max_depth: usize) -> Self {
+        self.max_depth = max_depth;
+        self
+    }
+}
+
+// DD:DQ-16 — Mark extensible public enums as #[non_exhaustive].
+// DD:DQ-72 — Preserve mixed element and text child ordering via XmlNode.
+/// Child node inside an [`XmlElement`], preserving document order for mixed content.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct XmlElement {
-    pub(crate) name: String,
-    pub(crate) attributes: BTreeMap<String, String>,
-    pub(crate) children: Vec<XmlElement>,
-    pub(crate) text: String,
+#[non_exhaustive]
+pub enum XmlNode {
+    /// Nested child XML element.
+    Element(XmlElement),
+    /// Decoded character data or CDATA text segment.
+    Text(String),
+}
+
+// DD:DQ-72 — Expose XmlElement publicly with deterministic attributes and mixed-content nodes.
+/// Parsed XML element node with deterministically ordered attributes and child nodes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XmlElement {
+    /// Element tag name.
+    pub name: String,
+    /// Attributes sorted deterministically by attribute name.
+    pub attributes: BTreeMap<String, String>,
+    /// Ordered child elements and text nodes.
+    pub nodes: Vec<XmlNode>,
+}
+
+impl XmlElement {
+    /// Look up an attribute value by name.
+    pub fn attr(&self, name: &str) -> Option<&str> {
+        self.attributes.get(name).map(String::as_str)
+    }
+
+    /// Iterate over direct child [`XmlElement`] nodes in document order.
+    pub fn children_elements(&self) -> impl Iterator<Item = &XmlElement> {
+        self.nodes.iter().filter_map(|node| match node {
+            XmlNode::Element(el) => Some(el),
+            XmlNode::Text(_) => None,
+        })
+    }
+
+    /// Return the concatenation of direct child text nodes of this element only.
+    pub fn direct_text(&self) -> String {
+        let mut out = String::new();
+        for node in &self.nodes {
+            if let XmlNode::Text(text) = node {
+                out.push_str(text);
+            }
+        }
+        out
+    }
+
+    /// Collect references to all text nodes in this subtree in document order.
+    pub fn text_nodes(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        let mut stack: Vec<&XmlNode> = self.nodes.iter().rev().collect();
+        while let Some(node) = stack.pop() {
+            match node {
+                XmlNode::Text(text) => out.push(text.as_str()),
+                XmlNode::Element(el) => {
+                    for child in el.nodes.iter().rev() {
+                        stack.push(child);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Concatenate all text content across this element and its descendants in document order.
+    pub fn text_content(&self) -> String {
+        let mut out = String::new();
+        for piece in self.text_nodes() {
+            out.push_str(piece);
+        }
+        out
+    }
+
+    // DD:DQ-72 — Support deterministic slash-separated element path queries with `*` wildcards.
+    /// Find all descendant elements matching a slash-separated path (for example,
+    /// `"PERSONAE/PERSONA"` or `"*/*/*/SPEAKER"`), returning them in document order.
+    pub fn find_all<'a>(&'a self, path: &str) -> Vec<&'a XmlElement> {
+        let segments: Vec<&str> = path.split('/').collect();
+        if segments.is_empty() || segments.iter().any(|seg| seg.is_empty()) {
+            return Vec::new();
+        }
+
+        let mut current: Vec<&'a XmlElement> = vec![self];
+        for seg in segments {
+            let mut next = Vec::new();
+            for el in current {
+                for child in el.children_elements() {
+                    if seg == "*" || child.name == seg {
+                        next.push(child);
+                    }
+                }
+            }
+            current = next;
+            if current.is_empty() {
+                break;
+            }
+        }
+        current
+    }
+
+    /// Find the first descendant element matching a slash-separated path.
+    pub fn find<'a>(&'a self, path: &str) -> Option<&'a XmlElement> {
+        self.find_all(path).into_iter().next()
+    }
 }
 
 // DD:DQ-22 — Parse XML strictly in safe Rust while rejecting DTD, ENTITY, and external references.
+// DD:DQ-72 — Expose parse_xml and parse_xml_with_config for corpus readers and index loading.
 /// Parse an XML document into a single root [`XmlElement`] under byte and depth limits.
-pub(crate) fn parse_xml(input: &str, max_bytes: usize, max_depth: usize) -> Result<XmlElement> {
-    if input.len() > max_bytes {
+pub fn parse_xml(input: &str, max_bytes: usize, max_depth: usize) -> Result<XmlElement> {
+    parse_xml_with_config(
+        input,
+        &XmlParseConfig {
+            max_bytes,
+            max_depth,
+        },
+    )
+}
+
+/// Parse an XML document into a single root [`XmlElement`] using [`XmlParseConfig`].
+pub fn parse_xml_with_config(input: &str, config: &XmlParseConfig) -> Result<XmlElement> {
+    if config.max_depth == 0 {
+        return Err(NltkError::invalid_argument(
+            "max_depth",
+            "XML max_depth must be at least 1",
+        ));
+    }
+
+    if input.len() > config.max_bytes {
         return Err(NltkError::security_violation(
             SecurityErrorKind::UnsafeXml,
             format!(
-                "XML document size {} bytes exceeds maximum allowed ({max_bytes} bytes)",
-                input.len()
+                "XML document size {} bytes exceeds maximum allowed ({} bytes)",
+                input.len(),
+                config.max_bytes
             ),
         ));
     }
@@ -47,7 +205,7 @@ pub(crate) fn parse_xml(input: &str, max_bytes: usize, max_depth: usize) -> Resu
     let mut parser = XmlParser {
         src: trimmed,
         pos: 0,
-        max_depth,
+        max_depth: config.max_depth,
     };
 
     parser.skip_prolog()?;
@@ -196,8 +354,7 @@ impl<'a> XmlParser<'a> {
                 return Ok(XmlElement {
                     name,
                     attributes,
-                    children: Vec::new(),
-                    text: String::new(),
+                    nodes: Vec::new(),
                 });
             }
             if self.rest().starts_with('>') {
@@ -230,8 +387,7 @@ impl<'a> XmlParser<'a> {
             }
         }
 
-        let mut children = Vec::new();
-        let mut text = String::new();
+        let mut nodes = Vec::new();
 
         loop {
             if self.is_eof() {
@@ -264,25 +420,24 @@ impl<'a> XmlParser<'a> {
                 self.skip_processing_instruction()?;
             } else if self.rest().starts_with("<![CDATA[") {
                 let cdata = self.parse_cdata()?;
-                text.push_str(&cdata);
+                push_text_node(&mut nodes, cdata);
             } else if self.rest().starts_with("<!") {
                 return Err(self.reject_forbidden_declaration());
             } else if self.rest().starts_with('<') {
-                children.push(self.parse_element(depth + 1)?);
+                nodes.push(XmlNode::Element(self.parse_element(depth + 1)?));
             } else {
                 let next_lt = self.rest().find('<').unwrap_or(self.rest().len());
                 let raw_text = &self.rest()[..next_lt];
                 self.pos += next_lt;
                 let decoded = decode_entities(raw_text)?;
-                text.push_str(&decoded);
+                push_text_node(&mut nodes, decoded);
             }
         }
 
         Ok(XmlElement {
             name,
             attributes,
-            children,
-            text,
+            nodes,
         })
     }
 
@@ -358,6 +513,17 @@ impl<'a> XmlParser<'a> {
         }
         self.pos += end + 1;
         decode_entities(raw)
+    }
+}
+
+fn push_text_node(nodes: &mut Vec<XmlNode>, text: String) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(XmlNode::Text(prev)) = nodes.last_mut() {
+        prev.push_str(&text);
+    } else {
+        nodes.push(XmlNode::Text(text));
     }
 }
 
@@ -485,16 +651,43 @@ mod tests {
 
         let root = parse_xml(doc, DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH).unwrap();
         assert_eq!(root.name, "nltk_data");
-        assert_eq!(root.children.len(), 1);
-        let pkg = &root.children[0].children[0];
+        let sections: Vec<&XmlElement> = root.children_elements().collect();
+        assert_eq!(sections.len(), 1);
+        let pkgs: Vec<&XmlElement> = sections[0].children_elements().collect();
+        let pkg = pkgs[0];
+        assert_eq!(pkg.attr("id"), Some("cess_cat"));
+        assert_eq!(pkg.attr("name"), Some("Mart\u{00ed} & Taul\u{00e9} <2007>"));
+    }
+
+    #[test]
+    fn preserves_mixed_content_cdata_and_path_queries() {
+        let doc = r#"<PLAY>
+  <TITLE>A Midsummer Night&apos;s Dream</TITLE>
+  <PERSONAE>
+    <PERSONA>THESEUS, Duke of Athens.</PERSONA>
+  </PERSONAE>
+  <ACT><SCENE><SPEECH><SPEAKER>PUCK</SPEAKER><LINE>Lord, <![CDATA[<what>]]> <EM>fools</EM> these mortals be!</LINE></SPEECH></SCENE></ACT>
+</PLAY>"#;
+        let root = parse_xml_with_config(doc, &XmlParseConfig::default()).unwrap();
         assert_eq!(
-            pkg.attributes.get("id").map(String::as_str),
-            Some("cess_cat")
+            root.find("TITLE").map(XmlElement::text_content).as_deref(),
+            Some("A Midsummer Night's Dream")
         );
-        assert_eq!(
-            pkg.attributes.get("name").map(String::as_str),
-            Some("Mart\u{00ed} & Taul\u{00e9} <2007>")
-        );
+        let personae: Vec<String> = root
+            .find_all("PERSONAE/PERSONA")
+            .into_iter()
+            .map(XmlElement::text_content)
+            .collect();
+        assert_eq!(personae, vec!["THESEUS, Duke of Athens."]);
+        let speakers: Vec<String> = root
+            .find_all("*/*/*/SPEAKER")
+            .into_iter()
+            .map(XmlElement::text_content)
+            .collect();
+        assert_eq!(speakers, vec!["PUCK"]);
+        let line = root.find("ACT/SCENE/SPEECH/LINE").unwrap();
+        assert_eq!(line.text_content(), "Lord, <what> fools these mortals be!");
+        assert_eq!(line.nodes.len(), 3);
     }
 
     #[test]

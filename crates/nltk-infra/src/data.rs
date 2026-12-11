@@ -1,12 +1,13 @@
 //! Thread-safe NLTK resource locator, path pointers, and format decoder inversion boundary.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use crate::archive;
 use crate::error::{NltkError, Result, SecurityErrorKind};
-use crate::pathsec::{SafePath, SafeRoot};
+use crate::pathsec::{SafePath, SafeRoot, validate_archive_member_path};
 
 // DD:DQ-21 — Re-export ArchiveLimits and default bounds without exposing external zip crate types.
 pub use crate::archive::{
@@ -85,6 +86,12 @@ pub struct FileSystemPathPointer {
 }
 
 impl FileSystemPathPointer {
+    // DD:DQ-72 — Construct a FileSystemPathPointer from a verified SafePath.
+    /// Construct a pointer wrapping an already-validated [`SafePath`].
+    pub fn from_safe_path(path: SafePath) -> Self {
+        Self { path }
+    }
+
     /// Borrow the verified filesystem path.
     pub fn path(&self) -> &Path {
         self.path.as_path()
@@ -118,6 +125,13 @@ impl FileSystemPathPointer {
             )
         })
     }
+
+    // DD:DQ-72 — Enumerate validated relative files under a filesystem corpus directory.
+    /// Enumerate regular files under this directory in deterministic `/`-normalized sorted order.
+    pub fn list_files(&self, max_files: usize) -> Result<Vec<String>> {
+        let root = SafeRoot::new(self.path.as_path())?;
+        list_dir_files(&root, max_files)
+    }
 }
 
 // DD:DQ-20 — Represent verified ZIP archive member pointers backed by SafePath.
@@ -129,6 +143,35 @@ pub struct ZipFilePathPointer {
 }
 
 impl ZipFilePathPointer {
+    // DD:DQ-72 — Construct a ZipFilePathPointer from a verified archive SafePath and optional prefix.
+    /// Construct a validated ZIP pointer for `archive_path` and optional internal `entry` prefix.
+    pub fn new(archive_path: SafePath, entry: impl Into<String>) -> Result<Self> {
+        let raw_entry = entry.into();
+        let trimmed = raw_entry.trim_matches('/');
+        let normalized = if trimmed.is_empty() {
+            String::new()
+        } else {
+            let validated = validate_archive_member_path(trimmed)?;
+            let mut parts = Vec::new();
+            for comp in validated.components() {
+                if let Component::Normal(os) = comp {
+                    let seg = os.to_str().ok_or_else(|| {
+                        NltkError::security_violation(
+                            SecurityErrorKind::InvalidArchiveEntry,
+                            format!("non-UTF-8 archive member `{raw_entry}`"),
+                        )
+                    })?;
+                    parts.push(seg);
+                }
+            }
+            parts.join("/")
+        };
+        Ok(Self {
+            archive_path,
+            entry: normalized,
+        })
+    }
+
     /// Borrow the verified filesystem path of the enclosing `.zip` archive.
     pub fn archive_path(&self) -> &Path {
         self.archive_path.as_path()
@@ -157,6 +200,43 @@ impl ZipFilePathPointer {
                 ),
             )
         })
+    }
+
+    // DD:DQ-72 — Join a validated relative member path under this ZIP directory pointer.
+    /// Join a validated relative member path onto this ZIP pointer.
+    pub fn join(&self, relative: &str) -> Result<Self> {
+        let validated = validate_archive_member_path(relative)?;
+        let mut parts = Vec::new();
+        for comp in validated.components() {
+            if let Component::Normal(os) = comp {
+                let seg = os.to_str().ok_or_else(|| {
+                    NltkError::security_violation(
+                        SecurityErrorKind::InvalidArchiveEntry,
+                        format!("non-UTF-8 archive member `{relative}`"),
+                    )
+                })?;
+                parts.push(seg);
+            }
+        }
+        let rel_norm = parts.join("/");
+        let base = self.entry.trim_matches('/');
+        let joined = if base.is_empty() {
+            rel_norm
+        } else if rel_norm.is_empty() {
+            base.to_owned()
+        } else {
+            format!("{base}/{rel_norm}")
+        };
+        Ok(Self {
+            archive_path: self.archive_path.clone(),
+            entry: joined,
+        })
+    }
+
+    // DD:DQ-72 — Enumerate validated relative files under this ZIP entry prefix deterministically.
+    /// Enumerate regular files under this ZIP prefix in deterministic `/`-normalized sorted order.
+    pub fn list_files(&self, limits: &ArchiveLimits, max_files: usize) -> Result<Vec<String>> {
+        list_zip_files(self.archive_path.as_path(), &self.entry, limits, max_files)
     }
 }
 
@@ -737,6 +817,102 @@ fn push_unique_path(list: &mut Vec<PathBuf>, path: PathBuf) {
     }
 }
 
+// DD:DQ-72 — Enumerate regular files inside SafeRoot deterministically while skipping escaping symlinks.
+/// Recursively enumerate regular files inside `root` in deterministic `/`-normalized sorted order.
+///
+/// Symbolic links that resolve outside `root` (or broken symlinks) are skipped during enumeration
+/// while direct access through [`SafeRoot::resolve`] still rejects them with
+/// [`SecurityErrorKind::SymlinkEscape`]. Fails with [`NltkError::InvalidArgument`] if the file
+/// count exceeds `max_files`.
+pub fn list_dir_files(root: &SafeRoot, max_files: usize) -> Result<Vec<String>> {
+    let mut files = BTreeSet::new();
+    let mut visited_dirs = BTreeSet::new();
+    visited_dirs.insert(root.as_path().to_path_buf());
+    let mut stack: Vec<(PathBuf, String)> = vec![(root.as_path().to_path_buf(), String::new())];
+
+    while let Some((dir_path, rel_prefix)) = stack.pop() {
+        let entries = fs::read_dir(&dir_path).map_err(|err| {
+            NltkError::io(format!("listing directory `{}`", dir_path.display()), err)
+        })?;
+
+        let mut dir_items: Vec<(String, PathBuf)> = Vec::new();
+        for item in entries {
+            let entry = item.map_err(|err| {
+                NltkError::io(
+                    format!("reading directory entry in `{}`", dir_path.display()),
+                    err,
+                )
+            })?;
+            let Some(name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+                continue;
+            };
+            dir_items.push((name, entry.path()));
+        }
+        dir_items.sort_by(|a, b| a.0.cmp(&b.0));
+
+        for (name, _full_path) in dir_items {
+            if name == ".svn" {
+                continue;
+            }
+            let rel_str = if rel_prefix.is_empty() {
+                name
+            } else {
+                format!("{rel_prefix}/{name}")
+            };
+
+            let resolved = match root.resolve(&rel_str) {
+                Ok(safe) => safe,
+                Err(NltkError::SecurityViolation {
+                    kind: SecurityErrorKind::SymlinkEscape,
+                    ..
+                }) => {
+                    continue;
+                }
+                Err(err) => return Err(err),
+            };
+
+            let meta = match fs::metadata(resolved.as_path()) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+
+            if meta.is_dir() {
+                if let Ok(canon) = fs::canonicalize(resolved.as_path())
+                    && canon.starts_with(root.as_path())
+                    && visited_dirs.insert(canon.clone())
+                {
+                    stack.push((canon, rel_str));
+                }
+            } else if meta.is_file() {
+                files.insert(rel_str);
+                if files.len() > max_files {
+                    return Err(NltkError::invalid_argument(
+                        "max_files",
+                        format!(
+                            "directory `{}` file count exceeds maximum allowed ({max_files})",
+                            root.as_path().display()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(files.into_iter().collect())
+}
+
+// DD:DQ-72 — Enumerate validated regular files inside a ZIP archive under `prefix` deterministically.
+/// Enumerate regular files under `prefix` inside `zip_path` in deterministic `/`-normalized sorted
+/// order, enforcing `limits` and `max_files`.
+pub fn list_zip_files(
+    zip_path: &Path,
+    prefix: &str,
+    limits: &ArchiveLimits,
+    max_files: usize,
+) -> Result<Vec<String>> {
+    archive::list_files_under_prefix(zip_path, prefix, limits, max_files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -971,5 +1147,42 @@ mod tests {
         ));
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn list_dir_and_zip_files_enforce_order_limits_and_symlink_safety() {
+        let base = temp_dir("list_files");
+        let corpus_dir = base.join("corpus");
+        fs::create_dir_all(corpus_dir.join("sub")).unwrap();
+        fs::write(corpus_dir.join("b.txt"), b"b").unwrap();
+        fs::write(corpus_dir.join("sub/a.txt"), b"a").unwrap();
+
+        let outside = temp_dir("list_outside");
+        fs::write(outside.join("secret.txt"), b"secret").unwrap();
+
+        #[cfg(unix)]
+        {
+            let _ = std::os::unix::fs::symlink(&outside, corpus_dir.join("escape_link"));
+        }
+
+        let safe_root = SafeRoot::new(&corpus_dir).unwrap();
+        let listed = list_dir_files(&safe_root, 100).unwrap();
+        assert_eq!(listed, vec!["b.txt", "sub/a.txt"]);
+
+        let limit_err = list_dir_files(&safe_root, 1).unwrap_err();
+        assert!(matches!(limit_err, NltkError::InvalidArgument { .. }));
+
+        let zip_bytes = build_test_zip(&[
+            ("pkg/sub/z.txt", b"z"),
+            ("pkg/a.txt", b"a"),
+            ("other/x.txt", b"x"),
+        ]);
+        let zip_path = base.join("pkg.zip");
+        fs::write(&zip_path, &zip_bytes).unwrap();
+        let zip_listed = list_zip_files(&zip_path, "pkg", &ArchiveLimits::default(), 100).unwrap();
+        assert_eq!(zip_listed, vec!["a.txt", "sub/z.txt"]);
+
+        let _ = fs::remove_dir_all(&base);
+        let _ = fs::remove_dir_all(&outside);
     }
 }

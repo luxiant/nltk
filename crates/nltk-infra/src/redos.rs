@@ -148,6 +148,17 @@ impl BoundedRegex {
         self.check_input_len(text)?;
         Ok(self.regex.split(text).collect())
     }
+
+    // DD:DQ-13 — Expose bounded capture-group extraction without leaking regex::Captures.
+    /// Return the matched slice for capture `group` (1-indexed) of the first match in `text`.
+    pub fn capture_group<'a>(&self, text: &'a str, group: usize) -> Result<Option<&'a str>> {
+        self.check_input_len(text)?;
+        Ok(self
+            .regex
+            .captures(text)
+            .and_then(|caps| caps.get(group))
+            .map(|m| m.as_str()))
+    }
 }
 
 #[cfg(test)]

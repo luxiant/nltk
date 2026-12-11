@@ -216,6 +216,80 @@ pub(crate) fn list_file_entries_with_sizes(
     Ok(files)
 }
 
+// DD:DQ-72 — List validated relative regular-file paths under a ZIP prefix deterministically.
+/// List all validated non-directory member paths under `prefix` inside `zip_path` using `/`
+/// separators in deterministic sorted order, bounded by `limits` and `max_files`.
+pub(crate) fn list_files_under_prefix(
+    zip_path: &Path,
+    prefix: &str,
+    limits: &ArchiveLimits,
+    max_files: usize,
+) -> Result<Vec<String>> {
+    let trimmed_prefix = prefix.trim_matches('/');
+    let prefix_path = if trimmed_prefix.is_empty() {
+        None
+    } else {
+        Some(validate_archive_member_path(trimmed_prefix)?)
+    };
+
+    let mut archive = open_zip_file(zip_path)?;
+    check_entry_count(archive.len(), limits)?;
+
+    let mut rel_files = BTreeSet::new();
+    for idx in 0..archive.len() {
+        let entry = archive.by_index(idx).map_err(|err| {
+            NltkError::serialization("zip", format!("reading zip entry {idx}: {err}"))
+        })?;
+        let raw_name = entry_name(&entry, idx)?;
+        let validated = validate_archive_member_path(&raw_name)?;
+        if entry.is_symlink() {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::InvalidArchiveEntry,
+                format!("symbolic link entry `{raw_name}` is forbidden in zip archive"),
+            ));
+        }
+        if entry.is_dir() {
+            continue;
+        }
+
+        let rel_path = match &prefix_path {
+            Some(base) => match validated.strip_prefix(base) {
+                Ok(stripped) if !stripped.as_os_str().is_empty() => stripped.to_path_buf(),
+                _ => continue,
+            },
+            None => validated,
+        };
+
+        let mut parts = Vec::new();
+        for comp in rel_path.components() {
+            if let Component::Normal(os) = comp {
+                let s = os.to_str().ok_or_else(|| {
+                    NltkError::security_violation(
+                        SecurityErrorKind::InvalidArchiveEntry,
+                        format!("non-UTF-8 archive member `{raw_name}`"),
+                    )
+                })?;
+                parts.push(s);
+            }
+        }
+        if parts.is_empty() {
+            continue;
+        }
+        rel_files.insert(parts.join("/"));
+        if rel_files.len() > max_files {
+            return Err(NltkError::invalid_argument(
+                "max_files",
+                format!(
+                    "archive `{}` file count exceeds maximum allowed ({max_files})",
+                    zip_path.display()
+                ),
+            ));
+        }
+    }
+
+    Ok(rel_files.into_iter().collect())
+}
+
 // DD:DQ-21 — Check whether a validated file or directory prefix exists inside a ZIP archive.
 /// Check whether `member` (file or directory prefix) exists inside `zip_path`.
 pub(crate) fn contains_entry_or_dir(

@@ -14,6 +14,15 @@ pub const DEFAULT_MAX_JSON_DEPTH: usize = 128;
 /// Prefix character marking tagged JSON object keys (for example, `"!TagName"`).
 pub const TAG_PREFIX: char = '!';
 
+// DD:DQ-17 — Parse plain JSON into deterministic JsonValue under nesting depth bounds.
+/// Parse a plain JSON document into [`JsonValue`] under `max_depth` without interpreting `!`-tags.
+pub fn parse_json_str(input: &str, max_depth: usize) -> Result<JsonValue> {
+    scan_json_depth(input, max_depth)?;
+    let raw: serde_json::Value = serde_json::from_str(input)
+        .map_err(|err| NltkError::serialization("json", err.to_string()))?;
+    from_serde_value(raw, 0, max_depth)
+}
+
 // DD:F-2 — Isolate external serde_json::Value behind a workspace-owned deterministic value type.
 // DD:F-3 — Use BTreeMap for deterministic object key ordering across runs.
 // DD:DQ-17 — Provide a deterministic intermediate JSON value representation.
@@ -157,10 +166,7 @@ impl JsonTagRegistry {
     // DD:DQ-17 — Parse JSON under depth bounds and decode `!`-tagged single-key objects bottom-up.
     /// Parse a JSON string and recursively decode whitelisted `"!<tag>"` objects bottom-up.
     pub fn decode_str(&self, input: &str) -> Result<JsonValue> {
-        scan_json_depth(input, self.max_depth)?;
-        let raw: serde_json::Value = serde_json::from_str(input)
-            .map_err(|err| NltkError::serialization("jsontags", err.to_string()))?;
-        let parsed = from_serde_value(raw, 0, self.max_depth)?;
+        let parsed = parse_json_str(input, self.max_depth)?;
         self.decode_tagged_recursive(parsed, 0)
     }
 

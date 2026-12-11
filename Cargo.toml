@@ -1,5 +1,12 @@
 [workspace]
-members = [".", "crates/nltk-infra", "crates/nltk-core", "crates/nltk-text", "xtask"]
+members = [
+    ".",
+    "crates/nltk-infra",
+    "crates/nltk-core",
+    "crates/nltk-text",
+    "crates/nltk-corpus",
+    "xtask",
+]
 resolver = "3"
 
 [workspace.package]
@@ -11,6 +18,7 @@ license = "Apache-2.0"
 nltk-infra = { path = "crates/nltk-infra" }
 nltk-core = { path = "crates/nltk-core" }
 nltk-text = { path = "crates/nltk-text" }
+nltk-corpus = { path = "crates/nltk-corpus" }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -29,6 +37,7 @@ license.workspace = true
 nltk-infra.workspace = true
 nltk-core.workspace = true
 nltk-text.workspace = true
+nltk-corpus.workspace = true
 
 [lints]
 workspace = true

@@ -142,6 +142,7 @@ name = "nltk"
 version = "0.1.0"
 dependencies = [
  "nltk-core",
+ "nltk-corpus",
  "nltk-infra",
  "nltk-text",
 ]
@@ -151,6 +152,15 @@ name = "nltk-core"
 version = "0.1.0"
 dependencies = [
  "nltk-infra",
+]
+
+[[package]]
+name = "nltk-corpus"
+version = "0.1.0"
+dependencies = [
+ "nltk-core",
+ "nltk-infra",
+ "nltk-text",
 ]
 
 [[package]]

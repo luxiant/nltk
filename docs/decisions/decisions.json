@@ -958,6 +958,167 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-70",
+      "title": "crates/nltk-corpus 워크스페이스 6번째 멤버 편성 및 단방향 의존성 고정",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "루트 워크스페이스에 crates/nltk-corpus(패키지명 nltk-corpus)를 6번째 멤버로 편성하고 루트 [workspace.dependencies]에 nltk-corpus = { path = \"crates/nltk-corpus\" }를 등록한다. 크레이트 간 의존 방향을 nltk -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra 단방향으로 고정하며, crates/nltk-corpus/Cargo.toml은 [workspace.package]와 [lints] workspace = true(deprecated = \"deny\")를 상속하고 crates/nltk-corpus/src/lib.rs 최상단에 #![deny(unsafe_code)]를 선언한다.",
+      "rationale": "F-1 단방향 DAG 불변식, F-2·DQ-16 시점 중립성 집행 세칙, F-3 안전성 불변식을 3계층 코퍼스 크레이트에도 일관되게 관철하여 원본의 corpus ↔ tokenize / parse / tree / stem 순환 군집을 해체하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-corpus/Cargo.toml",
+        "crates/nltk-corpus/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-71",
+      "title": "corpus-1 신규 외부 크레이트 0건 정책 및 순수 안전 Rust CorpusEncoding 디코더 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "corpus-1 구현에서는 신규 외부 크레이트를 0건으로 유지하고, #[non_exhaustive] pub enum CorpusEncoding(Utf8, Ascii, Latin1, Windows1252, Utf16Le, Utf16Be 등)에 대한 순수 안전 Rust 문자 인코딩 디코더를 구현한다. knbc 등 비라틴 코퍼스의 다바이트 인코딩(EUC-JP 등) 지원 여부와 구현 방식은 corpus-1 STOP-0에서 실물 ../nltk-original/nltk_data/ 패키지를 실측한 뒤 정지점 판정으로 확정한다.",
+      "rationale": "DQ-16의 최소 의존성·구식화 내성 원칙을 유지하면서 레거시 nltk_data 코퍼스의 인코딩 현실을 추측 없이 실측 근거로 결정하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/Cargo.toml",
+        "crates/nltk-corpus/src/encoding.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-72",
+      "title": "nltk_infra::xml 안전 XML 파서 공용 승격·확장 및 nltk_infra::data 하위 파일 열거 보강 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "infra-2에서 순수 안전 Rust로 구현한 crates/nltk-infra/src/xml.rs를 nltk_infra::xml 공개 모듈로 승격(최상위 nltk 파사드에는 노출하지 않음)하고 혼합 콘텐츠·CDATA·텍스트 노드 및 빌더형 XmlParseConfig를 지원하도록 보강한다. 아울러 nltk_infra::data에 SafeRoot·ArchiveLimits·validate_archive_member_path 검증을 거친 결정론적 하위 파일 목록 열거 헬퍼를 보강하여 파일시스템 디렉토리와 .zip 아카이브 양쪽에서 안전한 fileids 열거를 지원한다.",
+      "rationale": "XMLCorpusReader, FrameNet, VerbNet 등 여러 코퍼스 리더가 동일한 SecurityErrorKind::UnsafeXml XXE 차단과 SafeRoot/.zip 파일 열거 경계를 중복 없이 재사용하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/lib.rs",
+        "crates/nltk-infra/src/xml.rs",
+        "crates/nltk-infra/src/data.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-73",
+      "title": "nltk-corpus 자원 상한(CorpusLimits) 및 도메인·인코딩 에러 매핑 규약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하고 추가 확장하지 않는다. Default와 빌더 메서드를 갖춘 CorpusLimits(max_file_bytes, max_files, max_line_bytes, max_xml_bytes, max_xml_depth, archive_limits, redos_limits, tree_config, depgraph_config)를 도입한다. 경로·심볼릭 링크·아카이브·ReDoS·XXE 위반은 NltkError::SecurityViolation을 그대로 전파하고, 미존재 루트·파일 ID는 NltkError::Lookup, 잘못된 인자·상한 초과는 NltkError::InvalidArgument, 문자 인코딩 디코딩 실패는 NltkError::Serialization, 코퍼스 포맷 손상은 NltkError::Domain { module: \"corpus\", .. }로 반환한다.",
+      "rationale": "DQ-29·DQ-52·DQ-60의 에러 분류 원칙을 계승하여 시스템 보안 경계 위반과 코퍼스 도메인·인코딩 오류를 타입 수준에서 명확히 분리하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/lib.rs",
+        "crates/nltk-corpus/src/reader/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-74",
+      "title": "CorpusRoot 통합 안전 핸들 및 스레드 안전 CorpusReader 공통 트레이트 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "파일시스템 디렉토리(SafeRoot)와 .zip 아카이브 내부 경로를 통합하는 #[non_exhaustive] pub enum CorpusRoot와 스레드 안전 트레이트 pub trait CorpusReader: Send + Sync를 정의한다. CorpusReader는 root, fileids(/ 정규화 및 BTreeSet 사전순 결정론 정렬), resolve_fileids(미등록 ID 시 NltkError::Lookup), raw_bytes, raw, readme, encoding(전역 단일 또는 BoundedRegex 패턴별 매핑)을 제공하며, 생성자의 파일 ID 정규식 필터는 BoundedRegex로 컴파일한다.",
+      "rationale": "파일시스템과 .zip 아카이브의 투명한 코퍼스 접근, Send + Sync 멀티스레드 안전성, 결정론적 파일 열거, ReDoS 방어를 공통 인터페이스로 고정하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/api.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-75",
+      "title": "Result<Vec<T>> 대표 조회, 블록 판독·스트리밍 반복자(CorpusBlockIter) 및 LazySequence 기반 CorpusView 병행 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "각 코퍼스 리더의 대표 조회 메서드(words, sents, paras, tagged_words, parsed_sents 등)는 간결한 사용성을 위해 Result<Vec<T>>를 반환하되, 대용량 스트리밍과 LazySequence 연계를 위해 블록 판독 헬퍼군(read_blankline_block, read_line_block, read_whitespace_block, read_wordpunct_block, read_sexpr_block, read_regexp_block), 오류 전파형 블록 반복자 CorpusBlockIter<T>: Iterator<Item = Result<T>>, 그리고 nltk_infra::collections::LazySequence를 구현하는 불변 스냅샷 뷰 CorpusView<T>를 병행 제공한다.",
+      "rationale": "일반 호출 코드의 간결한 Python NLTK 표면 연속성(F-1)과 대용량 코퍼스의 점진적 블록 소비·LazySequence 조합성(DQ-9)을 패닉 없이(F-3) 동시에 충족하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/util.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-76",
+      "title": "CategoryMap·CategorizedCorpusReader 컴포지션 및 2계층 무전역 코퍼스 로더 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "원본의 다중 상속 믹스인 CategorizedCorpusReader는 BTreeMap<String, BTreeSet<String>> 기반 불변 양방향 인덱스 CategoryMap(CategorySource::{Pattern, Map, File} 지원) 컴포지션과 확장 트레이트 pub trait CategorizedCorpusReader: CorpusReader(categories, fileids_by_categories)로 재정렬한다. 원본 LazyCorpusLoader 전역 싱글턴은 배제하고 DataFinder 주입형(<name>_with_finder(&DataFinder))과 DataFinder::from_env() 위임 편의 진입점(<name>())의 2계층 무전역 코퍼스 로더를 제공하며, CorpusRoot::open(finder, \"corpora/<name>\")는 디렉토리와 .zip 아카이브 자동 폴백을 투명하게 처리한다.",
+      "rationale": "DQ-20·DQ-57의 무전역 상태 원칙을 코퍼스 계층으로 일관 확장하여 테스트 격리성과 멀티스레드 안전성을 확보하고, 결정론적 카테고리 조회를 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/api.rs",
+        "crates/nltk-corpus/src/loaders.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-77",
+      "title": "Plaintext, WordList, CMUDict 표준 코퍼스 리더군 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "PlaintextCorpusReader·CategorizedPlaintextCorpusReader(빌더형 PlaintextOptions로 word_tokenizer: Arc<dyn TokenizerI>[기본 WordPunctTokenizer], 선택적 sent_tokenizer: Option<Arc<dyn TokenizerI>>, para_block_reader 주입 및 sents_with 지원; punkt_tab 미설치 오프라인 동작 세칙은 STOP-0 실측 정합), WordListCorpusReader(stopwords, words, names), 그리고 CMUDictCorpusReader(entries, 결정론적 BTreeMap<String, Vec<Vec<String>>> 기반 dict, words)를 구현한다.",
+      "rationale": "오프라인 테스트 안전성과 Send + Sync 토크나이저 주입 유연성, 결정론적 발음 사전 조회를 동시에 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/plaintext.rs",
+        "crates/nltk-corpus/src/reader/wordlist.rs",
+        "crates/nltk-corpus/src/reader/cmudict.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-78",
+      "title": "Tagged(str2tuple·주입형 태그 변환 포함), Chunked, Conll·ConllChunk 표준 코퍼스 리더군 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "공용 품사 문자열 유틸리티 str2tuple·tuple2str과 함께 TaggedCorpusReader·CategorizedTaggedCorpusReader(nltk-nlp 역의존을 차단하기 위해 태그셋 변환 클로저를 주입받는 tagged_words_mapped·tagged_sents_mapped 제공), ChunkedCorpusReader(Tree<String, (String, String)> 반환), 그리고 #[non_exhaustive] pub enum ConllColumn 스키마 기반 ConllCorpusReader·ConllChunkCorpusReader(conll2000, conll2002 지원)를 순수 Rust로 구현한다.",
+      "rationale": "F-1 단방향 계층(nltk-corpus가 nltk-nlp::tag::mapping을 역참조하지 않음)을 유지하면서도 품사·청크·IOB·CoNLL 코퍼스 표면 연속성을 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/tagged.rs",
+        "crates/nltk-corpus/src/reader/chunked.rs",
+        "crates/nltk-corpus/src/reader/conll.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-79",
+      "title": "BracketParse, Dependency·KNBC, 안전 XML 코퍼스 리더군 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "BracketParseCorpusReader·CategorizedBracketParseCorpusReader(read_sexpr_block 및 nltk_core::tree::Tree::from_string_with_config 연동), DependencyCorpusReader·KNBCorpusReader(nltk_core::dependency::DependencyGraph::from_conll_with_config 연동, knbc 인코딩·포맷 세칙은 STOP-0 실측 정합), 그리고 DQ-72의 nltk_infra::xml 안전 XML 파서(SecurityErrorKind::UnsafeXml XXE 차단)를 소비하는 XMLCorpusReader(shakespeare 지원)를 구현한다.",
+      "rationale": "nltk-core와 nltk-infra에 이미 확립된 비재귀 트리 파서, 순환 안전 의존 그래프, XXE 차단 안전 XML 파서를 단방향으로 재사용하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/bracket_parse.rs",
+        "crates/nltk-corpus/src/reader/dependency.rs",
+        "crates/nltk-corpus/src/reader/knbc.rs",
+        "crates/nltk-corpus/src/reader/xmldocs.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-80",
+      "title": "보조 순수 코퍼스 리더 STOP-0 실측 판정 원칙 및 코퍼스 의존 토크나이저 2종 nlp 아크 일괄 이관 계약",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "corpus-1 필수 리더군은 핵심 10개 계열(Plaintext, WordList, CMUDict, Tagged, Chunked, Conll/ConllChunk, BracketParse, Dependency, KNBC, XML)로 고정하며, 기타 보조 순수 코퍼스 리더(Swadesh, Aligned, OpinionLexicon, Udhr, CategorizedSentences, 로컬 JSON 전용 Twitter 등)의 포함 범위는 corpus-1 STOP-0 실측 뒤 정지점 판정으로 확정한다. 아울러 DQ-59에서 이관한 코퍼스 의존 토크나이저 2종(TextTilingTokenizer, NISTTokenizer)은 nltk-corpus에 혼재시키지 않고 nlp 아크(crates/nltk-nlp)로 일괄 이관한 뒤 최상위 nltk::tokenize 파사드로 재노출한다.",
+      "rationale": "nltk-corpus의 책임을 순수 코퍼스 리더와 어휘 자원으로 선명하게 유지하고, 보조 리더의 범위는 원본 실측에 근거해 결정하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-81",
+      "title": "최상위 nltk 파사드 corpus-1 1차 선행 재노출 명시적 pub use 목록",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "루트 Cargo.toml의 [dependencies]에 nltk-corpus.workspace = true를 추가하고, 최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙을 준수하여 pub mod corpus(하위 pub mod reader와 corpus-1 확정 리더·공통 타입·블록 판독 유틸리티, 그리고 nltk::corpus 직하 대표 무전역 코퍼스 로더 2계층 진입점 <name>·<name>_with_finder)를 명시적 pub use로 1차 선행 재노출한다. 루트(nltk::*)에는 원본 nltk/__init__.py와 동일하게 corpus 모듈 경로만 공개하고 개별 리더 타입은 루트에 중복 노출하지 않는다.",
+      "rationale": "와일드카드 네임스페이스 가림 없이 Python NLTK의 nltk.corpus·nltk.corpus.reader 사용 경험을 이어 가기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/corpus_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }

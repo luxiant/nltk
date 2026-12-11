@@ -1,0 +1,13 @@
+[package]
+name = "nltk-corpus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nltk-infra.workspace = true
+nltk-core.workspace = true
+nltk-text.workspace = true
+
+[lints]
+workspace = true
