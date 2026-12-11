@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "F-1",
+      "title": "API 표면 연속성과 단방향 파이프라인 정렬 불변식",
+      "statement": "공개 API 표면(핵심 타입, 인터페이스 트레이트, 모듈 경로, 대표 편의 함수)은 Python NLTK 사용자의 연속성을 우선하여 유지하되, 내부 구현은 크레이트 간 단방향 비순환 그래프(DAG)와 명시적 pub use 재노출로 정렬하며 순환 의존성과 최상위 와일드카드 임포트 가림을 허용하지 않는다.",
+      "rationale": "기존 Python NLTK 사용자가 Rust 환경으로 전환할 때 느끼는 이질감을 최소화하는 동시에, 장기간 누적된 원본 코드베이스의 순환 의존성과 네임스페이스 가림 결함(Issue #4044)을 구조적으로 해소하기 위함이다.",
+      "introduced_in": "infra-1",
+      "enforcement": "크레이트 의존성 그래프 검토와 cargo xtask check-ledger의 최상위 파사드 와일드카드 재노출 0건 검사로 집행한다."
+    },
+    {
+      "id": "F-2",
+      "title": "시점 중립적 코드 작성 불변식",
+      "statement": "워크스페이스 전역에서 Rust edition = \"2024\"와 stable 도구 체인을 유지하고, nightly 전용 기능과 외부 크레이트의 실험적 피처 사용을 금지하며, 외부 크레이트의 타입과 에러를 공개 API 시그니처에 직접 노출하지 않는다.",
+      "rationale": "도구 체인이나 외부 크레이트의 비호환 변경이 프로젝트 공개 계약에 직접 파급되는 것을 차단하고, 장기 유지보수가 가능한 안정적 기반을 확보하기 위함이다.",
+      "introduced_in": "infra-1",
+      "enforcement": "루트 Cargo.toml의 [workspace.package] 및 [workspace.dependencies] 단일 선언 원칙과 cargo xtask ci의 clippy·doc 게이트로 집행한다."
+    },
+    {
+      "id": "F-3",
+      "title": "안전성과 결정론 우선 불변식",
+      "statement": "프로덕션 경로에서 #![deny(unsafe_code)] 선언, 에러 은닉 및 패닉 금지, 해시맵 기본 무작위 시드에 의존하지 않는 결정론적 산출, 그리고 pathsec·redos·비피클 직렬화 보안 기본값을 강제한다.",
+      "rationale": "메모리 안전성과 재현 가능한 자연어 처리 산출을 보장하고, NLTK 3.10.x의 보안 강화 방향을 Rust 타입 시스템으로 내재화하기 위함이다.",
+      "introduced_in": "infra-1",
+      "enforcement": "cargo xtask check-ledger의 #![deny(unsafe_code)] 검사, 프로덕션 금지 패턴 0건 검사, 결정론 단위 테스트로 집행한다."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "O-1",
+      "title": "외부 바이너리 및 JVM 서브프로세스 래퍼의 선택적 어댑터 분리 여부",
+      "status": "살아 있음",
+      "close_reason": null,
+      "introduced_in": "infra-1",
+      "reopen_condition": "semantics 아크까지 순수 Rust 코어 구현이 모두 종결된 뒤, 외부 도구(Stanford NLP, MaltParser, Weka, MEGAM, TADM, Prover9/Mace4, Senna, Hunpos, Graphviz) 연동에 대한 실제 수요가 확인될 때 재개한다.",
+      "description": "원본 NLTK가 외부 Java·C·OCaml 바이너리 서브프로세스에 의존하여 제공하던 래퍼 모듈들을 순수 Rust 코어 워크스페이스와 분리된 선택적 어댑터 크레이트로 제공할지 결정하는 항목이다.",
+      "resolution_note": ""
+    },
+    {
+      "id": "O-2",
+      "title": "주변 유틸리티 및 외부 ML 생태계 브리지 도입 여부",
+      "status": "살아 있음",
+      "close_reason": null,
+      "introduced_in": "infra-1",
+      "reopen_condition": "nlp 아크 이후 핵심 파이프라인 정렬이 완료된 시점에, 주변 유틸리티(nltk.toolbox, nltk.chat, nltk.misc)와 Rust ML 생태계 브리지(원본 scikit-learn, scipy, gensim 대응)의 수요가 확인될 때 재개한다.",
+      "description": "핵심 자연어 처리 파이프라인 바깥에 위치한 보조 모듈과 외부 머신러닝 라이브러리 래퍼를 어떤 형태로 포팅하거나 대체할지 결정하는 항목이다.",
+      "resolution_note": ""
+    }
+  ]
+}

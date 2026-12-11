@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "DQ-1",
+      "title": "로컬 참조 원본 저장소 경로 및 STOP-0 기준선 실측 확정",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "로컬 읽기 전용 참조 원본 저장소 경로를 리포지토리 루트 기준 형제 디렉토리인 ../nltk-original/으로 지정한다. 해당 저장소의 정확한 Git 브랜치, 태그, 최신 커밋 해시는 infra-1 집행 시점의 STOP-0에서 실측하여 기록한다.",
+      "rationale": "원본 저장소의 기준 커밋을 추정하지 않고 실측값으로 고정함으로써, 모든 후속 아크의 기능 및 경계 동작 패리티 대조 기준선을 명확하게 유지하기 위함이다.",
+      "affects": [
+        "GEMINI.md",
+        "../nltk-original/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-2",
+      "title": "멀티 크레이트 워크스페이스 전환 및 초기 3종 멤버 편성",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "루트 Cargo.toml을 워크스페이스 매니페스트 겸 최상위 파사드 라이브러리 크레이트(nltk)로 전환하고, cargo init nltk로 생성된 루트 src/main.rs를 제거한 뒤 src/lib.rs를 도입한다. 초기 워크스페이스 멤버는 .(nltk), crates/nltk-infra(nltk-infra), xtask(xtask, publish = false) 3종으로 편성하며 크레이트 간 의존 방향을 nltk -> nltk-infra 단방향으로 고정한다.",
+      "rationale": "라이브러리 사용자에게 CLI 및 거버넌스 도구 의존성이 전파되는 것을 방지하고, 향후 확장될 단방향 다계층 크레이트 구조의 기저를 확립하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs",
+        "crates/nltk-infra/Cargo.toml",
+        "xtask/Cargo.toml"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-3",
+      "title": "워크스페이스 메타데이터·의존성 일원화 및 xtask 별칭 등록",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "루트 [workspace.package]에 edition = \"2024\", license = \"Apache-2.0\", version = \"0.1.0\"을 선언하여 모든 멤버 크레이트가 상속받도록 통일한다. 모든 외부 의존성은 루트 [workspace.dependencies] 한 곳에서만 선언하며, .cargo/config.toml에 xtask = \"run --package xtask --\" 별칭을 등록한다.",
+      "rationale": "F-2 시점 중립성 불변식을 워크스페이스 전역에서 일관되게 집행하고, 리포지토리 내 어느 경로에서나 동일한 cargo xtask 명령으로 검증 도구를 실행하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        ".cargo/config.toml",
+        ".agents/rules/rust-conventions.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-4",
+      "title": "결정 원장 5종 레지스터 JSON 스키마 및 SPEC.md 정본 규약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "docs/decisions/ 아래 5종 레지스터(invariants.json, decisions.json, deferred.json, rejected.json, glossary.json)는 모두 최상위 {\"schema_version\": 1, \"entries\": [...]} 구조를 따른다. 식별자 문법(F-<n>, DQ-<n>, O-<n>, rej:<slug>, term:<slug>), 레지스터별 필수 필드, 이연 항목 상태와 close_reason 정합성, 절대 페이즈 표기(<아크>-<n>) 규칙을 docs/decisions/SPEC.md에 정본으로 규정한다.",
+      "rationale": "결정 원장의 기계 검증 가능한 스키마 계약을 초기에 고정하여 이후 모든 아크에서 원장 정합성과 참조 무결성이 흔들리지 않도록 하기 위함이다.",
+      "affects": [
+        "docs/decisions/SPEC.md",
+        "docs/decisions/invariants.json",
+        "docs/decisions/decisions.json",
+        "docs/decisions/deferred.json",
+        "docs/decisions/rejected.json",
+        "docs/decisions/glossary.json"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-5",
+      "title": "serde 및 serde_json 워크스페이스 의존성 승인",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "루트 [workspace.dependencies]에 serde(피처 [\"derive\"])와 serde_json을 승인하여 xtask의 원장 스키마 검증기에 적용한다. 해당 의존성은 infra-2의 jsontags 직렬화 계층에서도 공용으로 활용하되, 외부 크레이트 타입을 공개 API 시그니처에 직접 노출하지 않는다.",
+      "rationale": "표준 라이브러리만으로 JSON 스키마 검증기를 수동 유지하는 비용을 피하고, infra-2에서 필요한 안전 직렬화 계층과 의존성을 일원화하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "xtask/Cargo.toml"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-6",
+      "title": "cargo xtask check-ledger 6종 검증 및 cargo xtask ci 5단계 계약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "cargo xtask check-ledger는 다음 6종을 검증하고 계수 리포트를 출력한다: (1) 원장 5종 스키마·중복 ID·이연 상태 정합성, (2) 워크스페이스 전체 // DD:<ID> 표지 실존 여부 및 에러 문자열(Display) 혼입 금지, (3) 프로덕션 경로 금지 패턴(.unwrap(), 직전 줄 // INVARIANT: 주석 없는 .expect(, panic!(, todo!(, unimplemented!(, unsafe 블록) 0건, (4) 모든 크레이트 루트의 #![deny(unsafe_code)] 선언 및 최상위 파사드 와일드카드 재노출(pub use ...::*;) 0건, (5) 프로덕션 Unimplemented { deferred_id } 인용 ID의 deferred.json 실존 여부, (6) 루트 미병합 ENTRY_CARD_*.json 잔존 여부. cargo xtask ci는 cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, RUSTDOCFLAGS=\"-D warnings\" cargo doc --workspace --no-deps, cargo xtask check-ledger의 5단계를 순차 실행한다.",
+      "rationale": "F-1, F-2, F-3 불변식과 Rust 코딩 규율을 수작업 검토에 의존하지 않고 단일 명령으로 자동 집행하기 위함이다.",
+      "affects": [
+        "xtask/src/main.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-7",
+      "title": "NltkError 표준 라이브러리 수동 구현 및 #[non_exhaustive] 규약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "nltk_infra::error의 통합 에러 타입 NltkError와 SecurityErrorKind는 thiserror 등 프로시저 매크로 크레이트 없이 Rust 표준 라이브러리의 Display와 std::error::Error를 수동으로 구현한다. 두 열거형 모두에 #[non_exhaustive] 속성을 부여하고, 타입 별칭 pub type Result<T> = std::result::Result<T, NltkError>;를 제공한다.",
+      "rationale": "최하단 기반 크레이트의 컴파일 의존성을 가볍게 유지하면서도, 후속 아크에서 새 에러 변형을 추가할 때 기존 호출자의 호환성을 깨뜨리지 않기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/error.rs",
+        "crates/nltk-infra/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-8",
+      "title": "NltkError 8종 변형 및 SecurityErrorKind 5종 변형 규약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "NltkError는 Io, Lookup, InvalidArgument, SecurityViolation, Regex, Serialization, Domain, Unimplemented { deferred_id, feature }의 8종 변형을 제공한다. SecurityErrorKind는 PathTraversal, SymlinkEscape, InvalidArchiveEntry, RegexComplexityExceeded, RegexInputTooLarge의 5종 변형을 열거하며, 모든 Display 문면은 영어로 작성하고 DD: 표지를 포함하지 않는다.",
+      "rationale": "Python NLTK의 LookupError·ValueError 의미와 보안 경계 위반, 원장 이연 ID 기반 미구현 보고를 외부 크레이트 에러 노출 없이 명시적으로 전파하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/error.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-9",
+      "title": "nltk_infra::collections 지연 시퀀스 모델 및 결정론적 OrderedMap 계약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "nltk_infra::collections에 반복 재순회와 인덱스 기반 접근을 지원하는 LazySequence 트레이트와 지연 조합자 5종(LazySubsequence, LazyConcatenation, LazyMap, LazyZip, LazyEnumerate)을 정의한다. 키 정렬이 아닌 삽입 순서 보존이 필요한 용도를 위해 외부 크레이트 없이 표준 컬렉션으로 구성된 결정론적 OrderedMap<K, V>을 제공하며, 원본 ../nltk-original/nltk/collections.py의 세부 경계 동작은 STOP-0에서 실측 대조한다.",
+      "rationale": "향후 nltk-corpus의 스트림 기반 코퍼스 뷰가 순환 의존성 없이 지연 시퀀스 조합자를 소비하도록 하고, 무작위 해시 시드에 의존하지 않는 결정론을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/collections.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-10",
+      "title": "nltk_infra::util 순수 인프라 유틸리티 포함 및 상위 아크 이관 경계",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "nltk_infra::util에는 시퀀스·N-gram 생성군(pad_sequence, ngrams, bigrams, trigrams, everygrams, skipgrams, pairwise)과 순수 컬렉션·그래프 유틸리티(breadth_first, transitive_closure, invert_dict, invert_graph, flatten, choose, unique_list)만 포함한다. 텍스트·토큰·정규식 파이프라인에 결합된 ConcordanceIndex, ContextIndex, TokenSearcher, Index 등은 상위 아크로 이관하며, ../nltk-original/nltk/util.py의 전체 공개 기호 분류는 STOP-0에서 실측 검증한다.",
+      "rationale": "원본 nltk.util에 혼재된 상위 텍스트 처리 클래스를 분리하여 0계층 nltk-infra의 단방향 경계를 엄격하게 보존하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/util.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-11",
+      "title": "N-gram·패딩 기본 함수와 PadOptions 분리 API 및 결정론적 그래프 연산 계약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "N-gram 및 패딩 API는 기본 함수(bigrams, trigrams, ngrams)와 PadOptions<T> 기반 확장 함수(pad_sequence, pad_sequence_with, ngrams_with_options, bigrams_with_options, trigrams_with_options, everygrams, skipgrams)로 분리한다. n == 0, min_len == 0, max_len < min_len 같은 비정상 인자는 NltkError::InvalidArgument로 거부하며, invert_dict, invert_graph, transitive_closure, breadth_first는 BTreeMap과 BTreeSet을 사용하여 결정론적 출력 순서를 보장한다.",
+      "rationale": "Python NLTK의 선택적 패딩 인자 관례를 Rust 타입 시스템에서 불필요한 Option 래핑 없이 간결하게 표현하면서도 패닉 없는 에러 전파와 결정론을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/util.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-12",
+      "title": "nltk_infra::pathsec 경로 샌드박스 및 아카이브 엔트리 검증 계약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "nltk_infra::pathsec에 정규화된 데이터 루트 핸들 SafeRoot와 검증된 내부 경로 래퍼 SafePath를 정의한다. SafeRoot::resolve는 절대 경로, 상위 경로(..), NUL 바이트를 SecurityErrorKind::PathTraversal로 차단하고, 심볼릭 링크 탈출을 SecurityErrorKind::SymlinkEscape로 차단한다. 아카이브 엔트리 검증 함수 validate_archive_member_path는 드라이브 접두사, 절대 경로, 상위 경로, 역슬래시 우회, NUL 바이트를 SecurityErrorKind::InvalidArchiveEntry로 차단하며, ../nltk-original/nltk/pathsec.py의 세부 규칙은 STOP-0에서 실측 대조한다.",
+      "rationale": "NLTK 3.10.3~3.10.4의 경로 샌드박싱 보안 원칙을 타입 계약으로 내재화하여 infra-2의 data와 downloader가 안전하게 소비할 기반을 먼저 확립하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/pathsec.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-13",
+      "title": "regex 크레이트 승인 및 nltk_infra::redos 자원 제한 래퍼 계약",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "루트 [workspace.dependencies]에 안정판 regex 크레이트(1.x)를 승인하되 공개 API 시그니처 밖으로 격리한다. nltk_infra::redos에 RedosLimits(max_pattern_len, max_input_len, compiled_size_limit, dfa_size_limit)와 래퍼 타입 BoundedRegex를 구현하여 패턴·컴파일 한도 초과는 SecurityErrorKind::RegexComplexityExceeded로, 입력 크기 한도 초과는 SecurityErrorKind::RegexInputTooLarge로, 정규식 문법 오류는 NltkError::Regex로 변환한다. ../nltk-original/nltk/redos.py의 실제 임계치는 STOP-0에서 실측 대조한다.",
+      "rationale": "선형 시간 오토마타 기반 정규식 엔진에 컴파일 및 입력 크기 상한을 결합하여 ReDoS와 메모리 폭증을 차단하고, F-2 불변식에 따라 외부 크레이트 타입 노출을 방지하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/redos.rs",
+        "xtask/Cargo.toml"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-14",
+      "title": "최상위 nltk 파사드 1차 선행 재노출 명시적 pub use 목록",
+      "status": "active",
+      "phase": "infra-1",
+      "decision": "최상위 파사드 크레이트 nltk(src/lib.rs)는 rej:wildcard-reexport 원칙에 따라 와일드카드 재노출을 금지하고, NltkError·Result·SecurityErrorKind, 하위 모듈 collections·util·pathsec·redos, 그리고 최상위 편의 함수 bigrams·trigrams·ngrams·everygrams·skipgrams·pad_sequence·pairwise를 명시적 pub use로 1차 선행 재노출한다. ../nltk-original/nltk/__init__.py의 관련 기호 누락 여부는 STOP-0에서 실측 검증한다.",
+      "rationale": "Python의 import nltk와 최상위 편의 함수 호출 경험을 Rust에서도 자연스럽게 이어 가면서도, 원본의 네임스페이스 가림 결함(Issue #4044)을 원천 차단하기 위함이다.",
+      "affects": [
+        "src/lib.rs"
+      ],
+      "supersedes": []
+    }
+  ]
+}

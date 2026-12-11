@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "rej:pickle-deserialization",
+      "title": "임의 Python pickle 객체 역직렬화 지원",
+      "introduced_in": "infra-1",
+      "proposal": "원본 NLTK 구버전 데이터 포맷과의 하위 호환을 위해 Python pickle 바이너리를 직접 역직렬화하는 로더를 구현하는 방안이다.",
+      "rationale": "임의 pickle 역직렬화는 원격 코드 실행 등 중대한 보안 취약점을 유발하고 Python 런타임 내부 객체 모델에 종속되므로, 순수 Rust 라이브러리 설계 및 NLTK 3.9 이상의 보안 방향과 충돌한다.",
+      "alternative": "punkt_tab과 averaged_perceptron_tagger_eng 등 NLTK 3.9 이상에서 도입된 비피클 포맷과, infra-2에서 구현할 화이트리스트 기반 jsontags 및 tabdata 안전 직렬화 계층을 사용한다."
+    },
+    {
+      "id": "rej:gui-and-plotting",
+      "title": "tkinter·matplotlib 기반 GUI·플로팅·교재 모듈 포팅",
+      "introduced_in": "infra-1",
+      "proposal": "nltk.draw, nltk.app, nltk.book과 같이 데스크톱 GUI 위젯과 차트 출력에 결합된 모듈을 핵심 크레이트에 함께 포팅하는 방안이다.",
+      "rationale": "그래픽 툴킷과 대화형 교재 스크립트는 서버 및 라이브러리 중심의 순수 Rust 자연어 처리 크레이트 생태계 목적에 맞지 않으며 불필요한 시스템 의존성을 유발한다.",
+      "alternative": "핵심 크레이트에서는 순수 데이터 구조와 텍스트·구조화 직렬화 표현만 제공하고, 시각화는 호출자가 원하는 Rust 플로팅 또는 웹 도구를 선택하도록 위임한다."
+    },
+    {
+      "id": "rej:twitter-client",
+      "title": "twython 의존 소셜 API 래퍼(nltk.twitter) 포팅",
+      "introduced_in": "infra-1",
+      "proposal": "외부 소셜 미디어 스트리밍 및 REST API 클라이언트 래퍼인 nltk.twitter 모듈을 Rust로 이식하는 방안이다.",
+      "rationale": "외부 플랫폼 API 정책 변경과 인증 제약에 강하게 종속되어 유지보수 효용이 낮고 자연어 처리 코어 파이프라인과 직접적인 관련이 없다.",
+      "alternative": "소셜 텍스트 처리에 필요한 순수 토큰화 기능(TweetTokenizer 등)만 text 아크에 포함하고, 외부 API 수집은 별도 클라이언트에 맡긴다."
+    },
+    {
+      "id": "rej:wildcard-reexport",
+      "title": "최상위 nltk 파사드의 와일드카드 재노출(pub use sub::*)",
+      "introduced_in": "infra-1",
+      "proposal": "원본 nltk/__init__.py의 from nltk.<subpkg> import * 관례를 그대로 모방하여 최상위 파사드에서 와일드카드 재노출을 사용하는 방안이다.",
+      "rationale": "원본 코드베이스에서도 하위 서브패키지의 metrics와 util이 최상위 모듈을 덮어쓰는 네임스페이스 가림 결함(Issue #4044)을 일으켰으며, 공개 API 표면 감사를 불가능하게 만든다.",
+      "alternative": "최상위 nltk 파사드 크레이트(src/lib.rs)의 모든 재노출 기호를 명시적 pub use로 선언하고, cargo xtask check-ledger에서 와일드카드 재노출 0건을 자동 검증한다."
+    }
+  ]
+}
