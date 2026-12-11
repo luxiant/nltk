@@ -783,6 +783,33 @@
         "tests/text_facade.rs"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-59",
+      "title": "text-1 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "text-1",
+      "decision": "text-1 STOP-0에서 로컬 ../nltk-original/nltk/와 ../nltk-original/nltk_data/packages/tokenizers/punkt_tab.zip 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) nltk.corpus.stopwords·numpy에 의존하는 TextTilingTokenizer와 nltk.corpus.perluniprops에 의존하는 NISTTokenizer는 후속 corpus/nlp 아크로 이관하고, 순수 문자열 분할기 CharTokenizer는 simple.rs에 함께 구현해 nltk_text::tokenize와 nltk::tokenize에 공개한다(루트 편의 재노출 10종은 DQ-58 유지). (2) MWETokenizer와 TreebankWordDetokenizer는 토큰 슬라이스(&[&str])를 입력받으므로 TokenizerI를 구현하지 않고 전용 메서드(MWETokenizer::tokenize(&self, tokens: &[&str]) -> Result<Vec<String>>, add_mwe, with_separator, with_limits; TreebankWordDetokenizer::detokenize(&self, tokens: &[&str]) -> Result<String>, detokenize_with_options, with_convert_parentheses)를 제공한다. SyllableTokenizer는 TokenizerI: Send + Sync 불변 &self 계약을 유지하기 위해 미지 문자를 인스턴스에 가변 누적하지 않고 호출 단위 로컬 판정으로 모음 취급하며, DEFAULT_MAX_SYLLABLE_TOKEN_LEN = 4096을 적용하되 원본 패리티대로 모음 수 <= 1이면 4096 길이 가드 전에 즉시 반환한다(전체 TokenizeLimits::max_input_bytes 상한은 유지). LegalitySyllableTokenizer에도 DEFAULT_MAX_SYLLABLE_TOKEN_LEN = 4096과 max_onset 상한을 적용한다. SExprTokenizer는 다중 문자 괄호 쌍 (String, String), strict: bool, max_sexpr_depth를 지원하고, LineTokenizer는 #[non_exhaustive] pub enum Blanklines { Discard, Keep, DiscardEof }를 사용한다. (3) align_tokens(tokens: &[String], sentence: &str) -> Result<Vec<(usize, usize)>>는 순차 UTF-8 바이트 검색으로 스팬을 반환하고 미발견 시 NltkError::InvalidArgument를 반환한다. TreebankWordTokenizer와 NLTKWordTokenizer는 with_convert_parentheses(bool) 및 tokenize_with_options를 제공하되 span_tokenize는 convert_parentheses = false 기준으로 원문 따옴표 선형 역매핑(CWE-407 방어) 후 align_tokens를 호출하며, RegexpTokenizer는 BoundedRegex를 감싸 gaps == false에서 항상 전체 매치(find_all)를 반환한다. (4) TweetTokenizer의 HTML 엔티티 디코더는 외부 크레이트 0건 원칙하에 10진수, 16진수, Windows-1252 0x80..=0x9F 매핑, 표준 XML 5종 및 트윗·웹 빈출 명명 엔티티 정적 매핑 테이블을 순수 Rust로 지원하고 미인식 엔티티는 제거한다. TweetTokenizer·ToktokTokenizer·SyllableTokenizer·LegalitySyllableTokenizer의 span_tokenize는 align_tokens 기반 유효 UTF-8 바이트 스팬을 반환하고 전처리 변형으로 정렬이 성립하지 않을 때만 NltkError::Domain { module: \"tokenize\", .. }를 반환한다. (5) PunktSentenceTokenizer::load(finder, language)는 DataFinder 호출 전에 MAX_PUNKT_LANGUAGE_LEN = 64 이내의 단일 세그먼트 영숫자·'-'·'_'만 허용하며, 경로 구분자(/, \\)·..·퍼센트 인코딩·제어/양방향/영폭/결합 문자·Windows 예약 장치명·길이 초과는 SecurityViolation(PathTraversal)로, 빈 문자열·허용 외 문자는 InvalidArgument로 거부한다. PunktDecoder는 4개 파일 묶음 PunktTabFiles { abbrev_types, sent_starters, collocations, ortho_context }에 대해 decode와 encode를 제공하고 nltk_infra::tabdata를 소비하며, 실물 russian/collocations.tab·russian/sent_starters.txt 같은 0바이트 파일은 빈 집합으로 정상 수용하되 누락·비유효 UTF-8·비2컬럼·비정수 행은 Domain 또는 Serialization으로 거부한다. 또한 punkt_model_available_with_finder와 punkt_model_available을 제공하여 미설치(Lookup)만 Ok(false)로 변환하고 잘못된 언어명·보안 위반·손상 모델 오류는 그대로 전파한다. (6) 최상위 nltk 파사드(src/lib.rs)의 루트(nltk::*) 편의 재노출 10종은 DQ-58 그대로 유지하고, nltk::tokenize에는 CharTokenizer를 포함한 확정 토크나이저·설정·상수·트레이트와 원본 편의 함수군(regexp_tokenize, blankline_tokenize, wordpunct_tokenize, line_tokenize, sexpr_tokenize, casual_tokenize, string_span_tokenize, regexp_span_tokenize, spans_to_relative, align_tokens, byte_spans_to_char_spans, sent_tokenize_with/_with_finder, word_tokenize_with/_with_finder, punkt_model_available/_with_finder, PunktTabFiles, PunktDecoder, PunktParameters, PunktTrainer, PunktTrainConfig, PunktLanguageVars)을 명시적 pub use로 재노출한다.",
+      "rationale": "text-1 STOP-0 원본 실측에서 확정된 코퍼스 의존 모듈 이관과 CharTokenizer 포함, 토큰 슬라이스·불변 음절 토크나이저 시그니처, 스팬 정렬 및 HTML 엔티티 규약, Punkt 언어명 보안 검증·실물 punkt_tab.zip 0바이트 파일 수용·punkt_model_available 계약, 그리고 최상위 파사드 재노출 경계를 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 text-1을 공식 종결하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/tokenize/mod.rs",
+        "crates/nltk-text/src/tokenize/regexp.rs",
+        "crates/nltk-text/src/tokenize/simple.rs",
+        "crates/nltk-text/src/tokenize/sexpr.rs",
+        "crates/nltk-text/src/tokenize/treebank.rs",
+        "crates/nltk-text/src/tokenize/toktok.rs",
+        "crates/nltk-text/src/tokenize/casual.rs",
+        "crates/nltk-text/src/tokenize/mwe.rs",
+        "crates/nltk-text/src/tokenize/sonority.rs",
+        "crates/nltk-text/src/tokenize/legality.rs",
+        "crates/nltk-text/src/tokenize/punkt/mod.rs",
+        "crates/nltk-text/src/tokenize/punkt/codec.rs",
+        "crates/nltk-text/src/tokenize/punkt/trainer.rs",
+        "src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }

@@ -51,7 +51,7 @@ flowchart TD
     parse["nltk-parse (구문 분석 · 향후 아크)"]
     nlp["nltk-nlp (태깅·청킹·분류·번역 · 향후 아크)"]
     corpus["nltk-corpus (코퍼스 리더 · 향후 아크)"]
-    text["nltk-text (2계층 텍스트 처리 · text-1 tokenize 착지 완료)"]
+    text["nltk-text (2계층 텍스트 처리 · text-1 tokenize 공식 종결)"]
     core["nltk-core (1계층 핵심 도메인 · core 아크 구현 완료)"]
     infra["nltk-infra (0계층 기반 인프라 · 착지 완료)"]
 
@@ -77,7 +77,7 @@ flowchart TD
 |---|---|---|
 | 0계층 | `crates/nltk-infra` (`nltk-infra`) | 통합 에러, 지연 시퀀스, 순수 유틸리티, 경로 보안, ReDoS 방어, 비피클 직렬화, 리소스 로더, 오프라인 다운로더 (**구현 완료**) |
 | 1계층 | `crates/nltk-core` (`nltk-core`) | `probability`(`FreqDist`, `ConditionalFreqDist`, 핵심 9종 추정기), `tree`(`Tree`, `ImmutableTree`, `ProbabilisticTree`, `ParentedView`, 비재귀 파서, `treetransforms`, `Tree::productions`), `dependency`(`DependencyGraph`, CoNLL, 순환 방어), `logic`(1차 술어 논리·람다 계산 AST, 알파 동치, 베타 축약 상한 방어, 단순 타입 검사, `LogicDecoder`), `featstruct`(아레나 그래프 `FeatStruct`/`FeatDict`/`FeatList`, 재진입·순환 탐지, `Bindings`, 단일화·포섭·FVM), `grammar`(`CFG`, CNF, `PCFG`, `induce_pcfg`, `FeatureGrammar`, `DependencyGrammar`, `ProbabilisticDependencyGrammar`, 문법 `ResourceDecoder` 4종) (**`core` 아크 6개 모듈 구현 완료**) |
-| 2계층 | `crates/nltk-text` (`nltk-text`) | `tokenize`(`TokenizeLimits`, `TokenizerI`, UTF-8 바이트/문자 스팬, 표준 토크나이저군 17종, `PunktParameters`·`PunktTrainer`·`PunktSentenceTokenizer`·`punkt_tab` `PunktDecoder`·3계층 `sent_tokenize`/`word_tokenize`·`punkt_model_available`) (**`text-1` 구현 완료**; 스테머·메트릭·`Text`는 후속 `text-2` 예정) |
+| 2계층 | `crates/nltk-text` (`nltk-text`) | `tokenize`(`TokenizeLimits`, `TokenizerI`, UTF-8 바이트/문자 스팬, 표준 토크나이저군 17종, `PunktParameters`·`PunktTrainer`·`PunktSentenceTokenizer`·`punkt_tab` `PunktDecoder`·3계층 `sent_tokenize`/`word_tokenize`·`punkt_model_available`) (**`text-1` 공식 종결**; 스테머·메트릭·`Text`는 후속 `text-2` 예정) |
 | 3계층 | `crates/nltk-corpus` | 코퍼스 리더 뷰 및 WordNet 어휘 사전 (후속 `corpus` 아크 예정) |
 | 4계층 | `crates/nltk-nlp` | 품사 태거, 청커, 분류기, 번역 평가 지표 (후속 `nlp` 아크 예정) |
 | 5계층 | `crates/nltk-parse` | 차트·시프트-리듀스·의존 구문 분석기 (후속 `parse` 아크 예정) |
@@ -170,7 +170,7 @@ flowchart LR
   - 내부 구현은 모두 1계층 `nltk-core`에 단방향으로 배치하되, 최상위 파사드 `src/lib.rs`는 두 개의 선행 경로 매핑 **`nltk::parse::DependencyGraph`**(`pub mod parse` 및 `pub mod dependencygraph`)과 **`nltk::sem::logic`**(`pub mod sem` 및 내부 `pub mod logic`)을 개설하여 Python NLTK의 공개 경로 연속성을 유지합니다.
   - 더불어 `pub mod probability`, `pub mod tree`, `pub mod featstruct`, `pub mod grammar`를 명시적 `pub use`로 통합하고, 루트(`nltk::*`)에는 핵심 편의 기호 17종(`FreqDist`, `ConditionalFreqDist`, `Tree`, `ImmutableTree`, `ProbabilisticTree`, `DependencyGraph`, `FeatStruct`, `FeatDict`, `FeatList`, `Nonterminal`, `Production`, `ProbabilisticProduction`, `CFG`, `PCFG`, `FeatureGrammar`, `DependencyGrammar`, `induce_pcfg`)을 와일드카드 없이 재노출합니다.
 
-### 3.5 2계층 `nltk-text` (`text-1` `tokenize` 계층) 및 무전역 상태 파이프라인 (`DQ-50`~`DQ-58`)
+### 3.5 2계층 `nltk-text` (`text-1` `tokenize` 계층) 및 무전역 상태 파이프라인 (`DQ-50`~`DQ-59`)
 
 `crates/nltk-text`는 루트 워크스페이스의 5번째 멤버(`nltk`, `nltk-text`, `nltk-core`, `nltk-infra`, `xtask`)로 편성되어 `nltk -> nltk-text -> nltk-core -> nltk-infra` 단방향 의존성을 고정합니다. `text-1`에서도 `fancy-regex`를 포함한 신규 외부 크레이트를 0건 도입(`DQ-51`)하며, `#![deny(unsafe_code)]`와 `[lints] workspace = true` 아래에서 모든 공개 토크나이저와 모델이 `Send + Sync` 및 결정론을 만족합니다.
 
@@ -215,7 +215,7 @@ flowchart LR
 
 ### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 68건(`F-1`~`F-3`, `DQ-1`~`DQ-58`, `O-1`~`O-3`, 기각 4종)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 69건(`F-1`~`F-3`, `DQ-1`~`DQ-59`, `O-1`~`O-3`, 기각 4종)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
 
 ### 5.2 `cargo xtask ci` 5단계 품질 게이트
 
