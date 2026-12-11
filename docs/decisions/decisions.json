@@ -273,7 +273,7 @@
       "title": "zip 크레이트 최소 피처 승인 및 내부 비공개 어댑터(archive.rs) 격리 계약",
       "status": "active",
       "phase": "infra-2",
-      "decision": "루트 [workspace.dependencies]에 zip 크레이트를 최소 피처(default-features = false, features = [\"deflate\"])로만 승인하고, 모든 zip 타입과 에러를 crates/nltk-infra/src/archive.rs 내부 비공개 어댑터 모듈 뒤로 완전히 격리한다. 아카이브 읽기와 압축 해제 시 ArchiveLimits(max_entries, max_entry_bytes, max_total_bytes, max_compression_ratio) 기반 압축 폭탄 방어와 pathsec::validate_archive_member_path 전수 검증을 강제한다.",
+      "decision": "루트 [workspace.dependencies]에 zip 크레이트를 최소 피처(default-features = false, features = [\"deflate\"])로만 승인하고, 모든 zip 타입과 에러를 crates/nltk-infra/src/archive.rs 내부 비공개 어댑터 모듈 뒤로 완전히 격리한다. 아카이브 읽기와 압축 해제 시 ArchiveLimits(max_entries, max_entry_bytes, max_total_bytes, max_compression_ratio) 기반 압축 폭탄 방어와 pathsec::validate_archive_member_path 전수 검증을 강제한다. [infra-2 STOP-0·STOP-1 실측 보강(DQ-26): 최신 안정 메이저 버전 zip = \"9\"(9.9.0)을 채택하되, deflate-flate2 단독 지정 시 flate2 압축 백엔드가 활성화되지 않는 실측 결과에 따라 zopfli를 배제하고 순수 Rust zlib-rs 백엔드를 활성화하는 독립 최소 피처(default-features = false, features = [\"deflate-flate2-zlib-rs\"])로 확정한다.]",
       "rationale": "불필요한 전이 의존성 확산을 막고 하위 ZIP 라이브러리 교체 가능성을 확보하는 동시에 Zip Slip과 Zip Bomb 공격을 원천 차단하기 위함이다.",
       "affects": [
         "Cargo.toml",
@@ -333,6 +333,27 @@
       "affects": [
         "src/lib.rs",
         "tests/infra_facade.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-26",
+      "title": "infra-2 STOP-0 원본 실측 세부 분기 및 STOP-1 zip 최소 피처 실측 보강",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "infra-2 STOP-0 원본 실측과 STOP-1 빌드 실측 결과에 따라 다음 6개 세부 사항을 확정한다. (1) zip 크레이트는 최신 안정 메이저 버전 zip = \"9\"(9.9.0, MSRV 1.89)을 채택하되, deflate-flate2가 내부 조합용 피처라 단독 지정 시 flate2 압축 백엔드가 활성화되지 않는 실측 결과에 따라 zopfli를 배제하고 순수 Rust zlib-rs 백엔드를 활성화하는 독립 최소 피처(default-features = false, features = [\"deflate-flate2-zlib-rs\"])로 확정한다. (2) Package에 sha256_checksum: Option<String>과 checksum: Option<String>(MD5)을 모두 보유하고, checksum.rs에 순수 안전 Rust(#![deny(unsafe_code)]) FIPS 180-4 SHA-256과 RFC 1321 MD5를 구현해 공식 테스트 벡터로 검증한다. 검증 시 sha256_checksum을 우선 적용하고 미존재 시에만 MD5로 폴백하며, 둘 다 누락되었거나 해시가 불일치하면 NltkError::Domain { module: \"downloader\", .. }을, 16진수 체크섬 형식 오류는 NltkError::Serialization을 반환한다. 기본 인덱스 URL은 https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/index.xml로, 참조 ../nltk-original/nltk_data/ 기준선은 gh-pages 브랜치 커밋 550b6625bcef1f2abff2ff770a5a0d272c9c6b2a로 확정한다. (3) Downloader::status()의 InstallStatus 4종 판정 기준은 NotInstalled(아카이브 미존재 또는 unzip == true인데 압축 해제 디렉토리 미존재), OutOfDate(아카이브 파일은 존재하나 크기 또는 체크섬 불일치), Stale(아카이브 크기와 체크섬은 일치하나 unzip == true일 때 압축 해제 대상이 디렉토리가 아니거나 내부 파일 총 바이트 수가 unzipped_size와 다르거나 아카이브 멤버 파일 누락), Installed(위 검증 모두 통과)로 확정한다. (4) xml.rs는 <?xml ...?> 외 일반 Processing Instruction(<?...?>, 예: 실물 index.xml의 <?xml-stylesheet ...?>)을 안전하게 건너뛰도록 허용하되 <!DOCTYPE·<!ENTITY·<!ELEMENT·<!ATTLIST·비표준 엔티티·크기 및 깊이 초과는 SecurityErrorKind::UnsafeXml로 차단한다. 또한 downloader.rs는 unzip == true 패키지 추출 시 원본 CVE-2026-12261 방어와 동일하게 모든 아카이브 멤버의 최상위 경로 세그먼트가 package.id와 일치하는지 검사하여 교차 패키지 덮어쓰기를 SecurityErrorKind::InvalidArchiveEntry로 차단한다. (5) nltk_infra::tabdata는 도메인 결합 코덱(MaxentEncoder, MaxentDecoder, PunktDecoder)을 상위 아크로 이관하고 기본 4종(encode_row, decode_row, encode_table, decode_table)과 결정론적 보조 함수 8종(encode_lines/decode_lines, encode_string_set/decode_string_set, encode_string_map/decode_string_map, encode_int_map/decode_int_map)만 제공한다. encode_row는 필드 내 '\\t', '\\n', '\\r'를 NltkError::Serialization으로 거부하고, decode_table은 빈 입력(\"\")에 빈 Vec를 반환하며 \\r\\n을 \\n으로 정규화하고 말미 단일 \\n만 제거한다. (6) DataFinder::find()에서 nltk:(및 스킴 생략)는 상대 경로만 허용하고 절대 경로·..·역슬래시·제어 문자·#/?·점 및 공백 전용 세그먼트·퍼센트 인코딩 탈출(%2f, %2e%2e 등)을 SecurityViolation(PathTraversal)로 거부하며, .zip 자동 폴백에는 MAX_ZIP_FALLBACK_DEPTH = 8 좌측 우선 치환을 적용한다. file: 스킴은 해석된 로컬 경로가 등록된 SafeRoot 내부에 속할 때만 허용하고 외부는 SecurityViolation(PathTraversal)(심볼릭 링크 탈출은 SymlinkEscape)로, http:/https:/ftp: 네트워크 스킴은 NltkError::InvalidArgument로 거부한다. ResourceFormat::from_resource_name()은 대소문자 무시 및 .gz 직전 확장자 검사 후 .pickle/.pkl은 SecurityViolation(UnsafeDeserialization), .txt/.text는 Text, .json은 Json, .jsontags는 JsonTags, .tab/.tsv는 TabData, 그 외는 Raw로 매핑하며, jsontags는 DEFAULT_MAX_JSON_DEPTH = 128과 bottom-up \"!\" 태그 디코딩을 유지하고 safe_yaml_*는 제외한다.",
+      "rationale": "infra-2 STOP-0 원본 실측과 STOP-1 빌드 실측에서 확정된 zip 최소 피처, 이중 체크섬 검증, InstallStatus 판정, XML 처리 명령과 교차 패키지 방어, tabdata 및 DataFinder 경계 규약을 원장에 정본으로 고정하여 코드와 원장 사이의 불일치를 제거하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/src/archive.rs",
+        "crates/nltk-infra/src/checksum.rs",
+        "crates/nltk-infra/src/data.rs",
+        "crates/nltk-infra/src/downloader.rs",
+        "crates/nltk-infra/src/jsontags.rs",
+        "crates/nltk-infra/src/tabdata.rs",
+        "crates/nltk-infra/src/xml.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
       ],
       "supersedes": []
     }
