@@ -541,6 +541,110 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-41",
+      "title": "core-2 순수 Rust 표준 라이브러리 및 nltk-infra 단독 의존 정책",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "core-2의 logic, featstruct, grammar 구현에서도 core-1(DQ-28)과 동일하게 신규 외부 크레이트를 0건 도입하고 순수 Rust 표준 라이브러리와 nltk-infra 단독 의존으로 완결한다. 모든 파서는 수기 렉서 및 반복적·깊이 제한 재귀 하강 파서로 구현하고, 정규식 매칭이 필요할 때는 nltk_infra::redos::BoundedRegex를 재사용한다.",
+      "rationale": "DQ-16의 최소 의존성 원칙을 core 아크 전체에 일관되게 관철하여 외부 파서·크레이트 구식화 노출을 원천 차단하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/Cargo.toml",
+        "crates/nltk-core/src/logic.rs",
+        "crates/nltk-core/src/featstruct.rs",
+        "crates/nltk-core/src/grammar.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-42",
+      "title": "nltk_core::logic 1차 술어 논리·람다 계산 순수 AST, 결정론적 알파 변환 및 단순 타입 체계 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "원본 nltk/sem/logic.py의 순수 1차 술어 논리·람다 계산 계층을 crates/nltk-core/src/logic.rs로 하향 배치한다. 값 소유·스레드 안전 타입(Variable, #[non_exhaustive] Type, #[non_exhaustive] Expression), LogicParseConfig 기반 파서(Expression::from_string), 자유·속박 변수 조회(free, bound, variables, constants, predicates), 전역 가변 카운터를 배제하고 BTreeSet<Variable> 회피 집합에서 최소 접미사 번호를 결정론적으로 선택하는 알파 변환(unique_variable, alpha_convert), 변수 치환(replace), ReduceConfig(max_beta_steps, max_expr_nodes) 기반 베타 축약(simplify), 그리고 단순 타입 파싱·추론·검사(typecheck)를 구현한다. 파싱 깊이·노드·베타 축약 상한 초과는 NltkError::Domain { module: \"logic\", .. }로 반환하며, 원본의 세부 연산자 우선순위·표현식 변형·타입 추론 세칙은 core-2 STOP-0에서 실측 대조한다.",
+      "rationale": "FeatureGrammar 의미 자질(SEM)과 향후 parse·semantics 계층이 순환 의존성 없이 논리식 AST와 타입·축약 엔진을 공유하고, 전역 카운터로 인한 비결정론과 무한 베타 축약 DoS를 차단하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/lib.rs",
+        "crates/nltk-core/src/logic.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-43",
+      "title": "nltk_core::featstruct 안전 Rust 아레나 그래프 기반 재진입 피처 구조 모델 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "nltk_core::featstruct는 #![deny(unsafe_code)]와 Send + Sync를 유지하면서 재진입(reentrant) 공유 구조와 순환 참조를 표현하기 위해 아레나 그래프 노드 테이블 소유 모델(FeatStruct 내부 BTreeMap<NodeId, FeatNode>, FeatNode::{Dict(BTreeMap<FeatKey, FeatValue>), List(Vec<FeatValue>)}, FeatValue::{None, Bool, Int, String, Variable, Expression(logic::Expression), Ref(NodeId)} 및 STOP-0 실측 특수 자질 값)을 채택한다. FeatDict와 FeatList는 각각 루트 노드가 Dict 또는 List임을 보장하는 얇은 타입 뷰·생성자 계약으로 제공한다.",
+      "rationale": "Rc<RefCell<...>>나 unsafe 없이 공참조 재진입과 순환 탐지, 결정론적 동형 비교를 스레드 안전하게 지원하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/lib.rs",
+        "crates/nltk-core/src/featstruct.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-44",
+      "title": "nltk_core::featstruct 단일화·포섭·치환·문자열 파서 및 폭증·순환 방어 상한 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "BTreeMap<Variable, FeatValue> 기반의 결정론적 Bindings와 함께 unify(단일화 실패는 정상 도메인 결과인 Ok(None), 자원 상한 초과·내부 불일치는 Err(NltkError::Domain { module: \"featstruct\", .. })), subsumes, substitute_bindings, rename_variables, equal_values, 문자열 파서(FeatStruct::from_string, FeatStructParseConfig), 결정론적 포맷터(Display/pformat), 그리고 폭증·순환 방어 상한(UnifyConfig: max_depth, max_nodes, max_steps, rename_vars, allow_cycles)을 구현한다. 원본 featstruct.py의 특수 Feature 서브클래스(TYPE, SLASH, RangeFeature 등) 실물 목록, 문자열 파싱 문법 세칙, logic::Expression 단일화·베타 축약 결합 규칙은 core-2 STOP-0에서 실측 대조한다.",
+      "rationale": "Python NLTK 피처 단일화 API 연속성을 지키면서 단일화 DAG 폭증 및 비허용 순환에 대한 안전한 상한 방어와 명확한 실패·에러 분리를 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/featstruct.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-45",
+      "title": "nltk_core::grammar 일반 문법과 피처 문법 심볼·규칙 타입 분리 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "일반 문법과 피처 문법의 심볼·생성 규칙 타입을 분리 정의한다. 일반 문법용으로 Nonterminal(String)(Eq + Ord + Hash + Clone + Send + Sync), #[non_exhaustive] Symbol::{Nonterminal(Nonterminal), Terminal(String)}, Production { lhs: Nonterminal, rhs: Vec<Symbol> }, ProbabilisticProduction { production: Production, prob: f64 }를 정의하고, 피처 문법용으로 #[non_exhaustive] FeatureSymbol::{Nonterminal(FeatStruct), Terminal(String)}와 FeatureProduction { lhs: FeatStruct, rhs: Vec<FeatureSymbol> }를 분리한다.",
+      "rationale": "일반 CFG/PCFG에서 런타임 FeatStruct 분기 비용과 혼합 오류를 배제하면서도 FeatureGrammar가 FeatStruct 및 logic::Expression 의미 자질을 자연스럽게 수용하도록 하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/grammar.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-46",
+      "title": "CFG·PCFG·FeatureGrammar·DependencyGrammar, Tree::productions() 연동 및 GrammarParseConfig 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "BTreeMap 기반 결정론적 인덱스를 보유한 CFG, PCFG(비유한·범위 이탈 확률 InvalidArgument 거부, lhs별 확률 합 허용 오차 EPSILON 검증), FreqDist 기반 induce_pcfg, FeatureGrammar(% start 지시문 및 SEM 의미 자질 지원), DependencyGrammar, ProbabilisticDependencyGrammar를 구현한다. 또한 DQ-33에서 예고한 Tree<String, String>::productions(&self) -> Vec<Production> 메서드를 연결하고, GrammarParseConfig(Default + 빌더 메서드: max_productions, max_line_len, prob_tolerance)를 적용해 상한 초과나 문법 오류를 NltkError::Domain { module: \"grammar\", .. }로 반환한다.",
+      "rationale": "구문 트리·빈도 분포·피처 구조·논리식 AST를 단일 단방향 크레이트 안에서 형식 문법으로 통합하고 파싱 상한 보안을 내재화하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/grammar.rs",
+        "crates/nltk-core/src/tree/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-47",
+      "title": "ResourceDecoder 5종 어댑터를 통한 data ↔ grammar ↔ sem 순환 의존성 역전 완성 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "DQ-19의 의존성 역전 계약을 완성하기 위해 nltk_core::grammar에 CfgDecoder, PcfgDecoder, FeatureGrammarDecoder, DependencyGrammarDecoder 4종을, nltk_core::logic에 LogicDecoder 1종을 nltk_infra::data::ResourceDecoder 구현체로 제공한다. 원본 nltk/data.py의 .cfg/.pcfg/.fcfg/.fol 포맷 로더 규약은 core-2 STOP-0에서 실측 대조한다.",
+      "rationale": "nltk-infra가 nltk-core를 알지 못한 채 DataFinder::load_with로 문법·논리 리소스를 적재하도록 하여 원본 data ↔ grammar ↔ sem 순환 의존성 군집을 완전히 해체하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/grammar.rs",
+        "crates/nltk-core/src/logic.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-48",
+      "title": "최상위 nltk 파사드 core-2 통합 및 선행 nltk::sem::logic 명시적 pub use 계약",
+      "status": "active",
+      "phase": "core-2",
+      "decision": "최상위 파사드 크레이트 nltk(src/lib.rs)는 rej:wildcard-reexport 원칙을 유지한 채 pub mod featstruct, pub mod grammar, 그리고 Python NLTK 경로 연속성(F-1)을 유지하는 선행 파사드 pub mod sem(내부 pub mod logic 및 핵심 타입·함수 명시적 pub use)을 개설한다. 또한 루트 src/lib.rs에서 핵심 편의 타입·함수(FeatStruct, FeatDict, FeatList, Nonterminal, Production, ProbabilisticProduction, CFG, PCFG, FeatureGrammar, DependencyGrammar, induce_pcfg)를 명시적 pub use로 재노출하며, 원본 ../nltk-original/nltk/nltk/__init__.py 및 nltk/sem/__init__.py의 관련 재노출 목록은 core-2 STOP-0에서 실측 검증한다.",
+      "rationale": "내부 nltk_core::logic 단방향 소유 구조와 외부 nltk::sem::logic 경로 연속성을 동시에 달성하고 향후 semantics 아크 착지 시 파사드 경로 중복을 방지하기 위함이다.",
+      "affects": [
+        "src/lib.rs",
+        "tests/core_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }

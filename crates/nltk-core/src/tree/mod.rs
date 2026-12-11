@@ -8,6 +8,7 @@ use std::fmt;
 
 use nltk_infra::{NltkError, Result};
 
+use crate::grammar::{Nonterminal, Production, Symbol};
 use crate::probability::NINF;
 
 pub use pretty::{PformatOptions, PrettyPrintOptions};
@@ -812,6 +813,37 @@ impl Tree<String, String> {
     pub fn collapse_unary(&mut self, options: &CollapseUnaryOptions) {
         collapse_unary(self, options);
     }
+
+    // DD:DQ-33 — Extract context-free productions from a syntax tree in pre-order.
+    // DD:DQ-46 — Connect Tree<String, String>::productions() to grammar::Production for induce_pcfg.
+    /// Generate the context-free [`Production`]s represented by this tree in pre-order.
+    pub fn productions(&self) -> Vec<Production> {
+        let mut out = Vec::new();
+        self.collect_productions(&mut out);
+        out
+    }
+
+    fn collect_productions(&self, out: &mut Vec<Production>) {
+        let rhs = self
+            .children
+            .iter()
+            .map(|child| match child {
+                TreeNode::Node(sub) => {
+                    Symbol::Nonterminal(Nonterminal::from_raw(sub.label.clone()))
+                }
+                TreeNode::Leaf(leaf) => Symbol::Terminal(leaf.clone()),
+            })
+            .collect();
+        out.push(Production::new(
+            Nonterminal::from_raw(self.label.clone()),
+            rhs,
+        ));
+        for child in &self.children {
+            if let TreeNode::Node(sub) = child {
+                sub.collect_productions(out);
+            }
+        }
+    }
 }
 
 /// Scan a label or leaf token, preserving backslash-escaped brackets verbatim as in NLTK.
@@ -1432,5 +1464,31 @@ mod tests {
             Err(NltkError::Domain { module: "tree", .. })
         ));
         assert_eq!(wide, snapshot);
+    }
+
+    #[test]
+    fn tree_productions_extracts_preorder_cfg_rules() {
+        let tree =
+            Tree::from_string("(S (NP (DT the) (NN dog)) (VP (V chased) (NP (DT the) (NN cat))))")
+                .unwrap();
+        let prods: Vec<String> = tree
+            .productions()
+            .into_iter()
+            .map(|p| p.to_string())
+            .collect();
+        assert_eq!(
+            prods,
+            vec![
+                "S -> NP VP",
+                "NP -> DT NN",
+                "DT -> 'the'",
+                "NN -> 'dog'",
+                "VP -> V NP",
+                "V -> 'chased'",
+                "NP -> DT NN",
+                "DT -> 'the'",
+                "NN -> 'cat'",
+            ]
+        );
     }
 }

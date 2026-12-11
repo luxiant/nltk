@@ -52,7 +52,7 @@ flowchart TD
     nlp["nltk-nlp (태깅·청킹·분류·번역 · 향후 아크)"]
     corpus["nltk-corpus (코퍼스 리더 · 향후 아크)"]
     text["nltk-text (토크나이저·스테머·텍스트 · 향후 아크)"]
-    core["nltk-core (1계층 핵심 도메인 · core-1 착지)"]
+    core["nltk-core (1계층 핵심 도메인 · core 아크 구현 완료)"]
     infra["nltk-infra (0계층 기반 인프라 · 착지 완료)"]
 
     facade --> core
@@ -74,14 +74,14 @@ flowchart TD
 | 계층 | 크레이트 | 역할 및 현재 상태 |
 |---|---|---|
 | 0계층 | `crates/nltk-infra` (`nltk-infra`) | 통합 에러, 지연 시퀀스, 순수 유틸리티, 경로 보안, ReDoS 방어, 비피클 직렬화, 리소스 로더, 오프라인 다운로더 (**구현 완료**) |
-| 1계층 | `crates/nltk-core` (`nltk-core`) | `probability`(`FreqDist`, `ConditionalFreqDist`, 핵심 9종 추정기), `tree`(`Tree`, `ImmutableTree`, `ProbabilisticTree`, `ParentedView`, 비재귀 파서, `treetransforms`), `dependency`(`DependencyGraph`, CoNLL, 순환 방어) (**`core-1` 착지**, `core-2`에서 `featstruct`·`grammar`·핵심 트레이트 확장 예정) |
+| 1계층 | `crates/nltk-core` (`nltk-core`) | `probability`(`FreqDist`, `ConditionalFreqDist`, 핵심 9종 추정기), `tree`(`Tree`, `ImmutableTree`, `ProbabilisticTree`, `ParentedView`, 비재귀 파서, `treetransforms`, `Tree::productions`), `dependency`(`DependencyGraph`, CoNLL, 순환 방어), `logic`(1차 술어 논리·람다 계산 AST, 알파 동치, 베타 축약 상한 방어, 단순 타입 검사, `LogicDecoder`), `featstruct`(아레나 그래프 `FeatStruct`/`FeatDict`/`FeatList`, 재진입·순환 탐지, `Bindings`, 단일화·포섭·FVM), `grammar`(`CFG`, CNF, `PCFG`, `induce_pcfg`, `FeatureGrammar`, `DependencyGrammar`, `ProbabilisticDependencyGrammar`, 문법 `ResourceDecoder` 4종) (**`core` 아크 6개 모듈 구현 완료**) |
 | 2계층 | `crates/nltk-text` | 토크나이저(`Punkt`, `Treebank`), 스테머, 메트릭, `Text`·`ConcordanceIndex` (후속 `text` 아크 예정) |
 | 3계층 | `crates/nltk-corpus` | 코퍼스 리더 뷰 및 WordNet 어휘 사전 (후속 `corpus` 아크 예정) |
 | 4계층 | `crates/nltk-nlp` | 품사 태거, 청커, 분류기, 번역 평가 지표 (후속 `nlp` 아크 예정) |
 | 5계층 | `crates/nltk-parse` | 차트·시프트-리듀스·의존 구문 분석기 (후속 `parse` 아크 예정) |
-| 6계층 | `crates/nltk-semantics` | 1차 술어 논리, 람다 미적분, 의미 해석기 (후속 `semantics` 아크 예정) |
+| 6계층 | `crates/nltk-semantics` | 모델 평가(`Valuation`, `Model`), DRT, 정리 증명기 어댑터 (후속 `semantics` 아크 예정; 순수 `logic` 계층은 1계층 `nltk-core`에 선행 배치) |
 | 7계층 | `crates/nltk-cli` | 순수 Rust 명령행 인터페이스 및 실제 `nltk download` CLI (`O-3` 재개 시점) |
-| 파사드 | `.` (`nltk`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출 (**`infra` 및 `core-1` 선행 재노출 완료**) |
+| 파사드 | `.` (`nltk`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출 (**`infra` 및 `core` 아크 전 모듈·편의 기호 재노출 완료**) |
 | 독립 도구 | `xtask` (`xtask`) | 원장 6종 무결성 감사(`check-ledger`) 및 5단계 CI 파이프라인(`ci`) 실행 (**구현 완료**) |
 
 ---
@@ -131,17 +131,42 @@ flowchart LR
 - **`ResourceDecoder` 경계 (`DQ-19`)**: `nltk-infra`는 문법(`cfg`, `pcfg`, `fcfg`)이나 논리식(`fol`, `val`) 파서를 알지 못합니다. 상위 크레이트가 `ResourceDecoder`를 구현하여 `DataFinder::load_with`에 전달함으로써 원본 `data ↔ grammar ↔ sem` 순환을 완전히 끊습니다.
 - **`HttpTransport` 경계 (`DQ-24`, `O-3`)**: `Downloader<T: HttpTransport>`는 구체적인 HTTP·TLS 클라이언트에 의존하지 않습니다. 기본 빌드에서는 `MemoryTransport`로 결정론적 오프라인 E2E 검증을 수행하고, 미연결 네트워크 경로는 `OfflineTransport`가 `NltkError::Unimplemented { deferred_id: "O-3", feature: "http_transport" }`를 반환하도록 명시적으로 봉인합니다.
 
-### 3.4 1계층 `nltk-core` 모듈 경계 및 파사드 경로 연속성 (`DQ-27`~`DQ-40`)
+### 3.4 1계층 `nltk-core` 6개 모듈 경계, 내부 단방향 DAG 및 파사드 경로 연속성 (`DQ-27`~`DQ-48`)
 
-`crates/nltk-core`는 루트 워크스페이스의 4번째 멤버로 편성되어 `nltk -> nltk-core -> nltk-infra` 단방향 DAG를 유지하며, 신규 외부 크레이트 0건(`DQ-28`)으로 순수 Rust 표준 라이브러리와 `nltk-infra`에만 의존합니다.
+`crates/nltk-core`는 루트 워크스페이스의 4번째 멤버로 편성되어 `nltk -> nltk-core -> nltk-infra` 단방향 DAG를 유지하며, `core-1`과 `core-2` 전 구간에서 신규 외부 크레이트 0건(`DQ-28`, `DQ-41`)으로 순수 Rust 표준 라이브러리와 `nltk-infra`에만 의존합니다. 내부 6개 모듈(`probability`, `tree`, `dependency`, `logic`, `featstruct`, `grammar`) 또한 아래 단방향 DAG와 `ResourceDecoder` 5종 어댑터 경계를 준수합니다.
+
+```mermaid
+flowchart LR
+    infra["nltk_infra::data::ResourceDecoder"]
+    logic["nltk_core::logic (LogicDecoder)"]
+    featstruct["nltk_core::featstruct"]
+    prob["nltk_core::probability"]
+    tree["nltk_core::tree (Tree::productions)"]
+    dep["nltk_core::dependency"]
+    grammar["nltk_core::grammar (Cfg/Pcfg/Feature/Dep Decoders)"]
+
+    logic --> featstruct
+    featstruct --> grammar
+    prob --> grammar
+    tree --> grammar
+    logic -- "구현" --> infra
+    grammar -- "구현" --> infra
+    dep --> infra
+```
 
 | 모듈 | 주요 공개 기호 | 책임 및 안전 경계 |
 |---|---|---|
 | `probability` | `FreqDist`, `ConditionalFreqDist`, `ProbDistI`, `ConditionalProbDistI`, `ConditionalProbDist`, `DictionaryConditionalProbDist`, 핵심 9종 추정기(`DictionaryProbDist`, `UniformProbDist`, `MLEProbDist`, `LidstoneProbDist`, `LaplaceProbDist`, `ELEProbDist`, `WittenBellProbDist`, `SimpleGoodTuringProbDist`, `KneserNeyProbDist`), `add_logs`, `sum_logs`, `entropy`, `log_likelihood`, `NINF` | `BTreeMap`/`BTreeSet` 기반 완전 결정론, 밑 2($\log_2$) 로그 연산, 비유한·범위 이탈 및 오버플로 `NltkError::InvalidArgument` 거부, 결정론적 분위 샘플링 `sample_at(&self, u: f64) -> Result<Option<&T>>` |
-| `tree` | `TreeNode`, `Tree`, `ImmutableTree`, `ProbabilisticTree`, `TreePosition`, `TreePositionOrder`, `ParentedView`, `TreeParseConfig`, `PformatOptions`, `PrettyPrintOptions`, `CnfFactor`, `CnfOptions`, `UnCnfOptions`, `CollapseUnaryOptions`, `chomsky_normal_form`, `un_chomsky_normal_form`, `collapse_unary` | 순환 포인터 없는 순수 값 소유 `Send + Sync` 트리 모델, 명시적 스택 비재귀 괄호 파서(깊이 상한 256, 노드 상한 1,000,000, 이스케이프 보존), 변환 전 폭→깊이 가드 및 선형 스윕 `un_chomsky_normal_form` |
+| `tree` | `TreeNode`, `Tree`, `ImmutableTree`, `ProbabilisticTree`, `TreePosition`, `TreePositionOrder`, `ParentedView`, `TreeParseConfig`, `PformatOptions`, `PrettyPrintOptions`, `CnfFactor`, `CnfOptions`, `UnCnfOptions`, `CollapseUnaryOptions`, `chomsky_normal_form`, `un_chomsky_normal_form`, `collapse_unary`, `Tree::productions` | 순환 포인터 없는 순수 값 소유 `Send + Sync` 트리 모델, 명시적 스택 비재귀 괄호 파서(깊이 상한 256, 노드 상한 1,000,000, 이스케이프 보존), 변환 전 폭→깊이 가드, 선형 스윕 `un_chomsky_normal_form`, 전위 순회 `productions()` 생성 규칙 추출 |
 | `dependency` | `DependencyGraph`, `DependencyNode`, `DependencyTriple`, `ConllParseConfig`, `ConllStyle`, `DEFAULT_MAX_DEPGRAPH_NODES`, `DEFAULT_MAX_DEPGRAPH_DEPTH` | 원본 `nltk/parse/dependencygraph.py`의 순수 자료구조를 1계층으로 하향 배치해 `corpus ↔ parse` 순환을 해체함. CoNLL 3·4·7·10컬럼 입출력, $O(V + E)$ 반복 3색 DFS `contains_cycle`, 방문 집합·깊이 상한 기반 `to_tree`·`triples`, CWE-93 `to_conll` 및 CWE-116 `to_dot -> Result<String>` 방어 |
+| `logic` | `Variable`, `Type`, `Expression`, `LogicParseConfig`, `ReduceConfig`, `unique_variable`, `read_logic`, `LogicDecoder`, `DEFAULT_MAX_LOGIC_DEPTH`, `DEFAULT_MAX_LOGIC_NODES`, `DEFAULT_MAX_BETA_STEPS`, `DEFAULT_MAX_EXPR_NODES` | 원본 `nltk/sem/logic.py`의 순수 1차 술어 논리·람다 계산 계층을 1계층으로 하향 배치함. 알파 동치 정규화(`Eq`/`Ord`/`Hash` 일관), 전역 카운터 없는 결정론적 `unique_variable`·포획 회피 `replace`, 비종료 람다식 차단 상한 `simplify`, `'e'`/`'t'`/`'v'`/`'?'`/`<a,b>` 단순 `typecheck`, UTF-8 엄격 검증 `LogicDecoder` |
+| `featstruct` | `NodeId`, `FeatKey`, `FeatValue`, `FeatNode`, `FeatStruct`, `FeatDict`, `FeatList`, `Bindings`, `FeatStructParseConfig`, `UnifyConfig`, `unify`, `unify_with_config`, `subsumes`, `substitute_bindings`, `rename_variables`, `find_variables`, `remove_variables` | `#![deny(unsafe_code)]` 아래 `Send + Sync` 아레나 그래프 소유 모델로 재진입·순환 피처 구조를 표현함. `*type*`/`*slash*`(기본 `Bool(false)`) 특수 키, `logic::Expression`(`SEM`) 바인딩 치환·베타 축약 결합, 깊이·노드·스텝 상한 및 `allow_cycles` 토글, 한 줄 `Display`와 다중 행 FVM `pformat` 제공 |
+| `grammar` | `Nonterminal`, `nonterminals`, `Symbol`, `Production`, `ProbabilisticProduction`, `FeatureSymbol`, `FeatureProduction`, `DependencyProduction`, `GrammarParseConfig`, `CFG`, `PCFG`, `induce_pcfg`, `FeatureGrammar`, `DependencyGrammar`, `ProbabilisticDependencyGrammar`, `CfgDecoder`, `PcfgDecoder`, `FeatureGrammarDecoder`, `DependencyGrammarDecoder` | 일반 문법(`Nonterminal`/`Symbol`)과 피처 문법(`FeatStruct`/`FeatureSymbol`) 타입을 분리함. `BTreeMap` 결정론적 인덱스, 순환 안전 `CFG::chomsky_normal_form`(CWE-835), `PCFG::EPSILON` 확률 합 검증 및 `FreqDist` 기반 `induce_pcfg`, `DependencyGrammar` 토큰 길이 512B 제한(CWE-407), UTF-8 엄격 검증 문법 `ResourceDecoder` 4종 |
 
-- **최상위 `nltk` 파사드 경로 연속성 (`F-1`, `DQ-39`, `rej:wildcard-reexport`)**: 내부 구현은 `crates/nltk-core/src/dependency.rs`에 단방향으로 배치하되, 최상위 파사드 `src/lib.rs`는 `pub mod probability`, `pub mod tree`, 그리고 선행 파사드 `pub mod parse`(내부 `pub mod dependencygraph` 및 `DependencyGraph` 등 명시적 `pub use`)와 루트 편의 타입 6종(`FreqDist`, `ConditionalFreqDist`, `Tree`, `ImmutableTree`, `ProbabilisticTree`, `DependencyGraph`)을 와일드카드 없이 명시적으로 재노출하여 Python NLTK의 `nltk.parse.DependencyGraph` 경로 연속성을 유지합니다.
+- **`ResourceDecoder` 5종 어댑터를 통한 `data ↔ grammar ↔ sem` 순환 해체 실증 (`DQ-19`, `DQ-47`)**: `nltk_core::grammar`의 `CfgDecoder`, `PcfgDecoder`, `FeatureGrammarDecoder`, `DependencyGrammarDecoder` 4종과 `nltk_core::logic`의 `LogicDecoder` 1종이 모두 0계층 `nltk_infra::data::ResourceDecoder`를 구현합니다. 호출자는 `DataFinder::load_with`에 도메인 디코더를 주입하여 `.cfg`, `.pcfg`, `.fcfg`, 의존 문법, `.fol` 리소스를 적재하며, `.pickle` 차단은 0계층 `DataFinder`에서 선제 집행되고 UTF-8 검증 실패는 `NltkError::Serialization`으로 엄격히 거부됩니다.
+- **최상위 `nltk` 파사드의 2개 선행 경로 매핑 및 명시적 `pub use` 통합 (`F-1`, `DQ-39`, `DQ-48`, `rej:wildcard-reexport`)**:
+  - 내부 구현은 모두 1계층 `nltk-core`에 단방향으로 배치하되, 최상위 파사드 `src/lib.rs`는 두 개의 선행 경로 매핑 **`nltk::parse::DependencyGraph`**(`pub mod parse` 및 `pub mod dependencygraph`)과 **`nltk::sem::logic`**(`pub mod sem` 및 내부 `pub mod logic`)을 개설하여 Python NLTK의 공개 경로 연속성을 유지합니다.
+  - 더불어 `pub mod probability`, `pub mod tree`, `pub mod featstruct`, `pub mod grammar`를 명시적 `pub use`로 통합하고, 루트(`nltk::*`)에는 핵심 편의 기호 17종(`FreqDist`, `ConditionalFreqDist`, `Tree`, `ImmutableTree`, `ProbabilisticTree`, `DependencyGraph`, `FeatStruct`, `FeatDict`, `FeatList`, `Nonterminal`, `Production`, `ProbabilisticProduction`, `CFG`, `PCFG`, `FeatureGrammar`, `DependencyGrammar`, `induce_pcfg`)을 와일드카드 없이 재노출합니다.
 
 ---
 
@@ -173,7 +198,7 @@ flowchart LR
 
 ### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 50건(`F-1`~`F-3`, `DQ-1`~`DQ-40`, `O-1`~`O-3`, 기각 4종)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 58건(`F-1`~`F-3`, `DQ-1`~`DQ-48`, `O-1`~`O-3`, 기각 4종)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
 
 ### 5.2 `cargo xtask ci` 5단계 품질 게이트
 
@@ -185,9 +210,9 @@ flowchart LR
 | 4/5 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | 공개 API 문서화 및 깨진 내부 링크 경고 0건 |
 | 5/5 | `cargo xtask check-ledger` | 원장 5종 스키마, `DD:` 표지 실존 및 `Display` 미혼입, 프로덕션 금지 패턴 및 `unsafe` 0건, `#![deny(unsafe_code)]`, 파사드 와일드카드 재노출 0건, `Unimplemented { deferred_id }` 실존, 잔존 `ENTRY_CARD_*.json` 0건 검증 |
 
-### 5.3 승인된 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`)
+### 5.3 승인된 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`)
 
-`core-1`에서는 신규 외부 크레이트를 0건 도입(`DQ-28`)하여 워크스페이스 전체 외부 크레이트를 아래 4종으로 유지합니다.
+`core` 아크(`core-1`·`core-2`) 전체에서는 신규 외부 크레이트를 0건 도입(`DQ-28`, `DQ-41`)하여 워크스페이스 전체 외부 크레이트를 아래 4종으로 유지합니다.
 
 | 외부 크레이트 | 선언 위치 및 설정 | 소비 모듈 | 공개 API 격리 방식 |
 |---|---|---|---|

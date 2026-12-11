@@ -13,8 +13,14 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:F-1 — Preserve ergonomic top-level NLTK convenience functions without wildcard imports.
 // DD:DQ-14 — Explicitly re-export primary sequence and n-gram helpers at the crate root.
 // DD:DQ-39 — Explicitly re-export core-1 convenience domain types at the crate root.
+// DD:DQ-48 — Explicitly re-export core-2 convenience grammar and feature-structure types at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
+pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
+pub use nltk_core::grammar::{
+    CFG, DependencyGrammar, FeatureGrammar, Nonterminal, PCFG, ProbabilisticProduction, Production,
+    induce_pcfg,
+};
 pub use nltk_core::probability::{ConditionalFreqDist, FreqDist};
 pub use nltk_core::tree::{ImmutableTree, ProbabilisticTree, Tree};
 pub use nltk_infra::util::{
@@ -132,6 +138,46 @@ pub mod parse {
         pub use nltk_core::dependency::{
             ConllParseConfig, ConllStyle, DEFAULT_MAX_DEPGRAPH_DEPTH, DEFAULT_MAX_DEPGRAPH_NODES,
             DEFAULT_TOP_RELATION_LABEL, DependencyGraph, DependencyNode, DependencyTriple,
+        };
+    }
+}
+
+/// Safe Rust arena-graph feature structures, unification, subsumption, and FVM formatting.
+pub mod featstruct {
+    // DD:DQ-48 — Explicitly re-export layer-1 featstruct module symbols on the nltk facade.
+    pub use nltk_core::featstruct::{
+        Bindings, DEFAULT_MAX_FSTRUCT_DEPTH, DEFAULT_MAX_FSTRUCT_NODES, DEFAULT_MAX_UNIFY_STEPS,
+        FeatDict, FeatKey, FeatList, FeatNode, FeatStruct, FeatStructParseConfig, FeatValue,
+        NodeId, UnifyConfig, find_variables, remove_variables, rename_variables,
+        substitute_bindings, subsumes, unify, unify_with_config,
+    };
+}
+
+/// Formal grammars (`CFG`, `PCFG`, `FeatureGrammar`, `DependencyGrammar`) and resource decoders.
+pub mod grammar {
+    // DD:DQ-48 — Explicitly re-export layer-1 grammar module symbols and ResourceDecoder adapters.
+    pub use nltk_core::grammar::{
+        CFG, CfgDecoder, DEFAULT_CNF_PADDING, DEFAULT_MAX_DEP_TOKEN_LEN,
+        DEFAULT_MAX_GRAMMAR_LINE_LEN, DEFAULT_MAX_GRAMMAR_PRODUCTIONS, DEFAULT_PROB_TOLERANCE,
+        DependencyGrammar, DependencyGrammarDecoder, DependencyProduction, FeatureGrammar,
+        FeatureGrammarDecoder, FeatureProduction, FeatureSymbol, GrammarParseConfig, Nonterminal,
+        PCFG, PcfgDecoder, ProbabilisticDependencyGrammar, ProbabilisticProduction, Production,
+        Symbol, induce_pcfg, nonterminals,
+    };
+}
+
+/// Forward-compatible semantic interpretation facade exposing first-order logic along NLTK paths.
+pub mod sem {
+    // DD:F-1 — Maintain Python NLTK `nltk.sem.logic` surface continuity over layer-1 storage.
+    // DD:DQ-48 — Explicitly re-export core logic symbols under `nltk::sem` and `nltk::sem::logic`.
+    pub use nltk_core::logic::{Expression, LogicDecoder, Type, Variable, read_logic};
+
+    /// Pure first-order predicate logic, lambda calculus, bounded beta reduction, and type checking.
+    pub mod logic {
+        pub use nltk_core::logic::{
+            DEFAULT_MAX_BETA_STEPS, DEFAULT_MAX_EXPR_NODES, DEFAULT_MAX_LOGIC_DEPTH,
+            DEFAULT_MAX_LOGIC_NODES, Expression, LogicDecoder, LogicParseConfig, ReduceConfig,
+            Type, Variable, read_logic, unique_variable,
         };
     }
 }
