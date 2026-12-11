@@ -926,6 +926,38 @@
         "docs/architecture.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-69",
+      "title": "text-2 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "text-2 STOP-0에서 로컬 ../nltk-original/nltk/와 ../nltk-original/nltk_data/packages/stemmers/rslp.zip 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) 코퍼스·외부 의존이 0건인 보조 순수 어간 추출기 3종(Cistem [stem + segment, CVE-2026-12868 선형 말미 스캐너], ARLSTem, ARLSTem2)을 nltk_text::stem과 nltk::stem에 포함한다(루트 nltk::* 재노출은 DQ-68 5종 유지). 공통 상한 DEFAULT_MAX_STEM_TOKEN_LEN = 4096을 적용하되 LancasterStemmer는 원본 CWE-770 상한에 맞추어 DEFAULT_LANCASTER_MAX_WORD_LEN = 1000과 커스텀 규칙 순환 방어 DEFAULT_LANCASTER_MAX_ITERATIONS = 256을 기본값으로 둔다. PorterStemmer는 3종 모드와 함께 stem_with_case(&self, word: &str, to_lowercase: bool) -> Result<String>을 제공하고, SnowballStemmer는 원본 16개 언어 전량과 with_stopwords(language, BTreeSet<String>) 주입형 불용어를 지원한다. RSLPStemmer는 내장 규칙 하드코딩 없이 from_rules(steps: [&str; 7]) -> Result<Self>와 load(finder: &DataFinder) -> Result<Self>(stemmers/rslp/step0.pt~step6.pt, UTF-8 엄격 검증, 빈 입력 \"\" -> Ok(\"\"))로 구현한다. (2) metrics 보조 모듈 중 100% 순수 구현인 spearman(spearman_correlation, ranks_from_sequence, ranks_from_scores)과 paice(Paice, get_words_from_dictionary, CWE-770 O(n) 역색인)를 text-2에 포함하고, numpy에 의존하며 타 모듈 참조가 0건인 aline은 text-2에서 제외하여 O-2 이연 경계에 정렬한다. (3) distance.rs의 기본 길이 상한은 원본 CVE-2026-12926 보안 상한과 일치하도록 DEFAULT_MAX_EDIT_DISTANCE_LEN = 2000으로 확정한다(EditDistanceConfig::with_max_len, jaro_similarity_with_max_len, jaro_winkler_similarity_with_max_len으로 호출자 조정 허용). EditDistanceConfig::substitution_cost는 usize(기본 1, > 2 시 삭제+삽입 자연 선택으로 Issue #3017 패리티)로 유지하고, presence를 함께 구현하며, custom_distance는 메모리 TSV 파서(CustomDistance::parse_tsv 및 FromStr)와 DataFinder 경유 CustomDistance::load(finder, resource)(CWE-22 샌드박스 유지)로 제공한다. jaro_winkler_similarity는 !p.is_finite() || p < 0.0일 때만 InvalidArgument로 거부하고 최종 계산 결과를 [0.0, 1.0] 구간으로 클램프한다. (4) scores에서 accuracy와 scores::log_likelihood는 길이 불일치 또는 빈 슬라이스 시 InvalidArgument를 반환하고, precision·recall·f_measure는 &BTreeSet<T> 입력에 Result<Option<f64>>를 반환하며(alpha 비유한 또는 [0.0, 1.0] 범위 밖은 InvalidArgument), approxrand는 seed: u64, shuffles: usize(상한 MAX_APPROXRAND_SHUFFLES = 1_000_000), 클로저 stat 기반의 순수 Rust SplitMix64 결정론 구현으로 제공한다. ConfusionMatrix는 CVE-2026-12839 O(n) 방어를 위해 스파스 BTreeMap<(usize, usize), u64>와 캐시된 row_totals/col_totals 및 PrettyFormatOptions·EvaluateOptions 빌더를 제공한다. AnnotationTask는 MAX_AGREEMENT_LABELS = 10_000(CWE-407), missing_values: BTreeSet<L> 필터링, weighted_kappa·weighted_kappa_pairwise·Do_Kw를 포함하고 데이터 부족·단일 주석자 시 NltkError::Domain { module: \"metrics\", .. }를 반환한다. segmentation은 MAX_GHD_INPUT_LEN = 10_000(CWE-770), 제네릭 슬라이스 &[T] 및 문자열 편의 래퍼(windowdiff_str, pk_str, ghd_str), k == 0 || k > len 및 비유한·음수 비용 InvalidArgument 거부, pk 기본 창 유도식 round(len / (max(boundaries, 1) * 2.0)).max(1), 그리고 순수 Rust 2D Vec<f64> DP ghd를 제공한다. (5) association에서 SMALL = 1e-20, 4/8/16셀 분할표 구조체(BigramContingency, TrigramContingency, QuadgramContingency)와 from_marginals·to_marginals·expected_values 및 분할표 직접 평가 API를 제공한다. BigramAssocMeasures::fisher는 원본 scipy.stats.fisher_exact(..., alternative=\"less\")와 동일하게 순수 Rust Lanczos ln_gamma 기반 좌측 단측 누적 초기하 확률 P(X <= n_ii)를 계산하며, 음수 셀·비유한 입력은 InvalidArgument로 거부하고 양수 비정수 셀은 trunc() 정수화 후 [0.0, 1.0]으로 클램프한다. 전 척도에서 음수 분할표 셀(모순 주변 빈도)·n_all <= 0.0·n_gram <= 0.0·0 분모·비유한 입력은 InvalidArgument로 거부한다. collocations는 TrigramCollocationFinder::bigram_finder()와 3종 탐색기의 from_words*·from_documents*(window_size 하한 2/3/4, 상한 MAX_COLLOCATION_WINDOW_SIZE = 1024)를 제공한다. (6) 최상위 nltk 파사드(src/lib.rs)에 pub mod stem(Cistem, ARLSTem, ARLSTem2 포함), pub mod metrics(하위 8개 모듈 distance, scores, confusionmatrix, agreement, segmentation, association, spearman, paice 및 평탄 편의 기호 명시적 pub use), pub mod collocations를 개설하고, 루트(nltk::*) 편의 재노출에는 이름 충돌 0건이 실측된 DQ-68 명시 22종만 와일드카드 없이 추가한다(log_likelihood는 nltk::probability와 nltk::metrics 각 모듈 아래에만 배치해 가림 충돌을 방지한다).",
+      "rationale": "text-2 STOP-0 원본 실측에서 확정된 보조 순수 어간 추출기 3종과 상한·RSLP 적재 규약, metrics 보조 모듈 분류 및 CVE-2026-12926/12839 보안 상한, 순수 Rust 좌측 단측 fisher와 분할표·collocations 경계, 그리고 최상위 파사드 2차 통합 재노출 범위를 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 text 아크를 공식 종결하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/stem/mod.rs",
+        "crates/nltk-text/src/stem/porter.rs",
+        "crates/nltk-text/src/stem/lancaster.rs",
+        "crates/nltk-text/src/stem/rslp.rs",
+        "crates/nltk-text/src/stem/cistem.rs",
+        "crates/nltk-text/src/stem/arlstem.rs",
+        "crates/nltk-text/src/stem/arlstem2.rs",
+        "crates/nltk-text/src/stem/snowball/mod.rs",
+        "crates/nltk-text/src/metrics/mod.rs",
+        "crates/nltk-text/src/metrics/distance.rs",
+        "crates/nltk-text/src/metrics/scores.rs",
+        "crates/nltk-text/src/metrics/confusionmatrix.rs",
+        "crates/nltk-text/src/metrics/agreement.rs",
+        "crates/nltk-text/src/metrics/segmentation.rs",
+        "crates/nltk-text/src/metrics/spearman.rs",
+        "crates/nltk-text/src/metrics/paice.rs",
+        "crates/nltk-text/src/metrics/association.rs",
+        "crates/nltk-text/src/collocations.rs",
+        "src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
