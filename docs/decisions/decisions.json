@@ -418,7 +418,7 @@
       "title": "ProbDistI·ConditionalProbDistI 트레이트 및 결정론적 분위 샘플링 계약",
       "status": "active",
       "phase": "core-1",
-      "decision": "nltk_core::probability에 스레드 안전 트레이트 ProbDistI<T: Ord>: Send + Sync와 ConditionalProbDistI<C: Ord, T: Ord>: Send + Sync, 그리고 구체 구현체 ConditionalProbDist와 DictionaryConditionalProbDist를 정의한다. 전역 난수 상태에 의존하던 Python의 generate() 대신 호출자가 [0.0, 1.0) 범위의 결정론적 분위값을 전달하는 sample_at(&self, u: f64) -> Option<&T> 계약으로 대체한다.",
+      "decision": "nltk_core::probability에 스레드 안전 트레이트 ProbDistI<T: Ord>: Send + Sync와 ConditionalProbDistI<C: Ord, T: Ord>: Send + Sync, 그리고 구체 구현체 ConditionalProbDist와 DictionaryConditionalProbDist를 정의한다. 전역 난수 상태에 의존하던 Python의 generate() 대신 호출자가 [0.0, 1.0) 범위의 결정론적 분위값을 전달하는 sample_at(&self, u: f64) -> Option<&T> 계약으로 대체한다. [core-1 STOP-0 실측 보강(DQ-40): ProbDistI::sample_at(&self, u: f64)의 반환 타입을 Result<Option<&T>>로 보강하여 비유한 또는 [0.0, 1.0) 범위 이탈 u는 NltkError::InvalidArgument를, 빈 분포일 때만 Ok(None)을 반환하도록 확정한다.]",
       "rationale": "암묵적 전역 상태와 비결정론적 난수 의존을 배제하여 멀티스레드 안전성과 재현 가능한 통계 연산을 보장하기 위함이다.",
       "affects": [
         "crates/nltk-core/src/probability.rs"
@@ -490,7 +490,7 @@
       "title": "DependencyGraph CoNLL 입출력, triples, to_tree, 순수 문자열 to_dot 계약",
       "status": "active",
       "phase": "core-1",
-      "decision": "ConllParseConfig(Default와 빌더 메서드: cell_separator, top_relation_label, max_nodes) 기반의 DependencyGraph::from_conll(10·4·3컬럼 포맷 지원), #[non_exhaustive] 열거형 ConllStyle(ThreeColumn, FourColumn, TenColumn) 기반 to_conll, triples, to_tree, 그리고 순수 문자열 to_dot을 구현한다. 외부 Graphviz dot 바이너리 실행이나 이미지 렌더링은 O-1 및 rej:gui-and-plotting에 따라 제외한다.",
+      "decision": "ConllParseConfig(Default와 빌더 메서드: cell_separator, top_relation_label, max_nodes) 기반의 DependencyGraph::from_conll(10·4·3컬럼 포맷 지원), #[non_exhaustive] 열거형 ConllStyle(ThreeColumn, FourColumn, TenColumn) 기반 to_conll, triples, to_tree, 그리고 순수 문자열 to_dot을 구현한다. 외부 Graphviz dot 바이너리 실행이나 이미지 렌더링은 O-1 및 rej:gui-and-plotting에 따라 제외한다. [core-1 STOP-0 실측 보강(DQ-40): DependencyGraph::from_conll은 3·4·7·10컬럼 입력을 모두 수용하고 ConllParseConfig에 with_zero_based·with_ignore_comments·with_max_depth(DEFAULT_MAX_DEPGRAPH_DEPTH = 200)를 추가하며, to_conll은 CWE-93 제어 문자 차단을, to_dot(&self) -> Result<String>은 CWE-116 NUL 차단 및 이스케이프를 강제한다.]",
       "rationale": "CoNLL 기반 의존 구문 데이터 입출력과 트리 변환, 문자열 DOT 직렬화 연속성을 외부 도구 종속 없이 제공하기 위함이다.",
       "affects": [
         "crates/nltk-core/src/dependency.rs"
@@ -520,6 +520,25 @@
         "Cargo.toml",
         "src/lib.rs",
         "tests/core_facade.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-40",
+      "title": "core-1 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "core-1 STOP-0에서 로컬 ../nltk-original/nltk/ 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) nltk_core::probability의 로그 확률 밑은 밑 2(log2)로, 음의 무한대 상수는 NINF = -1.0e300으로, add_logs 하한 차이는 1e-30_f64.log2()로 고정한다. add_logs와 sum_logs는 비유한 입력을 NltkError::InvalidArgument로 거부하고 sum_logs(&[])는 Ok(NINF)를 반환한다. entropy는 p == 0.0 항을 0.0으로 처리하되 비유한·음수 확률을 거부하고, log_likelihood(test, actual)는 actual.prob(s) == 0.0 항을 건너뛰며 actual.prob(s) > 0.0일 때 actual.prob(s) * test.logprob(s)를 합산한다. ProbDistI::sample_at(&self, u: f64)는 Result<Option<&T>>를 반환하여 비유한 또는 [0.0, 1.0) 범위 이탈 u를 NltkError::InvalidArgument로 거부하고 빈 분포일 때만 Ok(None)을 반환한다(DQ-31 보강). (2) 보조 추정기 3종 가운데 타 모듈 참조가 0건인 HeldoutProbDist와 CrossValidationProbDist는 core-1에서 제외하고, nltk/tag/hmm.py 전용인 MutableProbDist는 nlp 아크의 tag::hmm 구현 시점으로 이관한다. WittenBellProbDist는 bins < fdist.b()를 거부하되 Z == 0 경계에서는 원본 ZeroDivisionError 대신 P0 = 0.0으로 방어하고 discount()는 T / (N + T)(N + T == 0 시 0.0)를 반환한다. SimpleGoodTuringProbDist는 bins 기본값을 fdist.b() + 1로 두고 bins <= fdist.b()를 거부하며, DEFAULT_SGT_CONFIDENCE_FACTOR = 1.96, 고유 빈도 1종(x_var == 0) 시 slope = 0.0 폴백, N == 0 시 prob = 1.0 / bins 및 discount() = 0.0으로 구현한다. KneserNeyProbDist는 DEFAULT_KNESER_NEY_DISCOUNT = 0.75와 유한 [0.0, 1.0] 범위를 강제하며 백오프 분모가 0 이하이면 0.0을 반환한다. FreqDist::max는 빈 분포에서 None을, tabulate는 빈 문자열을 반환하며, ConditionalFreqDist::tabulate는 미등록 조건을 조회해도 내부 맵을 변형하지 않는다. (3) Tree::from_string은 DEFAULT_MAX_TREE_DEPTH = 256, DEFAULT_MAX_TREE_NODES = 1_000_000 상한과 TreeParseConfig 빌더(with_brackets, with_max_depth, with_max_nodes, with_remove_empty_top_bracketing)를 제공하고 괄호 이스케이프(\\(, \\))의 백슬래시를 원문 그대로 보존한다. Tree::pformat은 margin = 70, indent = 0, nodesep = \"\", 빈 노드 \"(S )\" 규약을 따르며, Tree::pretty_print와 PrettyPrintOptions(nodedist, unicodelines, abbreviate, maxwidth)는 연속 트리 대상 순수 ASCII/Unicode 텍스트 출력만 구현하고 HTML·ANSI·SVG·불연속 문장·RTL 미러링은 제외한다. (4) treetransforms는 CnfOptions(#[non_exhaustive] CnfFactor::{Right, Left}, horz_markov, vert_markov, child_char = \"|\", parent_char = \"^\", max_depth = DEFAULT_MAX_TREE_DEPTH)에서 이진화 최종 깊이를 변형 전에 사전 검증하여 초과 시 NltkError::Domain { module: \"tree\", .. }를 반환하며(CWE-674 방어), un_chomsky_normal_form은 UnCnfOptions(expand_unary = true, child_char = \"|\", parent_char = \"^\", unary_char = \"+\") 기반 단일 스윕 O(n) 알고리즘으로, collapse_unary는 CollapseUnaryOptions(collapse_pos = false, collapse_root = false, join_char = \"+\")로 구현한다. (5) DependencyGraph::from_conll은 3·4·7·10컬럼 입력을 모두 수용하고 ConllParseConfig에 with_cell_separator, with_top_relation_label(\"ROOT\"), with_zero_based(false), with_ignore_comments(false), with_max_nodes(DEFAULT_MAX_DEPGRAPH_NODES = 100_000), with_max_depth(DEFAULT_MAX_DEPGRAPH_DEPTH = 200)를 제공한다. from_conll에서는 순환 그래프 적재를 허용하고 contains_cycle(&self) -> Option<Vec<usize>>는 O(V + E) 반복 3색 DFS로 모든 순환을 탐지하며, to_tree()와 triples()는 루트 미존재·순환·max_depth 초과 시 NltkError::Domain { module: \"dependency\", .. }를 반환한다. to_conll은 CWE-93 제어 문자 거부를, to_dot(&self) -> Result<String>은 CWE-116 NUL 거부 및 이스케이프를 강제한다(DQ-37 보강). (6) 최상위 nltk 파사드(src/lib.rs)는 DQ-39 명세대로 pub mod probability, pub mod tree, pub mod parse(내부 pub mod dependencygraph) 3개 모듈과 루트 편의 타입 6종(FreqDist, ConditionalFreqDist, Tree, ImmutableTree, ProbabilisticTree, DependencyGraph)만 명시적 pub use로 1차 선행 재노출한다.",
+      "rationale": "core-1 STOP-0 원본 실측에서 확정된 수치 경계, 보조 추정기 범위, 트리 이스케이프 및 CWE-674 깊이 사전 검증, 의존 그래프 7컬럼·순환 탐지·CWE-93/116 방어 규약을 결정 원장에 정본으로 고정하여 코드와 원장 사이의 미전사분을 0건으로 해소하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/probability.rs",
+        "crates/nltk-core/src/tree/mod.rs",
+        "crates/nltk-core/src/tree/pretty.rs",
+        "crates/nltk-core/src/tree/transforms.rs",
+        "crates/nltk-core/src/dependency.rs",
+        "src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
       ],
       "supersedes": []
     }
