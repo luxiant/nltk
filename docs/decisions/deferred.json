@@ -20,6 +20,16 @@
       "reopen_condition": "nlp 아크 이후 핵심 파이프라인 정렬이 완료된 시점에, 주변 유틸리티(nltk.toolbox, nltk.chat, nltk.misc)와 Rust ML 생태계 브리지(원본 scikit-learn, scipy, gensim 대응)의 수요가 확인될 때 재개한다.",
       "description": "핵심 자연어 처리 파이프라인 바깥에 위치한 보조 모듈과 외부 머신러닝 라이브러리 래퍼를 어떤 형태로 포팅하거나 대체할지 결정하는 항목이다.",
       "resolution_note": ""
+    },
+    {
+      "id": "O-3",
+      "title": "실제 HTTP·TLS 클라이언트 크레이트 선정 및 선택적 http Cargo 피처 연결",
+      "status": "살아 있음",
+      "close_reason": null,
+      "introduced_in": "infra-2",
+      "reopen_condition": "semantics-2에서 순수 Rust CLI 크레이트(crates/nltk-cli)의 nltk download 명령을 구현하는 시점에 재개한다.",
+      "description": "nltk_infra::downloader::HttpTransport 트레이트의 실제 네트워크 구현체로 사용할 동기 HTTP·TLS 크레이트를 선정하고 선택적 http Cargo 피처로 연결할지 결정하는 항목이다.",
+      "resolution_note": ""
     }
   ]
 }

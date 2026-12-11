@@ -9,7 +9,9 @@ use std::path::PathBuf;
 pub type Result<T> = std::result::Result<T, NltkError>;
 
 // DD:DQ-7 — Mark SecurityErrorKind as #[non_exhaustive] for forward compatibility.
-// DD:DQ-8 — Enumerate the five core security violation categories.
+// DD:DQ-8 — Enumerate the core security violation categories.
+// DD:DQ-19 — Include UnsafeDeserialization to reject pickle payloads at the type boundary.
+// DD:DQ-22 — Include UnsafeXml to reject DTD, entity, and unbounded XML payloads.
 /// Categories of security policy violations enforced by NLTK boundaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -24,6 +26,10 @@ pub enum SecurityErrorKind {
     RegexComplexityExceeded,
     /// Input text supplied to a bounded regular expression exceeded the configured byte limit.
     RegexInputTooLarge,
+    /// A caller attempted to load an unsafe serialization format such as Python pickle.
+    UnsafeDeserialization,
+    /// An XML document contained forbidden DTD/entity declarations or exceeded safety bounds.
+    UnsafeXml,
 }
 
 impl SecurityErrorKind {
@@ -35,6 +41,8 @@ impl SecurityErrorKind {
             Self::InvalidArchiveEntry => "invalid archive entry",
             Self::RegexComplexityExceeded => "regex complexity exceeded",
             Self::RegexInputTooLarge => "regex input too large",
+            Self::UnsafeDeserialization => "unsafe deserialization",
+            Self::UnsafeXml => "unsafe xml",
         }
     }
 }
@@ -299,6 +307,14 @@ mod tests {
             NltkError::lookup("res", vec![], "missing"),
             NltkError::invalid_argument("n", "zero"),
             NltkError::security_violation(SecurityErrorKind::SymlinkEscape, "escaped"),
+            NltkError::security_violation(
+                SecurityErrorKind::UnsafeDeserialization,
+                "pickle format rejected",
+            ),
+            NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "doctype declaration rejected",
+            ),
             NltkError::regex("(", "bad"),
             NltkError::serialization("json", "bad"),
             NltkError::domain("util", "bad"),
@@ -307,5 +323,27 @@ mod tests {
         for err in samples {
             assert!(!err.to_string().contains("DD:"));
         }
+    }
+
+    #[test]
+    fn extended_security_error_kinds_format_cleanly() {
+        let pickle_err = NltkError::security_violation(
+            SecurityErrorKind::UnsafeDeserialization,
+            "pickle deserialization is disabled",
+        );
+        assert_eq!(
+            SecurityErrorKind::UnsafeDeserialization.as_str(),
+            "unsafe deserialization"
+        );
+        assert!(pickle_err.to_string().contains("unsafe deserialization"));
+        assert!(!pickle_err.to_string().contains("DD:"));
+
+        let xml_err = NltkError::security_violation(
+            SecurityErrorKind::UnsafeXml,
+            "DTD declaration forbidden",
+        );
+        assert_eq!(SecurityErrorKind::UnsafeXml.as_str(), "unsafe xml");
+        assert!(xml_err.to_string().contains("unsafe xml"));
+        assert!(!xml_err.to_string().contains("DD:"));
     }
 }

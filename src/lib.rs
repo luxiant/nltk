@@ -51,3 +51,42 @@ pub mod redos {
         DEFAULT_MAX_PATTERN_LEN, RedosLimits,
     };
 }
+
+/// Whitelist-based tagged JSON serialization isolated from external JSON crate types.
+pub mod jsontags {
+    // DD:DQ-25 — Explicitly re-export layer-0 jsontags surface on the nltk facade.
+    pub use nltk_infra::jsontags::{
+        DEFAULT_MAX_JSON_DEPTH, JsonTagCodec, JsonTagRegistry, JsonValue, TAG_PREFIX,
+    };
+}
+
+/// Pure standard-library TSV (`tabdata`) encoding and decoding utilities.
+pub mod tabdata {
+    // DD:DQ-25 — Explicitly re-export layer-0 tabdata surface on the nltk facade.
+    pub use nltk_infra::tabdata::{
+        decode_int_map, decode_lines, decode_row, decode_string_map, decode_string_set,
+        decode_table, encode_int_map, encode_lines, encode_row, encode_string_map,
+        encode_string_set, encode_table,
+    };
+}
+
+/// Thread-safe NLTK resource locator, path pointers, and format decoder inversion boundary.
+pub mod data {
+    // DD:DQ-25 — Explicitly re-export layer-0 data loader types and archive limit bounds.
+    pub use nltk_infra::data::{
+        ArchiveLimits, DEFAULT_MAX_ARCHIVE_ENTRIES, DEFAULT_MAX_ARCHIVE_ENTRY_BYTES,
+        DEFAULT_MAX_ARCHIVE_TOTAL_BYTES, DEFAULT_MAX_COMPRESSION_RATIO, DataFinder,
+        FileSystemPathPointer, MAX_ZIP_FALLBACK_DEPTH, PathPointer, ResourceDecoder,
+        ResourceFormat, ZipFilePathPointer,
+    };
+}
+
+/// Deterministic offline-safe NLTK data package downloader and index parser.
+pub mod downloader {
+    // DD:DQ-25 — Explicitly re-export layer-0 downloader surface without an offline top-level download stub.
+    pub use nltk_infra::downloader::{
+        Collection, DEFAULT_INDEX_URL, DEFAULT_MAX_DOWNLOAD_BYTES, DownloadConfig, DownloadIndex,
+        Downloader, HttpTransport, InstallStatus, MemoryTransport, OfflineTransport, Package,
+        parse_index_xml,
+    };
+}

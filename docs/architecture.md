@@ -1,0 +1,188 @@
+# NLTK Rust 아키텍처 문서
+
+이 문서는 Rust 기반 NLTK 워크스페이스의 설계 목표, 단방향 크레이트 계층 구조, 0계층 `nltk-infra` 모듈 경계, 보안 및 비피클 직렬화 모델, 그리고 거버넌스 및 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
+
+---
+
+## 1. 프로젝트 목표, 불변식(`F-1`~`F-3`), 시점 중립성 집행 세칙(`DQ-16`)
+
+### 1.1 프로젝트 두 가지 핵심 목표
+
+1. **사용자 경험과 API 표면 연속성**: 기존 Python NLTK 사용자가 Rust 크레이트로 전환할 때 핵심 타입 이름, 인터페이스 트레이트(`TokenizerI`, `StemmerI`, `TaggerI`, `ChunkParserI`, `ParserI`, `ClassifierI`, `FreqDist`, `ConditionalFreqDist`, `Tree`, `FeatStruct`, `CFG`, `PCFG`, `DependencyGraph`, `Text`), 모듈 계층, 최상위 편의 함수(`bigrams`, `trigrams`, `ngrams`, `everygrams`, `skipgrams`, `pad_sequence`, `pairwise` 등)를 익숙한 흐름으로 사용할 수 있도록 유지합니다.
+2. **레거시 코드베이스 리팩토링과 파이프라인 정렬**: Python NLTK에 누적된 순환 의존성, 암묵적 전역 가변 상태(`nltk.data.path`, `nltk.jsontags.json_tags`, `_resource_cache`), 와일드카드 임포트 네임스페이스 가림 결함을 단방향 다계층 크레이트 DAG와 명시적 리소스 주입 계약으로 재정렬합니다.
+
+### 1.2 프로젝트 3대 불변식 (`F-1`~`F-3`)
+
+| 식별자 | 불변식 요약 | 집행 수단 |
+|---|---|---|
+| `F-1` | **외부 API 연속성과 내부 단방향 파이프라인 정렬** | 최상위 `nltk` 파사드의 명시적 `pub use` 재노출(`rej:wildcard-reexport`) 및 크레이트 간 단방향 DAG 유지 |
+| `F-2` | **시점 중립적 코드 작성 및 외부 의존성 격리** | `edition = "2024"`, `stable` 도구 체인 고정, 외부 크레이트 타입·에러의 공개 API 미노출, 루트 `[workspace.dependencies]` 일원화 |
+| `F-3` | **결정론, 메모리 안전성, 패닉 없는 에러 전파** | 전 크레이트 루트 `#![deny(unsafe_code)]`, 프로덕션 금지 패턴 0건, `BTreeMap`·`BTreeSet`·`OrderedMap` 기반 결정론, `Result<T, NltkError>` 전파 |
+
+### 1.3 시점 중립성 및 폐기·구식화 내성 강화 5대 집행 세칙 (`DQ-16`)
+
+1. **표준 라이브러리 우선과 최소 의존성·최소 피처**: 표준 라이브러리와 순수 Rust 구현을 우선하며, 외부 크레이트는 반드시 루트 `[workspace.dependencies]` 한 곳에서 최소 피처로 선언하고 불필요한 패치 고정이나 상한 핀을 배제합니다.
+2. **고변동 영역의 내부 비공개 어댑터 격리**: 압축(`archive.rs`), XML 파싱(`xml.rs`), 체크섬 해시(`checksum.rs`), HTTP 전송(`HttpTransport`)처럼 생태계 변동성이 높은 영역은 교체 가능한 내부 비공개 모듈이나 자체 트레이트 뒤로 완전히 격리합니다.
+3. **고변동 I/O 스택의 선택적 피처 분리**: HTTP·TLS 클라이언트 스택은 핵심 라이브러리의 기본 필수 의존성에서 분리하고, 추상 전송 트레이트와 선택적 Cargo 피처 경계(`O-3`)로 관리합니다.
+4. **전방 호환 타입 계약과 시점 비종속 주석**: 확장 가능한 공개 열거형에는 `#[non_exhaustive]`를 부여하고, 설정 구조체에는 `Default`와 빌더 메서드를 일관되게 제공하며, 코드와 주석에 특정 시점이나 임시 버전에 종속된 표현을 남기지 않습니다.
+5. **워크스페이스 폐기 API 린트 강제**: 루트 `Cargo.toml`의 `[workspace.lints.rust]`에 `deprecated = "deny"`를 선언하고 모든 멤버 크레이트가 `[lints] workspace = true`를 상속받아 폐기 예정 API 사용을 CI에서 즉시 차단합니다.
+
+---
+
+## 2. 원본 순환 의존성 해체 및 단방향 크레이트 DAG
+
+### 2.1 원본 Python NLTK의 3대 순환 군집 및 와일드카드 가림 해소 전략
+
+| 원본 레거시 결함 | 발생 양상 | Rust 아키텍처 해소 전략 |
+|---|---|---|
+| `data ↔ grammar ↔ sem ↔ parse` 순환 군집 | `nltk.data.load()`가 문법·논리식 파서를 직접 임포트하고, 문법·파서 모듈이 다시 `nltk.data`를 호출함 | 0계층 `nltk_infra::data`는 바이트·텍스트 스트림 적재와 `ResourceDecoder` 트레이트만 정의하고, 상위 크레이트가 각 도메인 디코더를 주입하는 의존성 역전을 적용함 |
+| `corpus ↔ tokenize/parse/tree` 순환 군집 | 코퍼스 리더가 토큰화·구문 트리 자료구조에 결합되고, 학습·평가 모델이 코퍼스 뷰를 전역 참조함 | `nltk-infra::collections::LazySequence` 조합자와 `nltk-core` 기본 자료구조를 하위 계층에 고정하고, `nltk-corpus`가 상위 도메인에 역참조하지 않도록 계층을 분리함 |
+| `chunk → tag → classify → probability` 연쇄 결합 | 전역 태그 레지스트리와 피클 모델 로더가 분류기·태거·청커 사이에 암묵적 결합을 형성함 | 전역 가변 상태를 제거하고 `JsonTagRegistry`와 `tabdata` 순수 테이블 코덱을 명시적으로 주입하여 단방향 파이프라인으로 정렬함 |
+| `nltk/__init__.py` 와일드카드 가림 (Issue #4044) | `from nltk.<subpkg> import *` 연쇄가 최상위 모듈 이름을 덮어써 네임스페이스 충돌을 유발함 | `rej:wildcard-reexport`에 따라 `src/lib.rs`에서 모든 재노출 기호를 명시적 `pub use`로만 관리하고 `cargo xtask check-ledger`로 와일드카드 0건을 기계 검증함 |
+
+### 2.2 전체 단방향 크레이트 계층 DAG
+
+```mermaid
+flowchart TD
+    xtask["xtask (독립 거버넌스·CI 도구, publish = false)"]
+    facade["nltk (최상위 파사드 크레이트, 명시적 pub use 전용)"]
+    cli["nltk-cli (순수 Rust CLI · 향후 아크)"]
+    sem["nltk-semantics (의미론·논리·추론 · 향후 아크)"]
+    parse["nltk-parse (구문 분석 · 향후 아크)"]
+    nlp["nltk-nlp (태깅·청킹·분류·번역 · 향후 아크)"]
+    corpus["nltk-corpus (코퍼스 리더 · 향후 아크)"]
+    text["nltk-text (토크나이저·스테머·텍스트 · 향후 아크)"]
+    core["nltk-core (Tree·FreqDist·FeatStruct·Grammar · 향후 아크)"]
+    infra["nltk-infra (0계층 기반 인프라 · 현재 착지)"]
+
+    facade --> infra
+    cli --> facade
+    sem --> parse
+    sem --> core
+    parse --> nlp
+    parse --> core
+    nlp --> corpus
+    nlp --> text
+    nlp --> core
+    corpus --> text
+    corpus --> core
+    text --> core
+    core --> infra
+```
+
+| 계층 | 크레이트 | 역할 및 현재 상태 |
+|---|---|---|
+| 0계층 | `crates/nltk-infra` (`nltk-infra`) | 통합 에러, 지연 시퀀스, 순수 유틸리티, 경로 보안, ReDoS 방어, 비피클 직렬화, 리소스 로더, 오프라인 다운로더 (**현재 구현 완료**) |
+| 1계층 | `crates/nltk-core` | `FreqDist`, `ConditionalFreqDist`, `Tree`, `FeatStruct`, `CFG`, `PCFG`, 핵심 인터페이스 트레이트 (후속 `core` 아크 예정) |
+| 2계층 | `crates/nltk-text` | 토크나이저(`Punkt`, `Treebank`), 스테머, 메트릭, `Text`·`ConcordanceIndex` (후속 `text` 아크 예정) |
+| 3계층 | `crates/nltk-corpus` | 코퍼스 리더 뷰 및 WordNet 어휘 사전 (후속 `corpus` 아크 예정) |
+| 4계층 | `crates/nltk-nlp` | 품사 태거, 청커, 분류기, 번역 평가 지표 (후속 `nlp` 아크 예정) |
+| 5계층 | `crates/nltk-parse` | 차트·시프트-리듀스·의존 구문 분석기 (후속 `parse` 아크 예정) |
+| 6계층 | `crates/nltk-semantics` | 1차 술어 논리, 람다 미적분, 의미 해석기 (후속 `semantics` 아크 예정) |
+| 7계층 | `crates/nltk-cli` | 순수 Rust 명령행 인터페이스 및 실제 `nltk download` CLI (`O-3` 재개 시점) |
+| 파사드 | `.` (`nltk`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출 (**`infra` 아크 1·2차 통합 완료**) |
+| 독립 도구 | `xtask` (`xtask`) | 원장 6종 무결성 감사(`check-ledger`) 및 5단계 CI 파이프라인(`ci`) 실행 (**현재 구현 완료**) |
+
+---
+
+## 3. `infra` 아크 모듈 구조와 의존성 역전 경계
+
+`crates/nltk-infra`는 외부 공개 모듈 9개와 내부 비공개 어댑터 3개로 구성되며, 모든 모듈은 `#![deny(unsafe_code)]` 아래에서 `Send + Sync` 불변식과 결정론을 만족합니다.
+
+### 3.1 공개 모듈 9개
+
+| 모듈 | 주요 공개 기호 | 책임 |
+|---|---|---|
+| `error` | `NltkError`, `Result<T>`, `SecurityErrorKind` | 표준 라이브러리 수동 구현 통합 에러 타입 및 `#[non_exhaustive]` 보안 위반 분류 |
+| `collections` | `LazySequence`, `LazySubsequence`, `LazyConcatenation`, `LazyMap`, `LazyZip`, `LazyEnumerate`, `OrderedMap` | 반복 재순회 지연 시퀀스 조합자 및 삽입 순서 보존 결정론적 맵 |
+| `util` | `PadOptions`, `pad_sequence`, `ngrams`, `bigrams`, `trigrams`, `everygrams`, `skipgrams`, `pairwise`, `choose`, `breadth_first`, `transitive_closure`, `invert_dict`, `invert_graph`, `flatten`, `unique_list` | 순수 시퀀스·N-gram 생성군(CWE-770 상한 포함) 및 `BTreeMap`/`BTreeSet` 기반 결정론적 그래프·조합 유틸리티 |
+| `pathsec` | `SafeRoot`, `SafePath`, `validate_archive_member_path` | 정규화된 데이터 루트 기반 경로 샌드박스 및 아카이브 멤버 경로 검증 |
+| `redos` | `RedosLimits`, `BoundedRegex` | 선형 시간 정규식 엔진과 패턴·컴파일·DFA·입력 길이 상한 래퍼 |
+| `jsontags` | `JsonValue`, `JsonTagCodec`, `JsonTagRegistry`, `DEFAULT_MAX_JSON_DEPTH`, `TAG_PREFIX` | `serde_json`을 내부로 격리한 결정론적 중간 값 타입 및 화이트리스트 `"!"` 태그 직렬화 |
+| `tabdata` | `encode_row`, `decode_row`, `encode_table`, `decode_table`, `encode_lines`/`decode_lines`, `encode_string_set`/`decode_string_set`, `encode_string_map`/`decode_string_map`, `encode_int_map`/`decode_int_map` | 외부 크레이트 0건의 순수 표준 라이브러리 TSV 코덱 |
+| `data` | `DataFinder`, `PathPointer`, `FileSystemPathPointer`, `ZipFilePathPointer`, `ResourceFormat`, `ResourceDecoder`, `ArchiveLimits`, `MAX_ZIP_FALLBACK_DEPTH` | 불변·스레드 안전 리소스 탐색기, `.zip` 자동 폴백, 비피클 차단 및 도메인 디코더 주입 경계 |
+| `downloader` | `Package`, `Collection`, `DownloadIndex`, `InstallStatus`, `parse_index_xml`, `HttpTransport`, `MemoryTransport`, `OfflineTransport`, `DownloadConfig`, `Downloader<T>` | 안전한 `index.xml` 해석, 이중 체크섬 검증, 오프라인 E2E 테스트 가능한 패키지 다운로더 엔진 |
+
+### 3.2 내부 비공개 어댑터 3개 (`DQ-16`, `DQ-21`, `DQ-22`, `DQ-23`)
+
+| 비공개 모듈 | 격리 대상 | 역할 |
+|---|---|---|
+| `archive.rs` | `zip` 크레이트 (`deflate-flate2-zlib-rs`) | ZIP 엔트리 목록 조회, 스트리밍 상한 읽기, 2단계 validate-then-extract 및 `ArchiveLimits` 압축 폭탄 방어를 담당하며 외부 `zip` 타입을 모듈 바깥으로 노출하지 않음 |
+| `xml.rs` | 순수 안전 Rust XML 파서 (외부 크레이트 0건) | XML 선언·주석·처리 명령(`<?xml-stylesheet ...?>`)·표준 엔티티 5종·수치 문자 참조를 안전하게 해석하고 `<!DOCTYPE`·`<!ENTITY`·외부 엔티티·크기·깊이 초과를 차단함 |
+| `checksum.rs` | 순수 안전 Rust 해시 (외부 크레이트 0건) | NIST FIPS 180-4 SHA-256과 RFC 1321 MD5 다이제스트 계산 및 상수 시간 16진수 비교를 제공함 |
+
+### 3.3 의존성 역전 경계 (`ResourceDecoder`, `HttpTransport`)
+
+```mermaid
+flowchart LR
+    upper["상위 도메인 크레이트 (nltk-core, nltk-text, nltk-cli 등)"]
+    decoder["ResourceDecoder 트레이트 (nltk_infra::data)"]
+    transport["HttpTransport 트레이트 (nltk_infra::downloader)"]
+    finder["DataFinder"]
+    dl["Downloader<T>"]
+
+    upper -- "구현 및 주입" --> decoder
+    upper -- "구현 및 주입 (O-3 이후)" --> transport
+    finder -- "디코딩 위임" --> decoder
+    dl -- "바이트 조회 위임" --> transport
+```
+
+- **`ResourceDecoder` 경계 (`DQ-19`)**: `nltk-infra`는 문법(`cfg`, `pcfg`, `fcfg`)이나 논리식(`fol`, `val`) 파서를 알지 못합니다. 상위 크레이트가 `ResourceDecoder`를 구현하여 `DataFinder::load_with`에 전달함으로써 원본 `data ↔ grammar ↔ sem` 순환을 완전히 끊습니다.
+- **`HttpTransport` 경계 (`DQ-24`, `O-3`)**: `Downloader<T: HttpTransport>`는 구체적인 HTTP·TLS 클라이언트에 의존하지 않습니다. 기본 빌드에서는 `MemoryTransport`로 결정론적 오프라인 E2E 검증을 수행하고, 미연결 네트워크 경로는 `OfflineTransport`가 `NltkError::Unimplemented { deferred_id: "O-3", feature: "http_transport" }`를 반환하도록 명시적으로 봉인합니다.
+
+---
+
+## 4. 보안 경계 및 비피클 직렬화 모델
+
+### 4.1 방어 계층 구성
+
+- **파일시스템 샌드박스 (`SafeRoot` / `SafePath`)**: 정규화된 데이터 루트 바깥으로 탈출하는 절대 경로, 드라이브 접두사, `..`, NUL 바이트를 `PathTraversal`로 차단하고, 심볼릭 링크와 끊어진 심볼릭 링크를 통한 루트 이탈을 `SymlinkEscape`로 차단합니다.
+- **아카이브 추출 보안 (`ArchiveLimits` + `validate_archive_member_path`)**: 공백 전용 이름, ASCII 제어 문자, 역슬래시, 선행 `/`, `..`, 후행 `.`/공백, Windows 예약 장치명, 심볼릭 링크 엔트리, 대소문자 충돌, 소유 패키지 최상위 디렉토리 불일치(교차 패키지 덮어쓰기), 그리고 엔트리 수·단일 크기·누적 크기·압축비 초과를 디스크 기록 전 단계(Phase 1)에서 일괄 거부합니다.
+- **정규식 자원 제한 (`BoundedRegex`)**: 선형 시간 오토마타 기반 엔진 위에 패턴 길이(100,000B), 입력 길이(1 MiB), 컴파일 크기(10 MiB), DFA 캐시 크기(2 MiB) 상한을 강제하여 ReDoS와 메모리 폭증을 차단합니다.
+- **비피클 안전 직렬화 (`JsonTagRegistry` + `tabdata`)**: 임의 코드 실행 위험이 있는 Python `pickle` 역직렬화를 `rej:pickle-deserialization`에 따라 영구 배제하고, `.pickle`/`.pkl` 확장자 요청을 디스크 접근 이전에 차단합니다. 모델 직렬화는 화이트리스트 기반 `"!<tag>"` JSON(`JsonTagRegistry`, 중첩 깊이 상한 128, 비유한 부동소수점 거부)과 순수 표준 라이브러리 TSV(`tabdata`)로 대체합니다.
+- **안전 XML 및 무결성 검증 (`xml.rs` + `checksum.rs` + `Downloader`)**: `index.xml` 해석 시 `<!DOCTYPE`·`<!ENTITY`·`<!ELEMENT`·`<!ATTLIST`·비표준 엔티티 참조·크기(8 MiB)·깊이(32) 초과를 차단합니다. 패키지 설치는 HTTPS 기본 정책, 응답 크기 상한(128 MiB), SHA-256 우선(미존재 시 MD5 폴백) 무결성 검증을 모두 통과해야 진행됩니다.
+
+### 4.2 `SecurityErrorKind` 7종 방어 계약
+
+| `SecurityErrorKind` 변형 | 도입 근거 | 차단 대상 위협 |
+|---|---|---|
+| `PathTraversal` | `DQ-8`, `DQ-12`, `DQ-20` | 절대 경로, `..`, NUL, 역슬래시, 퍼센트 인코딩 탈출(`%2f`, `%2e%2e`), 등록 루트 외부 `file:` 접근 |
+| `SymlinkEscape` | `DQ-8`, `DQ-12` | 심볼릭 링크 및 끊어진 심볼릭 링크를 이용한 `SafeRoot` 이탈 |
+| `InvalidArchiveEntry` | `DQ-8`, `DQ-12`, `DQ-21`, `DQ-24` | Zip Slip, Windows 예약 장치명, 제어 문자, 압축 폭탄, 엔트리 수 초과, 교차 패키지 덮어쓰기 |
+| `RegexComplexityExceeded` | `DQ-8`, `DQ-13` | 정규식 패턴 길이 초과, 컴파일·DFA 크기 한도 초과 |
+| `RegexInputTooLarge` | `DQ-8`, `DQ-13` | `BoundedRegex` 대상 입력 바이트 상한 초과 |
+| `UnsafeDeserialization` | `DQ-19`, `rej:pickle-deserialization` | `.pickle`, `.pkl` 및 `.gz` 래핑 피클 리소스 적재 시도 |
+| `UnsafeXml` | `DQ-22` | XXE, `<!DOCTYPE`, `<!ENTITY`, `<!ELEMENT`, `<!ATTLIST`, 외부·사용자 엔티티 참조, XML 크기·깊이 초과 |
+
+---
+
+## 5. 거버넌스, 품질 게이트, 외부 의존성 격리 현황
+
+### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`)
+
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관합니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
+
+### 5.2 `cargo xtask ci` 5단계 품질 게이트
+
+| 단계 | 실행 명령 | 검증 항목 |
+|---|---|---|
+| 1/5 | `cargo fmt --all -- --check` | 워크스페이스 전역 코드 포매팅 일관성 |
+| 2/5 | `cargo clippy --workspace --all-targets -- -D warnings` | 전 타깃 정적 분석 경고 0건 및 `[workspace.lints.rust] deprecated = "deny"` 집행 |
+| 3/5 | `cargo test --workspace` | 전 크레이트 단위·통합·문서 테스트 통과 |
+| 4/5 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | 공개 API 문서화 및 깨진 내부 링크 경고 0건 |
+| 5/5 | `cargo xtask check-ledger` | 원장 5종 스키마, `DD:` 표지 실존 및 `Display` 미혼입, 프로덕션 금지 패턴 및 `unsafe` 0건, `#![deny(unsafe_code)]`, 파사드 와일드카드 재노출 0건, `Unimplemented { deferred_id }` 실존, 잔존 `ENTRY_CARD_*.json` 0건 검증 |
+
+### 5.3 승인된 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`)
+
+| 외부 크레이트 | 선언 위치 및 설정 | 소비 모듈 | 공개 API 격리 방식 |
+|---|---|---|---|
+| `regex` | `regex = "1"` | `nltk-infra::redos`, `xtask` | `BoundedRegex` 및 `NltkError::Regex`·`SecurityViolation` 뒤로 완전 격리 |
+| `serde` | `serde = { version = "1", features = ["derive"] }` | `nltk-infra` 내부, `xtask` | 공개 API 미노출 |
+| `serde_json` | `serde_json = "1"` | `nltk-infra::jsontags` 내부, `xtask` | 자체 결정론적 `JsonValue`와 `NltkError::Serialization` 뒤로 완전 격리 |
+| `zip` | `zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }` | `nltk-infra::archive` (비공개 단일 모듈) | `ArchiveLimits`와 `NltkError` 뒤로 완전 격리(`zopfli` 등 고압축 인코더 및 불필요 포맷 배제) |
+
+### 5.4 조건부 이연 경계 (`O-1`~`O-3`)
+
+- **`O-1`**: 외부 바이너리 및 JVM 서브프로세스 래퍼(Stanford NLP, MaltParser, Weka, Prover9 등)의 선택적 어댑터 분리 여부 (`semantics` 아크 종결 이후 재개)
+- **`O-2`**: 주변 유틸리티(`toolbox`, `chat`, `misc`) 및 외부 ML 생태계 브리지 도입 여부 (`nlp` 아크 이후 재개)
+- **`O-3`**: `nltk_infra::downloader::HttpTransport`의 실제 동기 HTTP·TLS 클라이언트 크레이트 선정 및 선택적 `http` Cargo 피처 연결 (`semantics-2`에서 `crates/nltk-cli`의 `nltk download` 구현 시점에 재개)

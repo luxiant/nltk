@@ -200,6 +200,141 @@
         "crates/nltk-infra/src/redos.rs"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-16",
+      "title": "시점 중립적 코드 작성 및 폐기·구식화 내성 강화 5대 집행 세칙",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "동결된 F-2(시점 중립적 코드 작성 불변식)의 본문을 유지한 채, 다음 5대 집행 세칙을 워크스페이스 전역과 .agents/rules/rust-conventions.md §9에 반영한다. (1) 표준 라이브러리와 순수 Rust 자체 구현을 우선하여 최소 의존성을 유지하고, 외부 크레이트는 최소 피처로 도입하며 불필요한 패치 고정이나 상한 핀을 금지한다. (2) 압축, XML 파싱, HTTP 전송, 체크섬 해시처럼 생태계 변동성이 높은 영역은 교체 가능한 내부 비공개 어댑터 모듈이나 자체 트레이트 뒤로 완전히 격리한다. (3) HTTP·TLS처럼 변화가 잦은 I/O 스택은 핵심 라이브러리의 기본 필수 의존성에서 분리해 선택적 Cargo 피처로 관리한다. (4) 확장 가능한 공개 열거형에는 #[non_exhaustive]를, 설정 구조체에는 Default와 빌더 메서드를 일관 적용하며 코드와 주석에 특정 시점이나 임시 버전에 종속된 표현을 남기지 않는다. (5) 루트 Cargo.toml의 [workspace.lints.rust]에 deprecated = \"deny\"를 선언하고 모든 멤버 크레이트가 [lints] workspace = true를 상속받아 폐기 예정 API 사용을 CI 단계에서 즉시 차단한다.",
+      "rationale": "외부 크레이트의 유지보수 중단, 비호환 메이저 업데이트, 그리고 표준 라이브러리 API 폐기에 흔들리지 않는 장기 보존형 Rust 코드베이스를 구축하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "xtask/Cargo.toml",
+        ".agents/rules/rust-conventions.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-17",
+      "title": "nltk_infra::jsontags 내부 격리 및 화이트리스트 태그 직렬화 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "nltk_infra::jsontags는 DQ-5에서 승인된 serde와 serde_json을 내부 구현에만 사용하고 공개 API 시그니처 밖으로 격리한다. 공개 중간 값 타입으로 BTreeMap 기반의 결정론적 JsonValue(Null, Bool, Int, Float, String, Array, Object)를 제공하며 비유한 부동소수점(NaN, Infinity)은 NltkError::Serialization으로 거부한다. 전역 가변 딕셔너리 대신 호출자가 주입하는 JsonTagRegistry와 객체 안전 트레이트 JsonTagCodec: Send + Sync를 정의해 단일 키 \"!<tag>\" 형식의 화이트리스트 인코딩·디코딩을 수행하고, 미등록 태그와 재귀 중첩 깊이 상한(DEFAULT_MAX_JSON_DEPTH = 128) 초과는 NltkError::Serialization으로 차단한다. 원본 ../nltk-original/nltk/nltk/jsontags.py의 세부 태그 접두사 규칙과 특수 타입 인코딩 세칙은 infra-2 STOP-0에서 실측 대조한다.",
+      "rationale": "rej:pickle-deserialization, F-2(외부 타입 격리), F-3(결정론 및 안전성)을 모두 충족하면서 NLTK의 화이트리스트 태그 기반 JSON 직렬화 연속성을 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/jsontags.rs",
+        "crates/nltk-infra/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-18",
+      "title": "nltk_infra::tabdata 순수 Rust 표준 라이브러리 TSV 코덱 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "nltk_infra::tabdata는 외부 크레이트 0건의 순수 Rust 표준 라이브러리 구현으로 작성한다. 기본 행·테이블 코덱(encode_row, decode_row, encode_table, decode_table)과 BTreeMap·BTreeSet 기반의 결정론적 테이블 직렬화 보조 타입을 제공하며, 원본 ../nltk-original/nltk/nltk/tabdata.py의 구분자·개행·이스케이프 규약 및 도메인 결합 인코더의 상위 아크 분리 경계는 infra-2 STOP-0에서 실측 대조한다.",
+      "rationale": "최소 의존성 원칙을 지키면서도 NLTK 3.9 이상의 punkt_tab 및 averaged_perceptron_tagger_eng 같은 비피클 테이블 포맷을 순환 의존성 없이 지원하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/tabdata.rs",
+        "crates/nltk-infra/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-19",
+      "title": "nltk_infra::data 의존성 역전(ResourceDecoder) 및 비피클 보안 차단 변형 추가",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "nltk_infra::data는 리소스 경로 해석, 파일시스템 및 ZIP 바이트·텍스트 스트림 적재, 그리고 상위 크레이트가 도메인 포맷 파서를 연결하는 포맷 디코더 트레이트 ResourceDecoder 정의만 담당한다. nltk-infra 자체 내장 포맷은 Raw, Text, Json, JsonTags, TabData의 5종으로 한정하고, .pickle 및 .pkl 포맷 요청은 #[non_exhaustive] 열거형 SecurityErrorKind에 UnsafeDeserialization 변형을 추가하여 즉시 NltkError::SecurityViolation으로 거부한다.",
+      "rationale": "원본 nltk.data ↔ grammar ↔ sem 순환 의존성 군집을 단방향으로 해체하고, rej:pickle-deserialization 보안 정책 위반을 일반 파싱 오류와 타입 수준에서 구분하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/error.rs",
+        "crates/nltk-infra/src/data.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-20",
+      "title": "스레드 안전 DataFinder 및 #[non_exhaustive] PathPointer 추상화 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "원본의 전역 가변 경로 리스트(nltk.data.path)를 배제하고 검색 루트 경로 목록을 불변으로 보유하는 DataFinder(Send + Sync)를 도입한다. DataFinder::from_env()는 NLTK_DATA 환경 변수와 플랫폼 표준 후보 경로를 결정론적 순서로 수집하고 실존하는 데이터 루트에 pathsec::SafeRoot 샌드박스를 적용한다. 경로 포인터는 #[non_exhaustive] PathPointer(FileSystem(FileSystemPathPointer), Zip(ZipFilePathPointer))로 모델링하며, 탐색 실패 시 시도한 경로 목록을 담은 NltkError::Lookup을 반환한다. 원본 ../nltk-original/nltk/nltk/data.py의 nltk:·file: 스킴 규칙, .zip 자동 폴백 순서, 캐시 세칙은 infra-2 STOP-0에서 실측 대조한다.",
+      "rationale": "암묵적 전역 상태를 제거하여 멀티스레드 안전성을 확보하고, 기존 NLTK의 LookupError 진단 연속성과 경로 탈출 방지를 동시에 달성하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/data.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-21",
+      "title": "zip 크레이트 최소 피처 승인 및 내부 비공개 어댑터(archive.rs) 격리 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "루트 [workspace.dependencies]에 zip 크레이트를 최소 피처(default-features = false, features = [\"deflate\"])로만 승인하고, 모든 zip 타입과 에러를 crates/nltk-infra/src/archive.rs 내부 비공개 어댑터 모듈 뒤로 완전히 격리한다. 아카이브 읽기와 압축 해제 시 ArchiveLimits(max_entries, max_entry_bytes, max_total_bytes, max_compression_ratio) 기반 압축 폭탄 방어와 pathsec::validate_archive_member_path 전수 검증을 강제한다.",
+      "rationale": "불필요한 전이 의존성 확산을 막고 하위 ZIP 라이브러리 교체 가능성을 확보하는 동시에 Zip Slip과 Zip Bomb 공격을 원천 차단하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/archive.rs",
+        "crates/nltk-infra/src/data.rs",
+        "crates/nltk-infra/src/downloader.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-22",
+      "title": "순수 안전 Rust 경량 안전 XML 파서 및 SecurityErrorKind::UnsafeXml 변형 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "nltk_data의 index.xml 해석을 위해 외부 XML 크레이트 없이 순수 안전 Rust(#![deny(unsafe_code)]) 경량 XML 파서를 내부 모듈로 구현한다. <!DOCTYPE, <!ENTITY, 외부 엔티티 참조, 허용 문서 크기·중첩 깊이 상한(DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH) 초과를 차단하기 위해 #[non_exhaustive] SecurityErrorKind에 UnsafeXml 변형을 추가한다.",
+      "rationale": "DQ-16의 최소 의존성 원칙을 지키면서도 NLTK 3.10.x의 defusedxml 보안 강화 방향을 XXE 및 엔티티 확장 차단으로 내재화하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/error.rs",
+        "crates/nltk-infra/src/xml.rs",
+        "crates/nltk-infra/src/downloader.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-23",
+      "title": "다운로더 결정론적 메타데이터 모델 및 순수 안전 Rust 체크섬 어댑터 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "nltk_infra::downloader에 BTreeMap 기반의 결정론적 메타데이터 타입 Package, Collection, DownloadIndex와 #[non_exhaustive] InstallStatus(Installed, NotInstalled, OutOfDate, Stale)를 정의한다. 체크섬 검증 알고리즘은 외부 암호화 크레이트 없이 순수 안전 Rust(#![deny(unsafe_code)]) 내부 어댑터 모듈(crates/nltk-infra/src/checksum.rs)로 구현하여 공식 표준 테스트 벡터로 교차 검증한다. 실제 index.xml 스키마와 체크섬 알고리즘 종류는 infra-2 STOP-0에서 ../nltk-original/nltk/nltk/downloader.py와 ../nltk-original/nltk_data/ 실물을 대조해 확정한다.",
+      "rationale": "메타데이터 열거와 설치 상태 판정의 결정론을 보장하고, 명세가 고정된 표준 해시 검증을 위해 외부 암호화 의존성을 끌어들이지 않기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/checksum.rs",
+        "crates/nltk-infra/src/downloader.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-24",
+      "title": "교체 가능한 동기 HttpTransport 트레이트 및 Downloader<T> 오프라인 안전 엔진 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "nltk_infra::downloader의 다운로더 엔진은 동기식 추상 전송 트레이트 HttpTransport(get_bytes(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>>)를 주입받는 Downloader<T: HttpTransport> 구조로 설계한다. 기본 빌드에는 외부 HTTP·TLS 크레이트를 포함하지 않고 MemoryTransport와 OfflineTransport(호출 시 NltkError::Unimplemented { deferred_id: \"O-3\", feature: \"http_transport\" } 반환)를 제공한다. 모든 다운로드 및 설치는 URL 스킴 검증(https:// 기본 허용, http://는 DownloadConfig 명시 허용 시에만 가능, file:// 등 비네트워크 스킴 차단), 응답 크기 상한, 체크섬 검증, SafeRoot 및 ArchiveLimits 기반 안전 압축 해제를 모두 통과해야 완료된다.",
+      "rationale": "고변동 HTTP·TLS 네트워크 스택을 핵심 라이브러리에서 완전히 격리하고, 외부 네트워크에 의존하지 않는 결정론적 E2E 모의 설치 검증을 가능하게 하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/downloader.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-25",
+      "title": "최상위 nltk 파사드 2차 통합 명시적 pub use 재노출 계약",
+      "status": "active",
+      "phase": "infra-2",
+      "decision": "최상위 파사드 크레이트 nltk(src/lib.rs)는 rej:wildcard-reexport 원칙을 유지한 채 data, jsontags, tabdata, downloader 모듈과 그 핵심 공개 타입·함수를 명시적 pub use로 2차 통합 재노출한다. 실제 네트워크 전송 백엔드가 O-3으로 이연되어 있으므로 최상위 nltk::download 오프라인 스텁 편의 함수는 노출하지 않으며, ../nltk-original/nltk/nltk/__init__.py의 관련 최상위 재노출 기호 유무는 infra-2 STOP-0에서 실측 검증한다.",
+      "rationale": "와일드카드 가림 결함 없이 Python NLTK의 모듈 경로 연속성을 완성하고, 미완성 네트워크 편의 함수를 최상위 공개 표면에 성급히 고정하지 않기 위함이다.",
+      "affects": [
+        "src/lib.rs",
+        "tests/infra_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }
