@@ -143,6 +143,7 @@ version = "0.1.0"
 dependencies = [
  "nltk-core",
  "nltk-infra",
+ "nltk-text",
 ]
 
 [[package]]
@@ -160,6 +161,14 @@ dependencies = [
  "serde",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "nltk-text"
+version = "0.1.0"
+dependencies = [
+ "nltk-core",
+ "nltk-infra",
 ]
 
 [[package]]

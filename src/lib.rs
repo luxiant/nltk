@@ -14,6 +14,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-14 — Explicitly re-export primary sequence and n-gram helpers at the crate root.
 // DD:DQ-39 — Explicitly re-export core-1 convenience domain types at the crate root.
 // DD:DQ-48 — Explicitly re-export core-2 convenience grammar and feature-structure types at the crate root.
+// DD:DQ-58 — Explicitly re-export 10 primary text-1 tokenizer types and helpers at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -25,6 +26,10 @@ pub use nltk_core::probability::{ConditionalFreqDist, FreqDist};
 pub use nltk_core::tree::{ImmutableTree, ProbabilisticTree, Tree};
 pub use nltk_infra::util::{
     bigrams, everygrams, ngrams, pad_sequence, pairwise, skipgrams, trigrams,
+};
+pub use nltk_text::tokenize::{
+    NLTKWordTokenizer, PunktSentenceTokenizer, RegexpTokenizer, TokenizerI, TreebankWordTokenizer,
+    TweetTokenizer, WhitespaceTokenizer, WordPunctTokenizer, sent_tokenize, word_tokenize,
 };
 
 /// Lazy sequence combinators and deterministic insertion-ordered map.
@@ -180,4 +185,30 @@ pub mod sem {
             Type, Variable, read_logic, unique_variable,
         };
     }
+}
+
+/// Tokenizers, UTF-8 span alignment, Punkt sentence boundary detection, and stateless
+/// `sent_tokenize`/`word_tokenize` entry points.
+pub mod tokenize {
+    // DD:DQ-58 — Explicitly re-export layer-2 tokenize module symbols without wildcard re-exports.
+    pub use nltk_text::tokenize::{
+        BlanklineTokenizer, Blanklines, CharTokenizer, DEFAULT_LEGAL_FREQUENCY_THRESHOLD,
+        DEFAULT_MAX_SEXPR_DEPTH, DEFAULT_MAX_SYLLABLE_TOKEN_LEN, DEFAULT_MAX_TOKENIZE_INPUT_BYTES,
+        DEFAULT_PUNKT_ABBREV, DEFAULT_PUNKT_ABBREV_BACKOFF, DEFAULT_PUNKT_COLLOCATION,
+        DEFAULT_PUNKT_IGNORE_ABBREV_PENALTY, DEFAULT_PUNKT_INCLUDE_ABBREV_COLLOCS,
+        DEFAULT_PUNKT_INCLUDE_ALL_COLLOCS, DEFAULT_PUNKT_MIN_COLLOC_FREQ,
+        DEFAULT_PUNKT_SENT_STARTER, LegalitySyllableTokenizer, LineTokenizer,
+        MAX_PUNKT_LANGUAGE_LEN, MWETokenizer, NLTKWordTokenizer, ORTHO_BEG_LC, ORTHO_BEG_UC,
+        ORTHO_LC, ORTHO_MID_LC, ORTHO_MID_UC, ORTHO_UC, ORTHO_UNK_LC, ORTHO_UNK_UC, PunktDecision,
+        PunktDecoder, PunktLanguageVars, PunktParameters, PunktSentenceTokenizer, PunktTabFiles,
+        PunktTrainConfig, PunktTrainer, RegexpTokenizer, SExprTokenizer, SpaceTokenizer,
+        SyllableTokenizer, TabTokenizer, TokenizeLimits, TokenizerI, ToktokTokenizer,
+        TreebankWordDetokenizer, TreebankWordTokenizer, TweetTokenizer, TweetTokenizerConfig,
+        WhitespaceTokenizer, WordPunctTokenizer, align_tokens, blankline_tokenize,
+        byte_spans_to_char_spans, casual_tokenize, format_debug_decision, line_tokenize,
+        punkt_model_available, punkt_model_available_with_finder, reduce_lengthening,
+        regexp_span_tokenize, regexp_tokenize, remove_handles, sent_tokenize, sent_tokenize_with,
+        sent_tokenize_with_finder, sexpr_tokenize, spans_to_relative, string_span_tokenize,
+        word_tokenize, word_tokenize_with, word_tokenize_with_finder, wordpunct_tokenize,
+    };
 }
