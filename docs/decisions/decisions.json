@@ -356,6 +356,172 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-27",
+      "title": "crates/nltk-core 워크스페이스 4번째 멤버 편성 및 단방향 의존성 고정",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "루트 워크스페이스에 crates/nltk-core(패키지명 nltk-core)를 4번째 멤버로 편성하고 루트 [workspace.dependencies]에 nltk-core = { path = \"crates/nltk-core\" }를 등록한다. 크레이트 간 의존 방향을 nltk -> nltk-core -> nltk-infra 단방향으로 고정하며, crates/nltk-core/Cargo.toml은 [workspace.package]와 [lints] workspace = true(deprecated = \"deny\")를 상속하고 crates/nltk-core/src/lib.rs 최상단에 #![deny(unsafe_code)]를 선언한다.",
+      "rationale": "F-1 단방향 DAG 불변식, F-2 및 DQ-16의 시점 중립성 집행 세칙, F-3 안전성 불변식을 1계층 코어 크레이트에서도 일관되게 관철하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-core/Cargo.toml",
+        "crates/nltk-core/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-28",
+      "title": "core-1 순수 Rust 표준 라이브러리 및 nltk-infra 단독 의존 정책",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "core-1의 probability, tree, dependency 구현에는 신규 외부 크레이트를 0건 도입하고 순수 Rust 표준 라이브러리와 nltk-infra 단독 의존으로 완결한다. SimpleGoodTuring의 로그-로그 선형 회귀 등 수치 연산은 순수 Rust로 자체 구현하며, 정규식이 필요할 때는 nltk_infra::redos::BoundedRegex를 재사용한다.",
+      "rationale": "DQ-16의 최소 의존성 원칙과 O-2(외부 수치·ML 생태계 브리지 이연)를 준수하여 외부 크레이트 구식화 및 비호환 변경 노출을 차단하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-core/Cargo.toml",
+        "crates/nltk-core/src/probability.rs",
+        "crates/nltk-core/src/tree.rs",
+        "crates/nltk-core/src/dependency.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-29",
+      "title": "nltk-core 수치 안정성 및 구조적 안전 방어 에러 매핑 규약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "확률, 로그 확률, 할인 인자, 가중치 입력에서 비유한 부동소수점(NaN, ±Infinity)이나 유효 범위 이탈 값이 전달되면 패닉 없이 NltkError::InvalidArgument로 거부한다. 괄호 트리 중첩 깊이 초과, 노드 수 초과, 의존 그래프 순환, 파싱 형식 오류는 SecurityErrorKind를 확장하지 않고 NltkError::Domain { module, message } 또는 NltkError::InvalidArgument로 보고하여 SecurityErrorKind를 파일시스템·아카이브·정규식·직렬화·XML의 시스템 보안 경계 7종 전용으로 유지한다.",
+      "rationale": "F-3의 패닉 금지 원칙을 지키면서도 도메인 자료구조 방어 오류와 시스템 보안 경계 위반을 타입 수준에서 명확히 구분하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/probability.rs",
+        "crates/nltk-core/src/tree.rs",
+        "crates/nltk-core/src/dependency.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-30",
+      "title": "nltk_core::probability 결정론적 FreqDist 및 ConditionalFreqDist 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "FreqDist<T>와 ConditionalFreqDist<C, T>는 내부 저장소를 BTreeMap<T, u64>와 BTreeMap<C, FreqDist<T>>로 구성하여 완전 결정론을 보장한다(T: Ord + Clone, C: Ord + Clone). 동률 발생 시 max는 키 오름차순 최솟값을, most_common은 빈도 내림차순·키 오름차순을 반환하며, 누적 카운트 오버플로는 checked_add로 검증해 NltkError::InvalidArgument를 반환한다. GUI plot 메서드는 rej:gui-and-plotting에 따라 제외하고 텍스트 tabulate 문자열 출력으로 대체한다.",
+      "rationale": "Python NLTK의 빈도 분포 API 표면 연속성을 유지하면서 F-3의 결정론 및 패닉 금지 불변식을 충족하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/probability.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-31",
+      "title": "ProbDistI·ConditionalProbDistI 트레이트 및 결정론적 분위 샘플링 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "nltk_core::probability에 스레드 안전 트레이트 ProbDistI<T: Ord>: Send + Sync와 ConditionalProbDistI<C: Ord, T: Ord>: Send + Sync, 그리고 구체 구현체 ConditionalProbDist와 DictionaryConditionalProbDist를 정의한다. 전역 난수 상태에 의존하던 Python의 generate() 대신 호출자가 [0.0, 1.0) 범위의 결정론적 분위값을 전달하는 sample_at(&self, u: f64) -> Option<&T> 계약으로 대체한다.",
+      "rationale": "암묵적 전역 상태와 비결정론적 난수 의존을 배제하여 멀티스레드 안전성과 재현 가능한 통계 연산을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/probability.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-32",
+      "title": "core-1 확률 추정기 핵심 10종 및 로그·정보량 함수 범위 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "core-1의 확률 분포·추정기 및 정보량 함수 범위는 DictionaryProbDist, UniformProbDist, MLEProbDist, LidstoneProbDist, LaplaceProbDist, ELEProbDist, WittenBellProbDist, SimpleGoodTuringProbDist, KneserNeyProbDist, 그리고 add_logs·sum_logs·entropy·log_likelihood의 핵심 10종으로 확정한다. 로그 확률 밑, 음의 무한대 상수(_NINF), 빈 분포 경계, SimpleGoodTuring·KneserNey 기본 임계치, 그리고 보조 추정기 3종(HeldoutProbDist, CrossValidationProbDist, MutableProbDist)의 후속 아크 참조 여부는 core-1 STOP-0에서 ../nltk-original/nltk/를 실측 대조해 확정한다.",
+      "rationale": "핵심 통계 추정기 파이프라인을 순수 Rust로 먼저 완결하고, 세부 수치 경계와 보조 추정기 필요성은 추측 없이 원본 실측에 근거해 결정하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/probability.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-33",
+      "title": "nltk_core::tree 값 소유 타입 계층 및 TreePosition 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "nltk_core::tree의 핵심 값 소유 타입 계층을 TreeNode<L = String, T = String>(Node(Tree<L, T>), Leaf(T)), Tree<L = String, T = String>, ImmutableTree<L = String, T = String>(Eq, Hash, Ord, Send, Sync), ProbabilisticTree<L = String, T = String>(비유한 또는 [0.0, 1.0] 범위 이탈 확률은 NltkError::InvalidArgument)로 확정한다. TreePosition 기반 경로 인덱싱과 핵심 조회 API(leaves, subtrees, height, pos, flatten, tree_positions, leaf_treeposition)를 제공하며, Tree::productions()는 core-2에서 grammar 모듈 착지 시 연결한다.",
+      "rationale": "Python Tree의 계층 표현을 타입 안전하고 스레드 안전한 Rust 소유권 모델로 정렬하고, 불변 트리를 빈도 및 확률 분포 키로 직접 활용할 수 있게 하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/tree.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-34",
+      "title": "원본 ParentedTree의 안전 Rust 대안(TreePosition 탐색 및 ParentedView) 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "원본 ParentedTree와 MultiParentedTree의 가변 순환 포인터 대신, Tree의 순수 값 소유(Send + Sync) 모델을 유지하면서 TreePosition 기반 부모·형제 경로 탐색 메서드(parent_position, left_sibling_position, right_sibling_position, root_to_node_path)와 읽기 전용 인덱스 뷰 ParentedView<'a, L, T>를 제공한다.",
+      "rationale": "unsafe 코드나 Rc<RefCell<...>>로 인한 Send + Sync 상실 없이 부모·형제 탐색 수요를 안전하게 충족하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/tree.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-35",
+      "title": "비재귀 괄호 파서(TreeParseConfig), 텍스트 출력, treetransforms 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "Default와 빌더 메서드를 갖춘 TreeParseConfig(brackets, max_depth = DEFAULT_MAX_TREE_DEPTH (256), max_nodes = DEFAULT_MAX_TREE_NODES (1_000_000))를 따르는 명시적 스택 기반 비재귀 괄호 파서 Tree::from_string을 구현한다. 텍스트 출력(pformat, pretty_print)을 제공하되 GUI Tree::draw는 rej:gui-and-plotting에 따라 제외하며, 트리 변환 함수군(chomsky_normal_form, un_chomsky_normal_form, collapse_unary)을 구현한다. 괄호·공백·이스케이프 규칙과 treetransforms·pretty_print 세부 인자는 core-1 STOP-0에서 실측 대조한다.",
+      "rationale": "악의적 중첩 입력에 의한 스택 오버플로를 구조적으로 차단하면서 구문 트리 파싱·정규화·텍스트 출력의 연속성을 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/tree.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-36",
+      "title": "nltk_core::dependency::DependencyGraph 하향 배치 및 결정론적 노드·아크 모델",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "원본 nltk/parse/dependencygraph.py의 순수 DependencyGraph 자료구조를 crates/nltk-core/src/dependency.rs로 하향 배치한다. 내부 노드 테이블은 BTreeMap<usize, DependencyNode>(주소 0은 가상 TOP 루트)로, 각 노드의 의존 아크 맵(deps)은 BTreeMap<String, Vec<usize>>로 구성하여 완전 결정론을 보장한다.",
+      "rationale": "corpus와 parse 계층이 순환 의존성 없이 DependencyGraph를 공유하도록 corpus ↔ parse 순환 군집을 해체하고 결정론적 순회를 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/dependency.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-37",
+      "title": "DependencyGraph CoNLL 입출력, triples, to_tree, 순수 문자열 to_dot 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "ConllParseConfig(Default와 빌더 메서드: cell_separator, top_relation_label, max_nodes) 기반의 DependencyGraph::from_conll(10·4·3컬럼 포맷 지원), #[non_exhaustive] 열거형 ConllStyle(ThreeColumn, FourColumn, TenColumn) 기반 to_conll, triples, to_tree, 그리고 순수 문자열 to_dot을 구현한다. 외부 Graphviz dot 바이너리 실행이나 이미지 렌더링은 O-1 및 rej:gui-and-plotting에 따라 제외한다.",
+      "rationale": "CoNLL 기반 의존 구문 데이터 입출력과 트리 변환, 문자열 DOT 직렬화 연속성을 외부 도구 종속 없이 제공하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/dependency.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-38",
+      "title": "DependencyGraph 순환 탐지 및 순회·변환 시 무한 재귀 차단 계약",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "DependencyGraph에 contains_cycle(&self) -> Option<Vec<usize>> 순환 진단 API를 제공하고, from_conll 단계에서는 그래프 적재를 허용하되 to_tree()·triples() 등 트리화·순회 연산에서 방문 집합으로 순환 및 자기 참조를 차단해 무한 재귀 없이 NltkError::Domain { module: \"dependency\", .. }를 반환한다. 단, core-1 STOP-0에서 원본 test_attack_depgraph_cycle.py의 실제 기대 차단 시점과 CoNLL 컬럼 판별·TOP 루트 세칙을 실측 대조해 최종 정렬한다.",
+      "rationale": "순환 그래프 진단 가능성과 무한 재귀 방어를 함께 확보하되, 원본 보안 회귀 테스트와의 패리티는 실측 근거로 확정하기 위함이다.",
+      "affects": [
+        "crates/nltk-core/src/dependency.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-39",
+      "title": "최상위 nltk 파사드 core-1 1차 선행 재노출 명시적 pub use 목록",
+      "status": "active",
+      "phase": "core-1",
+      "decision": "최상위 파사드 크레이트 nltk(src/lib.rs)는 rej:wildcard-reexport 원칙을 유지한 채 nltk-core에 의존하여 pub mod probability, pub mod tree, 그리고 Python NLTK 경로 연속성(F-1)을 유지하는 선행 파사드 pub mod parse(내부 pub mod dependencygraph 및 DependencyGraph 등 명시적 pub use)를 개설한다. 또한 루트 src/lib.rs에서 핵심 편의 타입(FreqDist, ConditionalFreqDist, Tree, ImmutableTree, ProbabilisticTree, DependencyGraph)을 명시적 pub use로 1차 선행 재노출하며, 원본 ../nltk-original/nltk/nltk/__init__.py의 관련 최상위 재노출 목록은 core-1 STOP-0에서 실측 검증한다.",
+      "rationale": "내부 nltk_core::dependency 단방향 소유 구조와 외부 nltk::parse::DependencyGraph 경로 연속성을 동시에 달성하고, 향후 parse 아크 착지 시 파사드 경로 중복을 방지하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/core_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }

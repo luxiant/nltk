@@ -1,0 +1,11 @@
+[package]
+name = "nltk-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nltk-infra.workspace = true
+
+[lints]
+workspace = true

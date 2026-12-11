@@ -12,7 +12,11 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 
 // DD:F-1 — Preserve ergonomic top-level NLTK convenience functions without wildcard imports.
 // DD:DQ-14 — Explicitly re-export primary sequence and n-gram helpers at the crate root.
+// DD:DQ-39 — Explicitly re-export core-1 convenience domain types at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+pub use nltk_core::dependency::DependencyGraph;
+pub use nltk_core::probability::{ConditionalFreqDist, FreqDist};
+pub use nltk_core::tree::{ImmutableTree, ProbabilisticTree, Tree};
 pub use nltk_infra::util::{
     bigrams, everygrams, ngrams, pad_sequence, pairwise, skipgrams, trigrams,
 };
@@ -89,4 +93,45 @@ pub mod downloader {
         Downloader, HttpTransport, InstallStatus, MemoryTransport, OfflineTransport, Package,
         parse_index_xml,
     };
+}
+
+/// Deterministic frequency distributions, statistical estimators, and base-2 log utilities.
+pub mod probability {
+    // DD:DQ-39 — Explicitly re-export layer-1 probability module symbols on the nltk facade.
+    pub use nltk_core::probability::{
+        ConditionalFreqDist, ConditionalProbDist, ConditionalProbDistI,
+        DEFAULT_KNESER_NEY_DISCOUNT, DEFAULT_SGT_CONFIDENCE_FACTOR, DictionaryConditionalProbDist,
+        DictionaryProbDist, ELEProbDist, FreqDist, KneserNeyProbDist, LaplaceProbDist,
+        LidstoneProbDist, MLEProbDist, NINF, ProbDistI, SimpleGoodTuringProbDist, UniformProbDist,
+        WittenBellProbDist, add_logs, entropy, log_likelihood, sum_logs,
+    };
+}
+
+/// Value-owned syntax trees, non-recursive bracketed parser, formatting, and tree transforms.
+pub mod tree {
+    // DD:DQ-39 — Explicitly re-export layer-1 tree module symbols on the nltk facade.
+    pub use nltk_core::tree::{
+        CnfFactor, CnfOptions, CollapseUnaryOptions, DEFAULT_MAX_TREE_DEPTH,
+        DEFAULT_MAX_TREE_NODES, ImmutableTree, ParentedView, PformatOptions, PrettyPrintOptions,
+        ProbabilisticTree, Tree, TreeNode, TreeNodeMut, TreeNodeRef, TreeParseConfig, TreePosition,
+        TreePositionOrder, UnCnfOptions, chomsky_normal_form, collapse_unary,
+        un_chomsky_normal_form,
+    };
+}
+
+/// Forward-compatible parsing facade exposing dependency graph models along NLTK paths.
+pub mod parse {
+    // DD:F-1 — Maintain Python NLTK `nltk.parse.DependencyGraph` surface continuity over layer-1 storage.
+    // DD:DQ-39 — Explicitly re-export dependency graph types under `nltk::parse` and `nltk::parse::dependencygraph`.
+    pub use nltk_core::dependency::{
+        ConllParseConfig, ConllStyle, DependencyGraph, DependencyNode, DependencyTriple,
+    };
+
+    /// Dependency graph data structures, CoNLL codecs, cycle detection, and DOT serialization.
+    pub mod dependencygraph {
+        pub use nltk_core::dependency::{
+            ConllParseConfig, ConllStyle, DEFAULT_MAX_DEPGRAPH_DEPTH, DEFAULT_MAX_DEPGRAPH_NODES,
+            DEFAULT_TOP_RELATION_LABEL, DependencyGraph, DependencyNode, DependencyTriple,
+        };
+    }
 }

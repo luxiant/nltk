@@ -141,6 +141,14 @@ dependencies = [
 name = "nltk"
 version = "0.1.0"
 dependencies = [
+ "nltk-core",
+ "nltk-infra",
+]
+
+[[package]]
+name = "nltk-core"
+version = "0.1.0"
+dependencies = [
  "nltk-infra",
 ]
 
