@@ -319,3 +319,165 @@ fn facade_e2e_punkt_tab_zip_loader_and_three_tier_sent_word_tokenize() {
 
     let _ = fs::remove_dir_all(&temp_root);
 }
+
+#[test]
+fn facade_e2e_stem_metrics_collocations_and_full_text_pipeline() {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::str::FromStr;
+
+    // Root convenience re-exports (all 22 DQ-68 symbols exercised).
+    use nltk::metrics::{
+        BigramMeasure, CustomDistance, EvaluateOptions, Paice, PrettyFormatOptions,
+        QuadgramMeasure, TrigramMeasure, ghd_str, jaro_winkler_similarity, ranks_from_sequence,
+        spearman_correlation,
+    };
+    use nltk::probability::{FreqDist, MLEProbDist};
+    use nltk::stem::{ARLSTem, ARLSTem2, Cistem, ISRIStemmer, PorterMode, SnowballLanguage};
+    use nltk::{
+        AnnotationTask, BigramAssocMeasures, BigramCollocationFinder, ConfusionMatrix,
+        LancasterStemmer, PorterStemmer, QuadgramAssocMeasures, QuadgramCollocationFinder,
+        RegexpStemmer, SnowballStemmer, StemmerI, TrigramAssocMeasures, TrigramCollocationFinder,
+        accuracy, edit_distance, f_measure, jaccard_distance, masi_distance, pk, precision, recall,
+        windowdiff,
+    };
+
+    // 1. Stemmers via root & nltk::stem.
+    let porter = PorterStemmer::with_mode(PorterMode::NltkExtensions);
+    let snowball = SnowballStemmer::new(SnowballLanguage::English);
+    let lancaster = LancasterStemmer::new();
+    let regexp_stem = RegexpStemmer::with_min("ing$|s$|e$|able$", 4).unwrap();
+    assert_eq!(porter.stem("caresses").unwrap(), "caress");
+    assert_eq!(snowball.stem("generously").unwrap(), "generous");
+    assert_eq!(lancaster.stem("maximum").unwrap(), "maxim");
+    assert_eq!(regexp_stem.stem("bee").unwrap(), "bee");
+    assert_eq!(regexp_stem.stem("mass").unwrap(), "mas");
+    assert_eq!(regexp_stem.stem("wasbee").unwrap(), "wasbe");
+    assert_eq!(Cistem::new().stem("Schreiben").unwrap(), "schreib");
+    assert!(!ISRIStemmer::new().stem("اعلاميون").unwrap().is_empty());
+    assert!(!ARLSTem::new().stem("الكتاب").unwrap().is_empty());
+    assert!(!ARLSTem2::new().stem("الكتاب").unwrap().is_empty());
+
+    // 2. End-to-end pipeline: tokenize -> stem -> collocations -> spearman rank correlation.
+    let corpus_text = "Natural language processing builds language models. \
+        Natural language processing evaluates language models carefully. \
+        Natural language processing improves language models daily.";
+    let raw_tokens = word_tokenize(corpus_text, "english", true).unwrap();
+    let stemmed: Vec<String> = raw_tokens
+        .iter()
+        .filter(|tok| tok.chars().all(char::is_alphabetic))
+        .map(|tok| porter.stem(tok).unwrap())
+        .collect();
+
+    let mut bigram_finder = BigramCollocationFinder::from_words(&stemmed).unwrap();
+    bigram_finder.apply_freq_filter(2);
+    let pmi_top = bigram_finder.nbest(BigramMeasure::Pmi, 5).unwrap();
+    let lr_top = bigram_finder
+        .nbest(BigramMeasure::LikelihoodRatio, 5)
+        .unwrap();
+    assert!(pmi_top.contains(&("natur".to_owned(), "languag".to_owned())));
+    assert!(lr_top.contains(&("languag".to_owned(), "model".to_owned())));
+
+    let rho = spearman_correlation(
+        &ranks_from_sequence(&pmi_top),
+        &ranks_from_sequence(&lr_top),
+    );
+    assert!(rho.is_finite());
+
+    let trigram_finder = TrigramCollocationFinder::from_words(&stemmed).unwrap();
+    assert!(
+        trigram_finder
+            .nbest(TrigramMeasure::LikelihoodRatio, 3)
+            .unwrap()
+            .contains(&(
+                "natur".to_owned(),
+                "languag".to_owned(),
+                "process".to_owned()
+            ))
+    );
+    assert_eq!(
+        trigram_finder.bigram_finder().total_words(),
+        trigram_finder.total_words()
+    );
+
+    let quad_finder = QuadgramCollocationFinder::from_words(&stemmed).unwrap();
+    assert!(
+        !quad_finder
+            .nbest(QuadgramMeasure::LikelihoodRatio, 3)
+            .unwrap()
+            .is_empty()
+    );
+
+    // Direct association measure access via root and submodule.
+    assert!(BigramAssocMeasures::pmi(3.0, (3.0, 6.0), 21.0).unwrap() > 0.0);
+    assert!(
+        TrigramAssocMeasures::likelihood_ratio(1.0, (1.0, 1.0, 1.0), (1.0, 1.0, 1.0), 2.0).unwrap()
+            > 5.5
+    );
+    assert!(
+        QuadgramAssocMeasures::likelihood_ratio(
+            1.0,
+            (1.0, 1.0, 1.0, 1.0),
+            (1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+            (1.0, 1.0, 1.0, 1.0),
+            2.0
+        )
+        .unwrap()
+            > 8.3
+    );
+
+    // 3. Metrics surface & non-shadowing of probability::log_likelihood vs metrics::log_likelihood.
+    assert_eq!(edit_distance("kitten", "sitting").unwrap(), 3);
+    assert!(jaro_winkler_similarity("MARTHA", "MARHTA", 0.1, 4).unwrap() > 0.96);
+    let s1: BTreeSet<&str> = ["a", "b"].into_iter().collect();
+    let s2: BTreeSet<&str> = ["b", "c"].into_iter().collect();
+    assert!((jaccard_distance(&s1, &s2) - 2.0 / 3.0).abs() < 1e-12);
+    assert!(masi_distance(&s1, &s2) > 0.8);
+    assert!((accuracy(&["NN", "VB"], &["NN", "NN"]).unwrap() - 0.5).abs() < 1e-12);
+    assert!((precision(&s1, &s2).unwrap().unwrap() - 0.5).abs() < 1e-12);
+    assert!((recall(&s1, &s2).unwrap().unwrap() - 0.5).abs() < 1e-12);
+    assert!((f_measure(&s1, &s2, 0.5).unwrap().unwrap() - 0.5).abs() < 1e-12);
+
+    let cm = ConfusionMatrix::new(&["NN", "VB", "NN"], &["NN", "NN", "NN"]).unwrap();
+    assert!(
+        cm.pretty_format(PrettyFormatOptions::default())
+            .contains("NN")
+    );
+    assert!(
+        cm.evaluate(EvaluateOptions::default())
+            .unwrap()
+            .contains("NN")
+    );
+
+    let task = AnnotationTask::new([
+        ("c1", "i1", "A"),
+        ("c2", "i1", "A"),
+        ("c1", "i2", "B"),
+        ("c2", "i2", "B"),
+    ])
+    .unwrap();
+    assert!((task.kappa().unwrap() - 1.0).abs() < 1e-12);
+
+    assert!((windowdiff(&[0, 1, 0, 0], &[0, 1, 0, 0], 2, &1, false).unwrap()).abs() < 1e-12);
+    assert!((pk(&[0, 1, 0, 0], &[0, 1, 0, 0], Some(2), &1).unwrap()).abs() < 1e-12);
+    assert!((ghd_str("011", "110", 1.0, 1.0, 0.5, '1').unwrap() - 1.0).abs() < 1e-12);
+
+    let cd = CustomDistance::from_str("a\tb\t0.5\n").unwrap();
+    assert!((cd.distance("b", "a").unwrap() - 0.5).abs() < 1e-12);
+
+    let mut lemmas = BTreeMap::new();
+    lemmas.insert("run".to_owned(), vec!["run".to_owned(), "runs".to_owned()]);
+    let mut stems = BTreeMap::new();
+    stems.insert("run".to_owned(), vec!["run".to_owned(), "runs".to_owned()]);
+    let paice = Paice::new(&lemmas, &stems).unwrap();
+    assert!((paice.ui - 0.0).abs() < 1e-12);
+
+    // Verify both nltk::metrics::log_likelihood and nltk::probability::log_likelihood coexist cleanly.
+    let mut fd = FreqDist::new();
+    fd.increment("x".to_owned()).unwrap();
+    fd.increment("y".to_owned()).unwrap();
+    let mle = MLEProbDist::new(fd);
+    let m_ll = nltk::metrics::scores::log_likelihood(&["x".to_owned()], &[&mle]).unwrap();
+    let p_ll = nltk::probability::log_likelihood(&mle, &mle).unwrap();
+    assert!((m_ll - (-1.0)).abs() < 1e-12);
+    assert!((p_ll - (-1.0)).abs() < 1e-12);
+}

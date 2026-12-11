@@ -15,6 +15,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-39 — Explicitly re-export core-1 convenience domain types at the crate root.
 // DD:DQ-48 — Explicitly re-export core-2 convenience grammar and feature-structure types at the crate root.
 // DD:DQ-58 — Explicitly re-export 10 primary text-1 tokenizer types and helpers at the crate root.
+// DD:DQ-68 — Explicitly re-export 22 primary text-2 stem, metrics, and collocations symbols at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -26,6 +27,17 @@ pub use nltk_core::probability::{ConditionalFreqDist, FreqDist};
 pub use nltk_core::tree::{ImmutableTree, ProbabilisticTree, Tree};
 pub use nltk_infra::util::{
     bigrams, everygrams, ngrams, pad_sequence, pairwise, skipgrams, trigrams,
+};
+pub use nltk_text::collocations::{
+    BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
+};
+pub use nltk_text::metrics::{
+    AnnotationTask, BigramAssocMeasures, ConfusionMatrix, QuadgramAssocMeasures,
+    TrigramAssocMeasures, accuracy, edit_distance, f_measure, jaccard_distance, masi_distance, pk,
+    precision, recall, windowdiff,
+};
+pub use nltk_text::stem::{
+    LancasterStemmer, PorterStemmer, RegexpStemmer, SnowballStemmer, StemmerI,
 };
 pub use nltk_text::tokenize::{
     NLTKWordTokenizer, PunktSentenceTokenizer, RegexpTokenizer, TokenizerI, TreebankWordTokenizer,
@@ -210,5 +222,106 @@ pub mod tokenize {
         regexp_span_tokenize, regexp_tokenize, remove_handles, sent_tokenize, sent_tokenize_with,
         sent_tokenize_with_finder, sexpr_tokenize, spans_to_relative, string_span_tokenize,
         word_tokenize, word_tokenize_with, word_tokenize_with_finder, wordpunct_tokenize,
+    };
+}
+
+/// Pure-Rust stemming algorithms (`Porter`, `Snowball` 16 languages, `Lancaster`, `Regexp`,
+/// `ISRI`, `RSLP`, `Cistem`, `ARLSTem`, `ARLSTem2`) and the thread-safe `StemmerI` trait.
+pub mod stem {
+    // DD:DQ-68 — Explicitly re-export layer-2 pure stemmers without wildcard re-exports.
+    pub use nltk_text::stem::{
+        ARLSTem, ARLSTem2, Cistem, DEFAULT_LANCASTER_MAX_ITERATIONS,
+        DEFAULT_LANCASTER_MAX_WORD_LEN, DEFAULT_MAX_STEM_TOKEN_LEN, ISRIStemmer, LancasterStemmer,
+        PorterMode, PorterStemmer, RSLPStemmer, RegexpStemmer, SnowballLanguage, SnowballStemmer,
+        StemmerI,
+    };
+}
+
+/// Evaluation metrics for strings, classification, inter-annotator agreement,
+/// text segmentation, rank correlation, stemmer quality, and N-gram association.
+pub mod metrics {
+    // DD:DQ-68 — Explicitly re-export flat layer-2 metrics symbols without shadowing probability::log_likelihood.
+    pub use nltk_text::metrics::{
+        Annotation, AnnotationTask, ApproxRandResult, BigramAssocMeasures, BigramContingency,
+        BigramMeasure, ConfusionMatrix, CustomDistance, DEFAULT_MAX_EDIT_DISTANCE_LEN,
+        DEFAULT_MI_LIKE_POWER, DEFAULT_RANK_GAP, EditDistanceConfig, EvaluateOptions,
+        MAX_AGREEMENT_LABELS, MAX_APPROXRAND_SHUFFLES, MAX_GHD_INPUT_LEN, Paice,
+        PrettyFormatOptions, QuadgramAssocMeasures, QuadgramContingency, QuadgramMeasure, SMALL,
+        TrigramAssocMeasures, TrigramContingency, TrigramMeasure, accuracy, approxrand,
+        binary_distance, edit_distance, edit_distance_align, edit_distance_align_with_config,
+        edit_distance_with_config, f_measure, fractional_presence, get_words_from_dictionary, ghd,
+        ghd_str, interval_distance, jaccard_distance, jaro_similarity,
+        jaro_similarity_with_max_len, jaro_winkler_similarity,
+        jaro_winkler_similarity_with_max_len, log_likelihood, masi_distance, pk, pk_str, precision,
+        presence, ranks_from_scores, ranks_from_sequence, recall, spearman_correlation, windowdiff,
+        windowdiff_str,
+    };
+
+    /// String, set, scalar, Jaro/Jaro-Winkler, and sandboxed custom distance metrics.
+    pub mod distance {
+        pub use nltk_text::metrics::distance::{
+            CustomDistance, DEFAULT_MAX_EDIT_DISTANCE_LEN, EditDistanceConfig, binary_distance,
+            edit_distance, edit_distance_align, edit_distance_align_with_config,
+            edit_distance_with_config, fractional_presence, interval_distance, jaccard_distance,
+            jaro_similarity, jaro_similarity_with_max_len, jaro_winkler_similarity,
+            jaro_winkler_similarity_with_max_len, masi_distance, presence,
+        };
+    }
+
+    /// Classification scores (`accuracy`, `precision`, `recall`, `f_measure`, `log_likelihood`, `approxrand`).
+    pub mod scores {
+        pub use nltk_text::metrics::scores::{
+            ApproxRandResult, MAX_APPROXRAND_SHUFFLES, accuracy, approxrand, f_measure,
+            log_likelihood, precision, recall,
+        };
+    }
+
+    /// Sparse O(n) deterministic confusion matrix and reporting helpers.
+    pub mod confusionmatrix {
+        pub use nltk_text::metrics::confusionmatrix::{
+            ConfusionMatrix, EvaluateOptions, PrettyFormatOptions,
+        };
+    }
+
+    /// Inter-annotator agreement coefficients (`avg_Ao`, `S`, `pi`, `kappa`, `multi_kappa`, `alpha`, `weighted_kappa`).
+    pub mod agreement {
+        pub use nltk_text::metrics::agreement::{Annotation, AnnotationTask, MAX_AGREEMENT_LABELS};
+    }
+
+    /// Text segmentation metrics (`windowdiff`, `pk`, `ghd`).
+    pub mod segmentation {
+        pub use nltk_text::metrics::segmentation::{
+            MAX_GHD_INPUT_LEN, ghd, ghd_str, pk, pk_str, windowdiff, windowdiff_str,
+        };
+    }
+
+    /// N-gram association measures (`Bigram`, `Trigram`, `Quadgram`) and contingency tables.
+    pub mod association {
+        pub use nltk_text::metrics::association::{
+            BigramAssocMeasures, BigramContingency, BigramMeasure, DEFAULT_MI_LIKE_POWER,
+            QuadgramAssocMeasures, QuadgramContingency, QuadgramMeasure, SMALL,
+            TrigramAssocMeasures, TrigramContingency, TrigramMeasure,
+        };
+    }
+
+    /// Spearman rank correlation and ranking utilities.
+    pub mod spearman {
+        pub use nltk_text::metrics::spearman::{
+            DEFAULT_RANK_GAP, ranks_from_scores, ranks_from_sequence, spearman_correlation,
+        };
+    }
+
+    /// Paice (1994) stemmer evaluation indices (`UI`, `OI`, `SW`, `ERRT`).
+    pub mod paice {
+        pub use nltk_text::metrics::paice::{Paice, get_words_from_dictionary};
+    }
+}
+
+/// Deterministic bigram, trigram, and quadgram collocation finders.
+pub mod collocations {
+    // DD:DQ-68 — Explicitly re-export layer-2 collocation finders without wildcard re-exports.
+    pub use nltk_text::collocations::{
+        BigramCollocationFinder, MAX_COLLOCATION_WINDOW_SIZE, QuadgramCollocationFinder,
+        TrigramCollocationFinder,
     };
 }

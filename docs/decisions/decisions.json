@@ -810,6 +810,122 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-60",
+      "title": "text-2 신규 외부 크레이트 0건 정책 및 수치·보안 상한·에러 매핑 규약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "text-2의 stem, metrics, collocations 구현에서도 DQ-16·DQ-51을 계승하여 신규 외부 크레이트를 0건 도입하고 순수 Rust 표준 라이브러리와 nltk-core·nltk-infra 의존만으로 완결한다. SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하며, 비유한 부동소수점(NaN, ±Infinity)·유효 범위 이탈·길이 및 행렬 크기 상한 초과는 NltkError::InvalidArgument로, 어간 추출 규칙 파싱·rslp 데이터 손상·지표 및 연어 도메인 불일치는 NltkError::Domain { module: \"stem\" | \"metrics\" | \"collocations\", .. }로 반환한다. 정규식 기반 어간 추출기는 nltk_infra::redos::BoundedRegex를 사용해 RedosLimits를 그대로 적용한다.",
+      "rationale": "C 바인딩·외부 통계 크레이트 구식화 노출을 차단하고, DQ-29·DQ-52의 에러 분류 체계를 text 아크 전체에서 일관되게 유지하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/Cargo.toml",
+        "crates/nltk-text/src/stem/",
+        "crates/nltk-text/src/metrics/",
+        "crates/nltk-text/src/collocations.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-61",
+      "title": "nltk_text::stem::StemmerI 트레이트 및 Result 반환 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "nltk_text::stem에 스레드 안전 트레이트 pub trait StemmerI: Send + Sync를 정의하고, fn stem(&self, word: &str) -> Result<String> 시그니처를 채택한다.",
+      "rationale": "TokenizerI의 Result 반환 계약(DQ-53)과 정합시키고, RegexpStemmer의 BoundedRegex 오류와 입력 길이·규칙 반복 상한 초과를 에러 은닉 없이(F-3) 안전하게 전파하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/stem/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-62",
+      "title": "text-2 순수 어간 추출기군 6종(Snowball 전 언어·RSLP DataFinder 연동 포함) 및 WordNetLemmatizer 이관 경계",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "text-2의 순수 어간 추출기군에 핵심 6종을 포함한다: PorterStemmer(#[non_exhaustive] PorterMode 지원), LancasterStemmer(내장 기본 규칙표·커스텀 규칙·strip_prefix_flag·최대 반복 상한 방어), RegexpStemmer(BoundedRegex + min 길이), ISRIStemmer(아랍어 순수 규칙), RSLPStemmer(포르투갈어 — from_rules 직접 파서 및 DataFinder SafeRoot/.zip 자동 폴백 연동 load), 그리고 SnowballStemmer(원본 nltk/stem/snowball.py 지원 언어 전량을 #[non_exhaustive] SnowballLanguage와 순수 Rust 언어별 규칙 엔진으로 구현). 추가 보조 순수 어간 추출기(Cistem, ARLSTem, ARLSTem2 등)의 실존 및 포함 여부는 text-2 STOP-0에서 실측 확정하며, WordNetLemmatizer는 corpus 아크(crates/nltk-corpus)로 유지한다.",
+      "rationale": "corpus ↔ stem 순환을 원천 차단하면서도 Python NLTK nltk.stem의 다국어 어간 추출 표면 연속성을 완전하게 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/stem/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-63",
+      "title": "nltk_text::metrics::distance 유니코드 문자 단위 편집 거리 및 문자열·집합 거리 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "nltk_text::metrics::distance에 유니코드 문자(char) 단위의 edit_distance·edit_distance_align과 Default·빌더 메서드를 갖춘 EditDistanceConfig(substitution_cost = 1, transpositions = false, max_len = DEFAULT_MAX_EDIT_DISTANCE_LEN으로 O(n*m) 메모리·시간 폭증 방어)를 구현한다. 아울러 binary_distance, jaccard_distance, masi_distance, interval_distance, fractional_presence, custom_distance, jaro_similarity, jaro_winkler_similarity를 구현하며 상한 초과나 비유한 파라미터는 NltkError::InvalidArgument로 거부한다.",
+      "rationale": "Python str 코드포인트 기준 거리 결과와의 정확한 패리티를 유지하고 장문 입력에 의한 이차 DP 메모리 폭증을 방지하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/metrics/distance.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-64",
+      "title": "nltk_text::metrics::scores 분류 지표·시드 기반 approxrand 및 결정론적 ConfusionMatrix 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "nltk_text::metrics::scores에 accuracy, precision, recall, f_measure(분모 0 경계는 Result<Option<f64>>), log_likelihood, 그리고 전역 난수 상태를 배제하고 호출자가 결정론적 시드(seed: u64)를 명시적으로 전달하는 순수 Rust PRNG 기반 approxrand를 구현한다. nltk_text::metrics::confusionmatrix에 BTreeMap<(T, T), u64>와 BTreeSet<T> 기반의 완전 결정론적 ConfusionMatrix<T: Ord + Clone>(pretty_format, evaluate, precision, recall, f_measure, key)을 구현한다.",
+      "rationale": "0 나눗셈 및 NaN 발생을 타입 수준에서 제거하고 F-3의 멀티스레드 안전성과 완전 결정론을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/metrics/scores.rs",
+        "crates/nltk-text/src/metrics/confusionmatrix.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-65",
+      "title": "nltk_text::metrics::agreement(AnnotationTask)·segmentation 및 보조 지표 분류 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "nltk_text::metrics::agreement에 BTreeMap·BTreeSet 기반의 결정론적 AnnotationTask(avg_Ao, pi, S, kappa, multi_kappa, alpha, 교체 가능한 거리 함수 지원)를 구현하고, nltk_text::metrics::segmentation에 windowdiff, pk, ghd를 구현한다. 번역 평가 지표(bleu_score, nist_score, chrf_score, meteor_score)는 nlp 아크로 유지하고, spearman·paice·aline 등 보조 모듈의 실물 분류 및 외부 패키지 의존 여부는 text-2 STOP-0에서 전수 실측해 확정한다.",
+      "rationale": "평가 지표 계층의 결정론과 도메인 경계를 확보하고, 보조 모듈의 범위는 원본 실측에 근거해 결정하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/metrics/agreement.rs",
+        "crates/nltk-text/src/metrics/segmentation.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-66",
+      "title": "nltk_text::metrics::association N-gram 결합도 척도 및 순수 Rust fisher·병행 인터페이스 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "nltk_text::metrics::association에 BigramAssocMeasures, TrigramAssocMeasures, QuadgramAssocMeasures와 4셀·8셀·16셀 분할표 계산 헬퍼를 구현한다. 공통 N-gram 척도(raw_freq, pmi, likelihood_ratio, chi_sq, student_t, jaccard, mi_like, poisson_stirling)와 Bigram 전용 척도(phi_sq, dice, fisher — O-2와 DQ-60에 따라 scipy 없이 순수 Rust 로그 감마·로그 팩토리얼 기반 초기하 분포로 자체 구현)를 제공한다. 척도 전달 인터페이스는 #[non_exhaustive] 내장 척도 열거형(BigramMeasure, TrigramMeasure, QuadgramMeasure)과 연관 함수, 그리고 사용자 정의 클로저(Fn(...) -> Result<f64>)를 병행 지원한다. 0 이하 빈도·모순 주변 빈도·비유한 값 처리 및 SMALL 안정화 상수는 text-2 STOP-0에서 실측 대조한다.",
+      "rationale": "외부 통계 라이브러리 의존 없이 N-gram 결합도 통계 척도를 완성하고, 내장 척도의 간결한 사용성과 사용자 정의 척도의 확장성을 동시에 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/metrics/association.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-67",
+      "title": "nltk_text::collocations 연어 탐색기 3종 및 결정론적 동률 정렬 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "nltk_text::collocations에 nltk_core::probability::FreqDist와 nltk_text::metrics::association을 결합한 BigramCollocationFinder<T: Ord + Clone>, TrigramCollocationFinder<T: Ord + Clone>, QuadgramCollocationFinder<T: Ord + Clone>을 구현한다. 생성자(from_words, from_words_with_window [window_size 유효성 검증], from_documents), 필터링 API(apply_freq_filter, apply_ngram_filter, apply_word_filter, word_fd/ngram_fd 조회), 점수화 API(score_ngram, score_ngrams, nbest, above_score)를 제공한다. score_ngrams와 nbest는 점수 내림차순, 동률 시 N-gram 튜플 오름차순(Ord)을 2차 키로 고정해 완전 결정론을 보장하며, 척도 함수가 비유한(NaN) 점수를 반환하면 패닉 없이 NltkError::Domain { module: \"collocations\", .. }로 거부한다.",
+      "rationale": "F-3의 결정론 및 패닉 금지 불변식을 연어 순위 산출에 관철하고, FreqDist·association·collocations 파이프라인을 단방향으로 정렬하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/collocations.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-68",
+      "title": "최상위 nltk 파사드 text-2 통합 명시적 pub use 및 docs/architecture.md text 아크 종결 갱신 계약",
+      "status": "active",
+      "phase": "text-2",
+      "decision": "crates/nltk-text/src/lib.rs에 pub mod stem, pub mod metrics, pub mod collocations를 개설하고, 최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙을 준수하여 pub mod stem, pub mod metrics(하위 모듈 및 공개 기호 명시적 재노출, Issue #4044 가림 없음), pub mod collocations를 통합한다. 루트(nltk::*) 편의 재노출에 대표 기호(StemmerI, PorterStemmer, SnowballStemmer, LancasterStemmer, RegexpStemmer, ConfusionMatrix, AnnotationTask, BigramAssocMeasures, TrigramAssocMeasures, QuadgramAssocMeasures, BigramCollocationFinder, TrigramCollocationFinder, QuadgramCollocationFinder, edit_distance, jaccard_distance, masi_distance, accuracy, precision, recall, f_measure, windowdiff, pk)를 명시적 pub use로 추가하고(STOP-0에서 원본 __init__.py와 이름 충돌 여부 실측 검증), docs/architecture.md를 nltk-text 4개 모듈 완성 및 text 아크 공식 종결 상태로 갱신한다.",
+      "rationale": "와일드카드 네임스페이스 가림 없이 nltk::stem·nltk::metrics·nltk::collocations 표면 연속성을 완성하고, text 아크 전체 아키텍처를 상주 문서에 정본으로 반영하기 위함이다.",
+      "affects": [
+        "crates/nltk-text/src/lib.rs",
+        "src/lib.rs",
+        "tests/text_facade.rs",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
     }
   ]
 }
