@@ -12,6 +12,9 @@
 mod archive;
 // DD:DQ-23 — Keep pure-Rust SHA-256 and MD5 checksum helpers behind a private adapter.
 mod checksum;
+// DD:DQ-150 — Keep external ureq HTTP/TLS crate isolated behind a private optional adapter.
+#[cfg(feature = "http")]
+mod http;
 
 pub mod collections;
 pub mod data;

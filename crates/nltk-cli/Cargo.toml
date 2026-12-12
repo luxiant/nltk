@@ -1,0 +1,16 @@
+[package]
+name = "nltk-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "nltk"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+nltk = { workspace = true, features = ["http"] }
+
+[lints]
+workspace = true

@@ -221,13 +221,34 @@ fn workspace_root() -> Result<PathBuf, String> {
 }
 
 // DD:DQ-6 — Execute the five mandatory CI gates in sequence.
+// DD:DQ-155 — Verify both default feature-free builds (-p nltk-infra -p nltk) and full workspace builds.
 fn run_ci(root: &Path) -> Result<(), String> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
 
     println!("=== [1/5] cargo fmt --all -- --check ===");
     run_step(root, &cargo, &["fmt", "--all", "--", "--check"], None)?;
 
-    println!("=== [2/5] cargo clippy --workspace --all-targets -- -D warnings ===");
+    println!(
+        "=== [2/5a] cargo clippy -p nltk-infra -p nltk --all-targets -- -D warnings (default, http off) ==="
+    );
+    run_step(
+        root,
+        &cargo,
+        &[
+            "clippy",
+            "-p",
+            "nltk-infra",
+            "-p",
+            "nltk",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        None,
+    )?;
+
+    println!("=== [2/5b] cargo clippy --workspace --all-targets -- -D warnings (http on) ===");
     run_step(
         root,
         &cargo,
@@ -242,10 +263,30 @@ fn run_ci(root: &Path) -> Result<(), String> {
         None,
     )?;
 
-    println!("=== [3/5] cargo test --workspace ===");
+    println!("=== [3/5a] cargo test -p nltk-infra -p nltk (default, http off) ===");
+    run_step(
+        root,
+        &cargo,
+        &["test", "-p", "nltk-infra", "-p", "nltk"],
+        None,
+    )?;
+
+    println!("=== [3/5b] cargo test --workspace (http on) ===");
     run_step(root, &cargo, &["test", "--workspace"], None)?;
 
-    println!("=== [4/5] RUSTDOCFLAGS=\"-D warnings\" cargo doc --workspace --no-deps ===");
+    println!(
+        "=== [4/5a] RUSTDOCFLAGS=\"-D warnings\" cargo doc -p nltk-infra -p nltk --no-deps (default, http off) ==="
+    );
+    run_step(
+        root,
+        &cargo,
+        &["doc", "-p", "nltk-infra", "-p", "nltk", "--no-deps"],
+        Some(("RUSTDOCFLAGS", "-D warnings")),
+    )?;
+
+    println!(
+        "=== [4/5b] RUSTDOCFLAGS=\"-D warnings\" cargo doc --workspace --no-deps (http on) ==="
+    );
     run_step(
         root,
         &cargo,
@@ -864,6 +905,11 @@ fn check_crate_roots_and_facade(
             if lib_rs.exists() {
                 crate_roots.push(lib_rs);
             }
+            // DD:DQ-152 — Enforce #![deny(unsafe_code)] on binary crate roots under crates/*/src/main.rs.
+            let main_rs = dir.join("src/main.rs");
+            if main_rs.exists() {
+                crate_roots.push(main_rs);
+            }
         }
     }
 
@@ -1478,5 +1524,42 @@ impl std::fmt::Display for SampleErr {
 
         assert_eq!(errors.len(), 1);
         assert!(errors[0].contains("close_reason"));
+    }
+
+    #[test]
+    fn enforces_deny_unsafe_code_on_crate_main_rs_roots() {
+        let patterns = CompiledPatterns::new().unwrap();
+        let tmp = env::temp_dir().join(format!("xtask_crate_main_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("src")).unwrap();
+        fs::create_dir_all(tmp.join("xtask/src")).unwrap();
+        fs::create_dir_all(tmp.join("crates/demo-cli/src")).unwrap();
+
+        fs::write(tmp.join("src/lib.rs"), "#![deny(unsafe_code)]\n").unwrap();
+        fs::write(tmp.join("xtask/src/main.rs"), "#![deny(unsafe_code)]\n").unwrap();
+        fs::write(
+            tmp.join("crates/demo-cli/src/lib.rs"),
+            "#![deny(unsafe_code)]\n",
+        )
+        .unwrap();
+        fs::write(tmp.join("crates/demo-cli/src/main.rs"), "fn main() {}\n").unwrap();
+
+        let mut errors = Vec::new();
+        let _ = check_crate_roots_and_facade(&tmp, &patterns, &mut errors);
+        assert_eq!(errors.len(), 1, "expected missing deny error: {errors:?}");
+        assert!(errors[0].contains("crates/demo-cli/src/main.rs"));
+
+        fs::write(
+            tmp.join("crates/demo-cli/src/main.rs"),
+            "#![deny(unsafe_code)]\nfn main() {}\n",
+        )
+        .unwrap();
+        let mut errors_after = Vec::new();
+        let _ = check_crate_roots_and_facade(&tmp, &patterns, &mut errors_after);
+        let _ = fs::remove_dir_all(&tmp);
+        assert!(
+            errors_after.is_empty(),
+            "unexpected errors: {errors_after:?}"
+        );
     }
 }

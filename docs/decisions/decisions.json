@@ -2144,6 +2144,104 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-150",
+      "title": "조건부 이연 O-3 닫힘·소비 처분, ureq 동기 HTTP·TLS 백엔드 승인 및 내부 비공개 어댑터 격리 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "docs/decisions/deferred.json의 조건부 이연 O-3를 재개 조건(semantics-2 nltk download 구현 시점) 충족에 따라 공식 재개하여 status: \"닫힘\", close_reason: \"소비\"로 처분하고 resolution_note에 처분 경과를 기록한다(O-1, O-2는 \"살아 있음\" 유지). 동기 HTTP·TLS 백엔드 크레이트로 비동기 런타임(tokio) 없는 순수 동기 클라이언트 ureq(최신 안정 메이저 + default-features = false + 순수 Rust TLS 최소 피처 조합 — 정확한 버전·MSRV·피처명은 semantics-2 STOP-0에서 cargo 실측 확정)를 루트 [workspace.dependencies]에 5번째 승인 외부 크레이트로 등록한다. DQ-16에 따라 모든 ureq 타입과 에러를 crates/nltk-infra/src/http.rs(#[cfg(feature = \"http\")]) 내부 비공개 어댑터 뒤로 완전히 격리하고, 공개 API에는 nltk_infra::downloader::HttpClientTransport(HttpTransport 구현체, Send + Sync)와 HttpTransportConfig(Default + 빌더)만 노출한다.",
+      "rationale": "DQ-16 최소 의존성·내부 어댑터 격리·선택적 피처 분리 세칙을 준수하면서 HttpTransport의 실제 동기 HTTP·TLS 구현을 제공하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/http.rs",
+        "crates/nltk-infra/src/downloader.rs",
+        "docs/decisions/deferred.json"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-151",
+      "title": "nltk-infra 선택적 http Cargo 피처 보안 경계, 로컬 루프백 검증 및 OfflineTransport 정리 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "crates/nltk-infra/Cargo.toml에 ureq = { workspace = true, optional = true } 및 [features] default = [], http = [\"dep:ureq\"]를 선언하여 핵심 라이브러리 기본 빌드 무의존성을 유지한다. HttpTransportConfig는 connect_timeout, read_timeout, max_redirects(기본 5), allow_http(기본 false — https:// 강제), user_agent를 제공하며, 리다이렉트 시 HTTPS->HTTP 다운그레이드 및 비네트워크 스킴 우회 차단, 응답 본문 max_bytes + 1 스트리밍 판독 상한, 비-2xx 상태 및 네트워크 오류의 외부 타입 비노출 변환을 강제한다. O-3 소비 완료에 따라 OfflineTransport::get_bytes는 Unimplemented { deferred_id: \"O-3\", .. } 대신 의도적 오프라인 차단 오류인 NltkError::Domain { module: \"downloader\", .. }를 반환하도록 전환하여 프로덕션 Unimplemented 인용을 0건으로 해소한다. http 피처 테스트는 외부 인터넷 없이 std::net::TcpListener 로컬 루프백(127.0.0.1:0) 모의 서버 하네스로 결정론 검증한다.",
+      "rationale": "네트워크 전송 보안 경계와 오프라인 CI 결정론을 확보하고, 소비 완료된 O-3의 미구현 스텁을 깔끔히 정리하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/http.rs",
+        "crates/nltk-infra/src/downloader.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-152",
+      "title": "10번째 워크스페이스 멤버 crates/nltk-cli 편성, 순수 안전 Rust 인자 파서 및 xtask main.rs 검사 정합 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "루트 워크스페이스에 10번째 멤버 crates/nltk-cli(패키지명 nltk-cli, 바이너리명 nltk)를 편성하고 [workspace.package]·[lints] workspace = true(deprecated = \"deny\")를 상속하며 nltk = { workspace = true, features = [\"http\"] }에 단방향 의존한다. DQ-16 최소 의존성 원칙을 관철하여 CLI 인자 파싱용 외부 크레이트를 도입하지 않고 순수 안전 Rust std::env::args 파서로 자체 구현한다(워크스페이스 승인 외부 크레이트 총 5종 유지). 핵심 파싱·실행 엔진은 crates/nltk-cli/src/lib.rs에, 얇은 바이너리 진입점은 crates/nltk-cli/src/main.rs에 배치하고 두 루트 파일 모두 #![deny(unsafe_code)]를 선언하며, xtask가 crates/*/src/main.rs도 #![deny(unsafe_code)] 및 프로덕션 금지 패턴 검사 대상에 포함하도록 정합한다.",
+      "rationale": "라이브러리 사용자에게 CLI·HTTP 의존성 전파를 차단하고, 불필요한 프로시저 매크로 크레이트 없이 테스트 가능하고 장기 보존에 강한 순수 Rust CLI 구조를 확립하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-cli/Cargo.toml",
+        "crates/nltk-cli/src/lib.rs",
+        "crates/nltk-cli/src/main.rs",
+        "xtask/src/main.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-153",
+      "title": "crates/nltk-cli 명령군(download, tokenize, --help, --version) 및 무전역 주입형 run_cli 테스트 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "crates/nltk-cli는 원본 nltk/cli.py와 nltk/downloader.py의 CLI 인터페이스를 대조 정렬하여 nltk download [ID...](-d/--dir, -u/--url, -q/--quiet, -f/--force, --list, --status, --halt-on-error, --allow-http 등 — Downloader·SafeRoot·체크섬·ArchiveLimits 보안 경계 강제, Tkinter GUI 대화형 모드 제외), nltk tokenize(언어·토크나이저·구분자·파일/stdin 입출력·DataFinder 연동·TokenizeLimits 적용), --help/-h, --version/-V 명령군을 제공한다. 모든 실행 진입점은 run_cli(args, stdin, stdout, stderr, transport) 형태의 순수 주입형 API로 설계하여 외부 네트워크나 전역 상태 없이 MemoryTransport와 메모리 버퍼로 종료 코드·출력·에러·설치 상태를 결정론적으로 검증한다. 세부 플래그·종료 코드 규약은 semantics-2 STOP-0 원본 실측으로 정합한다.",
+      "rationale": "Python NLTK CLI 표면 연속성(F-1)과 오프라인 결정론 테스트 가능성(F-3) 및 보안 경계를 동시에 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-cli/src/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-154",
+      "title": "최상위 nltk 파사드 최종 통합(http 피처 전달, #[cfg(feature = \"http\")] nltk::download 회수 및 표면 감사) 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "루트 Cargo.toml에 [features] default = [], http = [\"nltk-infra/http\"]를 선언하여 핵심 nltk 라이브러리의 기본 빌드 무의존성을 유지한다. 최상위 파사드 src/lib.rs에 #[cfg(feature = \"http\")] 조건부로 nltk::downloader::{HttpClientTransport, HttpTransportConfig}를 명시적 pub use로 추가하고, DQ-25에서 O-3 이연으로 보류했던 최상위 편의 함수 nltk::download 및 nltk::download_to(무전역 HttpClientTransport + Downloader 위임)를 개설한다. 기본 빌드 루트 기호 145종(http 활성 시 download, download_to 포함 147종)과 전체 모듈에 대해 와일드카드 0건, 이름 충돌 0건, Issue #4044 가림 0건을 최종 감사한다.",
+      "rationale": "기본 라이브러리 무의존성 원칙을 보존하면서도 http 피처 활성 시 Python NLTK의 nltk.download() 편의 연속성(F-1)을 완성하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-155",
+      "title": "0~6계층 전 파이프라인 E2E·로컬 루프백 검증 스위트 및 cargo xtask ci 양방향 피처 검증 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "0계층(nltk-infra)부터 6계층(nltk-semantics)까지 전체 파이프라인을 단일 실행 흐름으로 관통하는 통합 테스트 스위트 tests/full_pipeline_e2e.rs와, 외부 인터넷 없이 std::net::TcpListener 로컬 루프백(127.0.0.1:0) 모의 서버로 HttpClientTransport·nltk::download의 정상 다운로드·체크섬·다운그레이드 차단·크기 상한을 검증하는 #[cfg(feature = \"http\")] 통합 테스트를 신설한다. 아울러 cargo xtask ci에 기본 무의존성 빌드(-p nltk-infra -p nltk, http 피처 꺼짐) 검증과 전체 워크스페이스(--workspace, nltk-cli 및 http 피처 켜짐) 검증을 모두 포함시켜 피처 통합으로 인한 default = [] 회귀를 자동 차단한다.",
+      "rationale": "다계층 통합 회귀와 선택적 Cargo 피처 누수를 오프라인 결정론 CI에서 자동 검증하기 위함이다.",
+      "affects": [
+        "tests/full_pipeline_e2e.rs",
+        "tests/infra_facade.rs",
+        "xtask/src/main.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-156",
+      "title": "docs/architecture.md 최종 일괄 갱신 및 Arc 1~7 순수 Rust 코어 프로젝트 공식 종결 계약",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "docs/architecture.md를 10개 워크스페이스 멤버(nltk, nltk-cli, nltk-semantics, nltk-parse, nltk-nlp, nltk-corpus, nltk-text, nltk-core, nltk-infra, xtask) 완전 단방향 DAG, 원본 3대 순환 군집(data <-> grammar <-> sem <-> parse, corpus <-> tokenize/parse/tree/stem, chunk -> tag -> classify -> probability) 및 Issue #4044 전량 해체 실증 총괄표, 최종 승인 외부 크레이트 5종(serde, serde_json, regex, zip, 선택적 http 피처 전용 ureq), O-3 닫힘/소비 및 Unimplemented 0건 해소, 잔존 조건부 이연 O-1·O-2의 향후 선택적 어댑터 확장 경로, 그리고 Arc 1~7 순수 Rust 코어 프로젝트 공식 종결 상태로 최종 일괄 갱신한다.",
+      "rationale": "전체 7개 아크의 아키텍처·보안·리팩토링 실증 결과를 단일 정본 문서로 완결하기 위함이다.",
+      "affects": [
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }

@@ -8,6 +8,7 @@ members = [
     "crates/nltk-nlp",
     "crates/nltk-parse",
     "crates/nltk-semantics",
+    "crates/nltk-cli",
     "xtask",
 ]
 resolver = "3"
@@ -18,6 +19,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
+nltk = { path = "." }
 nltk-infra = { path = "crates/nltk-infra" }
 nltk-core = { path = "crates/nltk-core" }
 nltk-text = { path = "crates/nltk-text" }
@@ -28,6 +30,7 @@ nltk-semantics = { path = "crates/nltk-semantics" }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
@@ -38,6 +41,10 @@ name = "nltk"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[features]
+default = []
+http = ["nltk-infra/http"]
 
 [dependencies]
 nltk-infra.workspace = true

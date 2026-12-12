@@ -24,12 +24,12 @@
     {
       "id": "O-3",
       "title": "실제 HTTP·TLS 클라이언트 크레이트 선정 및 선택적 http Cargo 피처 연결",
-      "status": "살아 있음",
-      "close_reason": null,
+      "status": "닫힘",
+      "close_reason": "소비",
       "introduced_in": "infra-2",
       "reopen_condition": "semantics-2에서 순수 Rust CLI 크레이트(crates/nltk-cli)의 nltk download 명령을 구현하는 시점에 재개한다.",
       "description": "nltk_infra::downloader::HttpTransport 트레이트의 실제 네트워크 구현체로 사용할 동기 HTTP·TLS 크레이트를 선정하고 선택적 http Cargo 피처로 연결할지 결정하는 항목이다.",
-      "resolution_note": ""
+      "resolution_note": "semantics-2에서 공식 재개하여 순수 동기 HTTP·TLS 클라이언트 ureq를 5번째 승인 외부 크레이트로 선정하고 nltk-infra의 선택적 http 피처 및 내부 비공개 어댑터(crates/nltk-infra/src/http.rs)로 연결하여 소비 완료하였다(DQ-150, DQ-151). OfflineTransport의 O-3 미구현 인용도 NltkError::Domain으로 전환해 프로덕션 Unimplemented 인용 0건을 달성하였다."
     }
   ]
 }

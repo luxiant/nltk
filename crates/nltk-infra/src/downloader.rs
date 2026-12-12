@@ -1,6 +1,7 @@
 //! Deterministic offline-safe NLTK data package downloader and index parser.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,13 @@ use crate::checksum::{self, constant_time_hex_eq, is_valid_hex_digest};
 use crate::error::{NltkError, Result, SecurityErrorKind};
 use crate::pathsec::{SafePath, SafeRoot, validate_archive_member_path};
 use crate::xml::{self, DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH, XmlElement};
+
+// DD:DQ-150 — Re-export owned synchronous HTTP client transport types when the optional `http` feature is enabled.
+#[cfg(feature = "http")]
+pub use crate::http::{
+    DEFAULT_CONNECT_TIMEOUT, DEFAULT_MAX_REDIRECTS, DEFAULT_READ_TIMEOUT, DEFAULT_USER_AGENT,
+    HttpClientTransport, HttpTransportConfig,
+};
 
 // DD:DQ-23 — Match upstream NLTK data server index URL as the default configuration value.
 /// Default NLTK data server XML index URL.
@@ -410,19 +418,43 @@ impl HttpTransport for MemoryTransport {
     }
 }
 
-// DD:DQ-24 — Provide OfflineTransport returning explicit Unimplemented referencing O-3.
-// DD:O-3 — Defer concrete HTTP/TLS client crate selection until CLI download implementation.
-/// Placeholder transport for offline builds where no HTTP/TLS client feature is wired.
+// DD:DQ-151 — Return an explicit offline domain error after O-3 consumption (zero production Unimplemented stubs).
+/// Deterministic offline [`HttpTransport`] that explicitly refuses network requests.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OfflineTransport;
 
 impl HttpTransport for OfflineTransport {
-    fn get_bytes(&self, _url: &str, _max_bytes: usize) -> Result<Vec<u8>> {
-        Err(NltkError::Unimplemented {
-            deferred_id: "O-3",
-            feature: "http_transport",
-        })
+    fn get_bytes(&self, url: &str, _max_bytes: usize) -> Result<Vec<u8>> {
+        Err(NltkError::domain(
+            "downloader",
+            format!(
+                "offline transport cannot fetch `{url}`; enable the `http` feature and use HttpClientTransport"
+            ),
+        ))
     }
+}
+
+/// Resolve the default NLTK data download directory (`NLTK_DATA` first entry or `~/nltk_data`).
+pub fn default_download_dir() -> Result<PathBuf> {
+    if let Some(env_paths) = env::var_os("NLTK_DATA") {
+        for entry in env::split_paths(&env_paths) {
+            if !entry.as_os_str().is_empty() {
+                return Ok(entry);
+            }
+        }
+    }
+
+    if let Some(home) = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE")) {
+        let home_path = PathBuf::from(home);
+        if !home_path.as_os_str().is_empty() {
+            return Ok(home_path.join("nltk_data"));
+        }
+    }
+
+    Err(NltkError::domain(
+        "downloader",
+        "could not determine default NLTK download directory (neither NLTK_DATA nor HOME/USERPROFILE is set)",
+    ))
 }
 
 // DD:DQ-16 — Provide Default and builder-style methods on DownloadConfig.
@@ -747,6 +779,42 @@ impl<T: HttpTransport> Downloader<T> {
         Ok(installed)
     }
 
+    // DD:DQ-151 — Share a single package/collection install path honoring force and InstallStatus checks.
+    /// Download a package or collection identified by `id` into `download_dir`.
+    ///
+    /// When `force` is `false`, packages already reporting [`InstallStatus::Installed`] are
+    /// skipped without re-fetching. Returns the deterministic list of target package IDs.
+    pub fn download(
+        &self,
+        index: &DownloadIndex,
+        id: &str,
+        download_dir: &SafeRoot,
+        force: bool,
+    ) -> Result<Vec<String>> {
+        let package_ids = if index.collections.contains_key(id) {
+            index.resolve_collection_packages(id)?
+        } else if index.packages.contains_key(id) {
+            vec![id.to_owned()]
+        } else {
+            return Err(NltkError::lookup(
+                id,
+                Vec::new(),
+                "package or collection not found in download index",
+            ));
+        };
+
+        let mut handled = Vec::with_capacity(package_ids.len());
+        for pkg_id in package_ids {
+            if !force && self.status(index, &pkg_id, download_dir)? == InstallStatus::Installed {
+                handled.push(pkg_id);
+                continue;
+            }
+            let _ = self.download_package(index, &pkg_id, download_dir)?;
+            handled.push(pkg_id);
+        }
+        Ok(handled)
+    }
+
     fn validate_url(&self, url: &str) -> Result<()> {
         if let Some(rest) = url.strip_prefix("https://") {
             if rest.is_empty() || rest.starts_with('/') {
@@ -934,14 +1002,14 @@ mod tests {
     }
 
     #[test]
-    fn offline_transport_reports_deferred_o3() {
+    fn offline_transport_reports_domain_error() {
         let dl = Downloader::new(OfflineTransport, DownloadConfig::default());
         let err = dl.fetch_index().unwrap_err();
         assert!(matches!(
             err,
-            NltkError::Unimplemented {
-                deferred_id: "O-3",
-                feature: "http_transport",
+            NltkError::Domain {
+                module: "downloader",
+                ..
             }
         ));
     }
@@ -981,6 +1049,17 @@ mod tests {
         assert_eq!(
             dl.status(&index, "demo", &root).unwrap(),
             InstallStatus::Installed
+        );
+
+        // Shared download() skips already-installed package when force == false,
+        // and re-installs cleanly when force == true.
+        assert_eq!(
+            dl.download(&index, "demo", &root, false).unwrap(),
+            vec!["demo".to_owned()]
+        );
+        assert_eq!(
+            dl.download(&index, "all", &root, true).unwrap(),
+            vec!["demo".to_owned()]
         );
 
         // Tampering with extracted file transitions status to Stale.

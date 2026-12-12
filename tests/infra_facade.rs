@@ -512,13 +512,13 @@ fn facade_infra2_serialization_and_security_surface() {
         imap
     );
 
-    // OfflineTransport reports O-3 Unimplemented error.
+    // OfflineTransport reports explicit offline domain error after O-3 consumption.
     let offline = Downloader::new(OfflineTransport, DownloadConfig::default());
     assert!(matches!(
         offline.fetch_index(),
-        Err(NltkError::Unimplemented {
-            deferred_id: "O-3",
-            feature: "http_transport",
+        Err(NltkError::Domain {
+            module: "downloader",
+            ..
         })
     ));
 

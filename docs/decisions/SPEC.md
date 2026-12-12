@@ -114,18 +114,18 @@
 1. **원장 스키마 및 정합성 검증**: `docs/decisions/` 아래 5종 JSON 파일을 역직렬화하여 `schema_version == 1`, 레지스터별 필수 필드, 식별자 정규식, 전역 ID 유일성, `deferred.json`의 `status`와 `close_reason` 정합성, `introduced_in` 및 `phase`의 절대 페이즈 표기(`^[a-z]+-[1-9][0-9]*$`)를 검증합니다.
 2. **`// DD:<ID>` 표지 실존성 및 에러 문면 격리 검증**: 워크스페이스 전체 Rust 파일(`src/`, `crates/*/src/`, `tests/`, `crates/*/tests/`, `xtask/src/`)에서 `// DD:<ID>` 표지를 추출하여 모든 ID가 원장 5종에 실존하는지 확인하고, `Display` 구현과 에러 문자열 리터럴 내부에 `DD:` 문자열이 섞이지 않았는지 검증합니다.
 3. **프로덕션 금지 패턴 0건 검증**: 프로덕션 코드(`src/`, `crates/*/src/` 가운데 `#[cfg(test)]` 모듈 바깥 영역)에서 문자열 리터럴과 주석을 제외한 코드 토큰 기준으로 `.unwrap()`, 직전 비공백 줄에 `// INVARIANT:` 주석이 없는 `.expect(`, `panic!(`, `todo!(`, `unimplemented!(`, `unsafe` 키워드가 모두 0건인지 검증합니다.
-4. **크레이트 루트 `#![deny(unsafe_code)]` 및 와일드카드 재노출 0건 검증**: 모든 크레이트 루트(`src/lib.rs`, `crates/*/src/lib.rs`, `xtask/src/main.rs`)에 `#![deny(unsafe_code)]` 선언이 존재하는지 확인하고, 최상위 파사드 `src/lib.rs`에 와일드카드 재노출(`pub use ...::*;`)이 0건인지 검증합니다.
+4. **크레이트 루트 `#![deny(unsafe_code)]` 및 와일드카드 재노출 0건 검증**: 모든 크레이트 루트(`src/lib.rs`, `crates/*/src/lib.rs`, `crates/*/src/main.rs`, `xtask/src/main.rs`)에 `#![deny(unsafe_code)]` 선언이 존재하는지 확인하고, 최상위 파사드 `src/lib.rs`에 와일드카드 재노출(`pub use ...::*;`)이 0건인지 검증합니다.
 5. **미구현 이연 ID 실존성 검증**: 프로덕션 코드 내부의 `Unimplemented { deferred_id: "..."` 인용 ID가 모두 `docs/decisions/deferred.json`에 존재하는지 검증합니다.
 6. **미병합 엔트리 카드 잔존 검사 및 요약 출력**: 리포지토리 루트에 미병합 `ENTRY_CARD_*.json` 파일이 남아 있지 않은지 검사하고, 원장 5종 항목 수와 합계, `DD:` 표지 총수, 금지 패턴 건수, `unsafe` 건수, 와일드카드 재노출 건수를 요약 출력합니다.
 
 ### 4.2 `cargo xtask ci` 5단계 실행 순서
 
-`cargo xtask ci`는 다음 5단계를 순서대로 실행하며, 어느 한 단계라도 실패하면 즉시 중단합니다.
+`cargo xtask ci`는 다음 5단계를 순서대로 실행하며, 어느 한 단계라도 실패하면 즉시 중단합니다. `[2/5]`~`[4/5]`에서는 기본 무의존성(`-p nltk-infra -p nltk`, `http` 피처 비활성) 빌드와 전체 워크스페이스(`--workspace`, `nltk-cli` 및 `http` 피처 활성) 빌드를 양방향으로 검증합니다.
 
 1. `cargo fmt --all -- --check`
-2. `cargo clippy --workspace --all-targets -- -D warnings`
-3. `cargo test --workspace`
-4. `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
+2. `cargo clippy -p nltk-infra -p nltk --all-targets -- -D warnings` 이어서 `cargo clippy --workspace --all-targets -- -D warnings`
+3. `cargo test -p nltk-infra -p nltk` 이어서 `cargo test --workspace`
+4. `RUSTDOCFLAGS="-D warnings" cargo doc -p nltk-infra -p nltk --no-deps` 이어서 `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
 5. `cargo xtask check-ledger` (내부 검증 함수 직접 호출)
 
 ---

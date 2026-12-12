@@ -23,6 +23,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-128 — Explicitly re-export 12 primary parse-1 chunk and parse convenience symbols at the crate root.
 // DD:DQ-136 — Explicitly re-export 8 primary parse-2 feature, dependency, and CCG symbols at the crate root.
 // DD:DQ-148 — Explicitly re-export 14 primary semantics-1 sem and inference symbols at the crate root.
+// DD:DQ-154 — Conditionally expose top-level nltk::download and nltk::download_to behind the optional `http` feature.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -152,11 +153,61 @@ pub mod data {
 /// Deterministic offline-safe NLTK data package downloader and index parser.
 pub mod downloader {
     // DD:DQ-25 — Explicitly re-export layer-0 downloader surface without an offline top-level download stub.
+    // DD:DQ-154 — Re-export synchronous HTTP transport types conditionally behind the optional `http` feature.
     pub use nltk_infra::downloader::{
         Collection, DEFAULT_INDEX_URL, DEFAULT_MAX_DOWNLOAD_BYTES, DownloadConfig, DownloadIndex,
         Downloader, HttpTransport, InstallStatus, MemoryTransport, OfflineTransport, Package,
-        parse_index_xml,
+        default_download_dir, parse_index_xml,
     };
+    #[cfg(feature = "http")]
+    pub use nltk_infra::downloader::{
+        DEFAULT_CONNECT_TIMEOUT, DEFAULT_MAX_REDIRECTS, DEFAULT_READ_TIMEOUT, DEFAULT_USER_AGENT,
+        HttpClientTransport, HttpTransportConfig,
+    };
+}
+
+// DD:F-1 — Restore Python NLTK top-level `nltk.download()` ergonomics behind the optional `http` feature.
+// DD:DQ-154 — Delegate top-level download helpers statelessly to HttpClientTransport and Downloader.
+/// Download an NLTK data package or collection into the default data directory.
+///
+/// Uses [`downloader::default_download_dir`] (creating the directory if absent),
+/// [`downloader::DownloadConfig::default`], and [`downloader::HttpClientTransport::default`].
+/// Already installed packages are skipped. Returns the list of target package IDs.
+#[cfg(feature = "http")]
+pub fn download(id_or_collection: &str) -> Result<Vec<String>> {
+    let dir = downloader::default_download_dir()?;
+    std::fs::create_dir_all(&dir).map_err(|err| {
+        NltkError::io(
+            format!(
+                "creating default NLTK download directory `{}`",
+                dir.display()
+            ),
+            err,
+        )
+    })?;
+    let root = pathsec::SafeRoot::new(&dir)?;
+    let config = downloader::DownloadConfig::default();
+    let transport_config = downloader::HttpTransportConfig::default();
+    download_to(id_or_collection, &root, &config, &transport_config, false)
+}
+
+// DD:DQ-154 — Provide a fully injected top-level download entry point with zero global state.
+/// Download an NLTK data package or collection into `download_dir` using explicit configuration.
+///
+/// When `force` is `false`, packages already reporting [`downloader::InstallStatus::Installed`]
+/// are skipped without re-fetching. Returns the list of target package IDs.
+#[cfg(feature = "http")]
+pub fn download_to(
+    id_or_collection: &str,
+    download_dir: &pathsec::SafeRoot,
+    config: &downloader::DownloadConfig,
+    transport_config: &downloader::HttpTransportConfig,
+    force: bool,
+) -> Result<Vec<String>> {
+    let transport = downloader::HttpClientTransport::new(transport_config.clone());
+    let dl = downloader::Downloader::new(transport, config.clone());
+    let index = dl.fetch_index()?;
+    dl.download(&index, id_or_collection, download_dir, force)
 }
 
 /// Deterministic frequency distributions, statistical estimators, and base-2 log utilities.
