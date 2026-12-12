@@ -1717,6 +1717,115 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-121",
+      "title": "crates/nltk-parse 워크스페이스 8번째 멤버 편성 및 단방향 의존성 고정",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "루트 워크스페이스에 crates/nltk-parse(패키지명 nltk-parse)를 8번째 멤버로 편성하고 루트 [workspace.dependencies]에 nltk-parse = { path = \"crates/nltk-parse\" }를 등록한다. 크레이트 간 의존 방향을 nltk -> nltk-parse -> nltk-nlp -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra 단방향으로 고정하며, crates/nltk-parse/Cargo.toml은 [workspace.package]와 [lints] workspace = true(deprecated = \"deny\")를 상속하고 crates/nltk-parse/src/lib.rs 최상단에 #![deny(unsafe_code)]를 선언한다.",
+      "rationale": "F-1 단방향 DAG 불변식, F-2 및 DQ-16 시점 중립성 집행 세칙, F-3 안전성 불변식을 5계층 구문 분석 크레이트에서도 일관되게 관철하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-parse/Cargo.toml",
+        "crates/nltk-parse/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-122",
+      "title": "parse-1 신규 외부 크레이트 0건 정책, ParseLimits·결정론적 시드 및 도메인 에러 매핑 규약",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "parse-1 구현에서는 신규 외부 크레이트를 0건으로 유지한다. 정규식 청킹은 nltk_infra::redos::BoundedRegex를 재사용하고, 난수가 필요한 파서는 전역 상태 없는 순수 안전 Rust SplitMix64 PRNG(명시적 seed: u64 주입)로, 차트·우선순위 탐색은 표준 BTreeMap·BTreeSet·BinaryHeap으로 완결한다. SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하며, Default와 빌더 메서드를 갖춘 ParseLimits(max_tokens, max_edges, max_parses, max_parse_depth, max_steps, max_chunk_loops, max_beam_size — 구체 기본 상수는 parse-1 STOP-0 실측 정합)를 도입한다. 비유한 부동소수점·잘못된 인자·호출 입력 크기/loop/beam_size 상한 초과는 NltkError::InvalidArgument로, BoundedRegex·DataFinder·SafeRoot 위반은 NltkError::SecurityViolation으로, 문법 미커버 어휘·차트/스텝/깊이/파스 상한 초과·청크 문법 구문 오류·모델 손상은 NltkError::Domain { module: \"chunk\" | \"parse\", .. }로 반환한다.",
+      "rationale": "DQ-16 최소 의존성·구식화 내성 원칙과 F-3 안전성·멀티스레드 결정론을 구문 분석 계층 전체에 일관되게 적용하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/Cargo.toml",
+        "crates/nltk-parse/src/limits.rs",
+        "crates/nltk-parse/src/rng.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-123",
+      "title": "nltk_parse::chunk ChunkTree·ChunkParserI 계약, RegexpParser(BoundedRegex), ChunkScore 및 chunk::util",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "corpus-1(DQ-78)의 ChunkedCorpusReader·ConllChunkCorpusReader 및 nlp-2의 pos_tag 출력과 직결되도록 pub type ChunkTree = Tree<String, (String, String)>;를 표준 청크 트리 타입으로 통일하고, 스레드 안전 트레이트 pub trait ChunkParserI: Send + Sync에 parse(&self, tokens: &[(String, String)]) -> Result<ChunkTree>, parse_tree(&self, tree: &ChunkTree) -> Result<ChunkTree>, parse_sents, evaluate(&self, gold: &[ChunkTree]) -> Result<ChunkScore>를 정의한다. chunk::regexp에 ChunkString, #[non_exhaustive] pub enum RegexpChunkRule, tag_pattern2re_pattern, BoundedRegex 기반 RegexpChunkParser·RegexpParser(ParseLimits::max_chunk_loops 적용)를 구현하고, chunk::util에 BTreeSet 기반 결정론적 ChunkScore와 tree2conlltags, conlltags2tree, conllstr2tree, tree2conllstr, ieerstr2tree, accuracy를 구현한다.",
+      "rationale": "corpus·nlp 계층과의 타입 변환 없는 단방향 파이프라인 연속성(F-1)과 BoundedRegex 기반 ReDoS 방어·결정론 평가(F-3)를 동시에 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/chunk/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-124",
+      "title": "nltk_parse::chunk::named_entity NEChunkParser(maxent_ne_chunker_tab 비피클 로더) 및 무전역 3계층 ne_chunk 계약",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "nlp-1(DQ-95, DQ-101)의 MaxentClassifier·MaxentDecoder와 nlp-2(DQ-104, DQ-105)의 TaggerI를 단방향으로 소비하는 NEChunkParserTagger 및 NEChunkParser(ChunkParserI 구현, Send + Sync)를 구현한다. rej:pickle-deserialization에 따라 레거시 .pickle 모델은 배제하고 NLTK 3.9+ 비피클 포맷(maxent_ne_chunker_tab: binary / multiclass)만 지원하며, from_maxent_files, load(&DataFinder, binary), from_env(binary), train을 제공한다. 아울러 전역 모델 캐시 없이 3계층 무전역 진입점(ne_chunk_with/ne_chunk_sents_with, ne_chunk_with_finder/ne_chunk_sents_with_finder, ne_chunk/ne_chunk_sents)을 병행 제공한다.",
+      "rationale": "nlp-1에서 실물 maxent_ne_chunker_tab.zip 호환성을 검증한 MaxentDecoder를 회수하여 보안 정책과 무전역 멀티스레드 안전성을 유지하면서 Python NLTK ne_chunk 표면 연속성을 완성하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/chunk/named_entity.rs",
+        "crates/nltk-parse/src/chunk/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-125",
+      "title": "nltk_parse::parse::api::ParserI 스레드 안전 트레이트 및 Result<Vec<Tree<String, String>>> 반환 계약",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "nltk_parse::parse::api에 스레드 안전 트레이트 pub trait ParserI: Send + Sync를 정의하고, grammar(&self) -> Option<&CFG>, parse(&self, tokens: &[&str]) -> Result<Vec<Tree<String, String>>>, parse_one(&self, tokens: &[&str]) -> Result<Option<Tree<String, String>>>, parse_all, parse_sents 시그니처를 채택한다.",
+      "rationale": "미커버 어휘 및 ParseLimits 상한 초과를 단일 Result 경계로 명확히 전파하고, 향후 parse-2의 FeatureChartParser·CCGChartParser와도 동일한 ParserI 계약을 공유하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/parse/api.rs",
+        "crates/nltk-parse/src/parse/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-126",
+      "title": "기본 파서(RD/SR), Chart·Edge·ChartStrategy 전략군, EarleyChartParser·Incremental*ChartParser 및 무전역 load_parser 계약",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "기본 파서로 명시적 작업 스택 기반 비재귀 RecursiveDescentParser(좌재귀·무한 루프 방어 max_parse_depth·max_steps·max_parses), 결정론적 ShiftReduceParser, 그리고 GUI 없는 순수 상태 기계 SteppingRecursiveDescentParser·SteppingShiftReduceParser를 구현한다. 차트·Earley 계층으로 값 소유 #[non_exhaustive] pub enum Edge { Tree(TreeEdge), Leaf(LeafEdge) }(Eq + Ord + Hash + Send + Sync), BTreeMap·BTreeSet 기반 결정론적 Chart(순환 단항 규칙 트리 추출 방어 및 max_edges·max_parses·max_parse_depth 강제), #[non_exhaustive] pub enum ChartRuleKind·ChartStrategy, ChartParser 전략군(TopDown, BottomUp, BottomUpLeftCorner, LeftCorner), Incremental*ChartParser·EarleyChartParser(엡실론 규칙 포함), 그리고 DataFinder 경유 무전역 load_parser_with_finder·load_parser(#[non_exhaustive] pub enum LoadedParser — parse-1은 .cfg/.pcfg, parse-2에서 .fcfg 확장)를 구현한다.",
+      "rationale": "좌재귀·순환 단항 규칙·파스 폭증을 구조적으로 차단하면서 Python NLTK의 표준 차트·Earley 구문 분석기군 표면 연속성을 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/parse/recursivedescent.rs",
+        "crates/nltk-parse/src/parse/shiftreduce.rs",
+        "crates/nltk-parse/src/parse/chart.rs",
+        "crates/nltk-parse/src/parse/earleychart.rs",
+        "crates/nltk-parse/src/parse/util.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-127",
+      "title": "ProbabilisticParserI 및 확률 구문 분석기 6종(ViterbiParser, InsideChartParser 계열) 수치 안정성·결정론 계약",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "확률 파서용 스레드 안전 트레이트 pub trait ProbabilisticParserI: Send + Sync(grammar(&self) -> &PCFG, parse(&self, tokens: &[&str]) -> Result<Vec<ProbabilisticTree<String, String>>>, parse_one, parse_sents)를 정의하고, parse::viterbi에 ViterbiParser(내부 log2 확률 누적·단항 순환 방어·동률 시 결정론적 선택)를, parse::pchart에 InsideChartParser, RandomChartParser(명시적 seed: u64 기반 SplitMix64), UnsortedChartParser, LongestChartParser, BeamSearchChartParser(beam_size 및 ParseLimits::max_beam_size 적용) 5종을 구현한다. 비유한·범위 이탈 확률은 NltkError::InvalidArgument로 거부하고, 모든 우선순위 큐 동률은 에지 Ord 사전순을 2차 키로 고정해 완전 결정론을 보장한다.",
+      "rationale": "수치 언더플로·NaN 패닉·비결정론적 동률 순서를 제거하면서 PCFG 기반 확률 구문 분석기군 전량의 패리티를 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/parse/viterbi.rs",
+        "crates/nltk-parse/src/parse/pchart.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-128",
+      "title": "최상위 nltk 파사드 parse-1 1차 선행 재노출 명시적 pub use 목록 및 루트 편의 기호 12종 추가 계약",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "루트 Cargo.toml의 [dependencies]에 nltk-parse.workspace = true를 추가하고, 최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙(와일드카드 0건)을 준수하여 pub mod chunk(하위 regexp, util, named_entity 및 공개 기호 명시적 재노출)를 개설하며, 기존 pub mod parse(dependencygraph·DependencyGraph 보존)에 parse-1 확정 파서·트레이트·하위 모듈(recursivedescent, shiftreduce, chart, earleychart, viterbi, pchart, util)을 명시적 pub use로 확장 통합한다. 루트(nltk::*)에는 기존 111종과 이름 충돌이 없는 대표 편의 기호 12종(ChunkParserI, RegexpParser, ChunkScore, NEChunkParser, ne_chunk, ne_chunk_sents, ParserI, RecursiveDescentParser, ShiftReduceParser, ChartParser, EarleyChartParser, ViterbiParser)을 명시적 pub use로 추가한다(누계 123종; 최종 충돌 0건 여부와 원본 __init__.py 대조는 STOP-0 실측 검증).",
+      "rationale": "기존 nltk::parse::DependencyGraph 경로를 깨뜨리지 않고 Python NLTK의 nltk.chunk·nltk.parse·루트 ne_chunk/파서 편의 표면 연속성을 와일드카드 가림 없이 확장하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/parse_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }

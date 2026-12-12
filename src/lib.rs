@@ -20,6 +20,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-100 — Explicitly re-export 12 primary nlp-1 classifier and clusterer types at the crate root.
 // DD:DQ-110 — Explicitly re-export 22 primary nlp-2 tagger types and helpers at the crate root.
 // DD:DQ-119 — Explicitly re-export 17 primary nlp-3 text, sentiment, wsd, and translate symbols at the crate root.
+// DD:DQ-128 — Explicitly re-export 12 primary parse-1 chunk and parse convenience symbols at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -51,6 +52,13 @@ pub use nltk_nlp::translate::{
     StackDecoder,
 };
 pub use nltk_nlp::wsd::lesk;
+pub use nltk_parse::chunk::{
+    ChunkParserI, ChunkScore, NEChunkParser, RegexpParser, ne_chunk, ne_chunk_sents,
+};
+pub use nltk_parse::parse::{
+    ChartParser, EarleyChartParser, ParserI, RecursiveDescentParser, ShiftReduceParser,
+    ViterbiParser,
+};
 pub use nltk_text::collocations::{
     BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
 };
@@ -165,19 +173,99 @@ pub mod tree {
     };
 }
 
-/// Forward-compatible parsing facade exposing dependency graph models along NLTK paths.
+/// Syntactic parsers (`ParserI`, `ProbabilisticParserI`, recursive descent, shift-reduce,
+/// chart, Earley/incremental, Viterbi, `pchart`, stateless `load_parser`) and dependency graphs.
 pub mod parse {
     // DD:F-1 — Maintain Python NLTK `nltk.parse.DependencyGraph` surface continuity over layer-1 storage.
     // DD:DQ-39 — Explicitly re-export dependency graph types under `nltk::parse` and `nltk::parse::dependencygraph`.
+    // DD:DQ-128 — Explicitly re-export layer-5 parse-1 traits, parsers, limits, and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
     pub use nltk_core::dependency::{
         ConllParseConfig, ConllStyle, DependencyGraph, DependencyNode, DependencyTriple,
     };
+    pub use nltk_parse::limits::{
+        DEFAULT_MAX_BEAM_SIZE, DEFAULT_MAX_CHUNK_LOOPS, DEFAULT_MAX_EDGES, DEFAULT_MAX_PARSE_DEPTH,
+        DEFAULT_MAX_PARSE_TREE_NODES, DEFAULT_MAX_PARSES, DEFAULT_MAX_STEPS, DEFAULT_MAX_TOKENS,
+        ParseLimits,
+    };
+    pub use nltk_parse::parse::{
+        BeamSearchChartParser, BottomUpChartParser, BottomUpLeftCornerChartParser, Chart,
+        ChartParser, ChartRuleKind, ChartStrategy, DEFAULT_TEST_COMMENT_CHARS, EarleyChartParser,
+        Edge, ExpectedParseResult, IncrementalBottomUpChartParser,
+        IncrementalBottomUpLeftCornerChartParser, IncrementalChartParser,
+        IncrementalLeftCornerChartParser, IncrementalTopDownChartParser, InsideChartParser,
+        LeafEdge, LeftCornerChartParser, LeftCornerTable, LoadedParser, LongestChartParser,
+        ParserI, ProbabilisticParserI, RandomChartParser, RdStepOutcome, RecursiveDescentParser,
+        ShiftReduceParser, SrStepOutcome, SteppingChartParser, SteppingRecursiveDescentParser,
+        SteppingShiftReduceParser, TopDownChartParser, TreeEdge, UnsortedChartParser,
+        ViterbiParser, extract_test_sentences, load_parser, load_parser_with_finder,
+        load_parser_with_options, taggedsent_to_conll, taggedsents_to_conll,
+    };
+
+    /// Core parser traits (`ParserI`, `ProbabilisticParserI`).
+    pub mod api {
+        pub use nltk_parse::parse::api::{ParserI, ProbabilisticParserI};
+    }
 
     /// Dependency graph data structures, CoNLL codecs, cycle detection, and DOT serialization.
     pub mod dependencygraph {
         pub use nltk_core::dependency::{
             ConllParseConfig, ConllStyle, DEFAULT_MAX_DEPGRAPH_DEPTH, DEFAULT_MAX_DEPGRAPH_NODES,
             DEFAULT_TOP_RELATION_LABEL, DependencyGraph, DependencyNode, DependencyTriple,
+        };
+    }
+
+    /// Iterative top-down `RecursiveDescentParser` and pure `SteppingRecursiveDescentParser`.
+    pub mod recursivedescent {
+        pub use nltk_parse::parse::recursivedescent::{
+            RdStepOutcome, RecursiveDescentParser, SteppingRecursiveDescentParser,
+        };
+    }
+
+    /// Deterministic `ShiftReduceParser` and pure `SteppingShiftReduceParser`.
+    pub mod shiftreduce {
+        pub use nltk_parse::parse::shiftreduce::{
+            ShiftReduceParser, SrStepOutcome, SteppingShiftReduceParser,
+        };
+    }
+
+    /// Deterministic `Chart`, `Edge`, `LeftCornerTable`, `ChartParser` strategy family, and `SteppingChartParser`.
+    pub mod chart {
+        pub use nltk_parse::parse::chart::{
+            BottomUpChartParser, BottomUpLeftCornerChartParser, Chart, ChartParser, ChartRuleKind,
+            ChartStrategy, Edge, LeafEdge, LeftCornerChartParser, LeftCornerTable,
+            SteppingChartParser, TopDownChartParser, TreeEdge,
+        };
+    }
+
+    /// Incremental chart parsers and Jay Earley's `EarleyChartParser` (with epsilon rules).
+    pub mod earleychart {
+        pub use nltk_parse::parse::earleychart::{
+            EarleyChartParser, IncrementalBottomUpChartParser,
+            IncrementalBottomUpLeftCornerChartParser, IncrementalChartParser,
+            IncrementalLeftCornerChartParser, IncrementalTopDownChartParser,
+        };
+    }
+
+    /// Bottom-up dynamic programming `ViterbiParser` over `PCFG`.
+    pub mod viterbi {
+        pub use nltk_parse::parse::viterbi::ViterbiParser;
+    }
+
+    /// Probabilistic bottom-up chart parsers (`Inside`, `Random`, `Unsorted`, `Longest`, `BeamSearch`).
+    pub mod pchart {
+        pub use nltk_parse::parse::pchart::{
+            BeamSearchChartParser, InsideChartParser, LongestChartParser, RandomChartParser,
+            UnsortedChartParser,
+        };
+    }
+
+    /// Stateless `load_parser*`, `extract_test_sentences`, and CWE-93-safe CoNLL converters.
+    pub mod util {
+        pub use nltk_parse::parse::util::{
+            DEFAULT_TEST_COMMENT_CHARS, ExpectedParseResult, LoadedParser, extract_test_sentences,
+            load_parser, load_parser_with_finder, load_parser_with_options, taggedsent_to_conll,
+            taggedsents_to_conll,
         };
     }
 }
@@ -973,4 +1061,60 @@ pub mod text {
         DEFAULT_TEXT_GENERATE_LENGTH, DEFAULT_TEXT_GENERATE_SEED, DEFAULT_TEXT_TOP_N,
         DEFAULT_TOKENWRAP_WIDTH, Text, TextCollection, TokenSearcher,
     };
+}
+
+/// Shallow chunking (`ChunkParserI`, `RegexpParser`, `ChunkScore`, `chunk::util`,
+/// non-pickle `NEChunkParser`, and stateless 3-tier `ne_chunk` / `ne_chunk_sents`).
+pub mod chunk {
+    // DD:DQ-128 — Explicitly re-export layer-5 chunk module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_parse::chunk::{
+        BINARY_NE_RESOURCE_DIR, CHUNK_TAG_CHAR, ChunkNode, ChunkParserI, ChunkScore, ChunkString,
+        ChunkTree, DEFAULT_CHUNK_F_ALPHA, DEFAULT_CHUNK_LABEL, DEFAULT_CHUNK_LABEL_PATTERN,
+        DEFAULT_CHUNK_LOOP, DEFAULT_CHUNK_ROOT_LABEL, DEFAULT_CONLL_CHUNK_TYPES,
+        DEFAULT_ROOT_LABEL, DEFAULT_TAGSTR_CHUNK_LABEL, DEFAULT_TAGSTR_SEP, IeerDocument,
+        IeerResult, MULTICLASS_NE_RESOURCE_DIR, MaxentNeChunker, NEChunkParser,
+        NEChunkParserTagger, RegexpChunkParser, RegexpChunkRule, RegexpParser,
+        WORDS_EN_BASIC_RESOURCE, accuracy, conllstr2tree, conlltags2tree, conlltags2tree_opt,
+        from_corpus_chunk_tree, ieerstr2tree, ne_chunk, ne_chunk_sents, ne_chunk_sents_with,
+        ne_chunk_sents_with_finder, ne_chunk_with, ne_chunk_with_finder, shape, simplify_pos,
+        tag_pattern2re_pattern, tag_pattern2re_pattern_with_limits, tagstr2tree,
+        to_corpus_chunk_tree, tree2conllstr, tree2conlltags,
+    };
+    pub use nltk_parse::limits::{DEFAULT_MAX_CHUNK_LOOPS, DEFAULT_MAX_TOKENS, ParseLimits};
+
+    /// Core chunking trait (`ChunkParserI`) and `ChunkTree`/`ChunkNode` aliases.
+    pub mod api {
+        pub use nltk_parse::chunk::api::{ChunkNode, ChunkParserI, ChunkTree};
+    }
+
+    /// Linear-time `BoundedRegex` chunking (`ChunkString`, `RegexpChunkRule`, `RegexpParser`).
+    pub mod regexp {
+        pub use nltk_parse::chunk::regexp::{
+            CHUNK_TAG_CHAR, ChunkString, DEFAULT_CHUNK_LABEL, DEFAULT_CHUNK_LOOP,
+            DEFAULT_ROOT_LABEL, RegexpChunkParser, RegexpChunkRule, RegexpParser,
+            tag_pattern2re_pattern, tag_pattern2re_pattern_with_limits,
+        };
+    }
+
+    /// Deterministic `ChunkScore`, `accuracy`, CoNLL/IEER/tagstr converters, and corpus bridge.
+    pub mod util {
+        pub use nltk_parse::chunk::util::{
+            ChunkScore, DEFAULT_CHUNK_F_ALPHA, DEFAULT_CHUNK_LABEL_PATTERN,
+            DEFAULT_CHUNK_ROOT_LABEL, DEFAULT_CONLL_CHUNK_TYPES, DEFAULT_TAGSTR_CHUNK_LABEL,
+            DEFAULT_TAGSTR_SEP, IeerDocument, IeerResult, accuracy, conllstr2tree, conlltags2tree,
+            conlltags2tree_opt, from_corpus_chunk_tree, ieerstr2tree, tagstr2tree,
+            to_corpus_chunk_tree, tree2conllstr, tree2conlltags,
+        };
+    }
+
+    /// Non-pickle Maxent named-entity chunker (`NEChunkParser`, `NEChunkParserTagger`, `ne_chunk*`).
+    pub mod named_entity {
+        pub use nltk_parse::chunk::named_entity::{
+            BINARY_NE_RESOURCE_DIR, MULTICLASS_NE_RESOURCE_DIR, MaxentNeChunker, NEChunkParser,
+            NEChunkParserTagger, WORDS_EN_BASIC_RESOURCE, ne_chunk, ne_chunk_sents,
+            ne_chunk_sents_with, ne_chunk_sents_with_finder, ne_chunk_with, ne_chunk_with_finder,
+            shape, simplify_pos,
+        };
+    }
 }

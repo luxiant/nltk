@@ -145,6 +145,7 @@ dependencies = [
  "nltk-corpus",
  "nltk-infra",
  "nltk-nlp",
+ "nltk-parse",
  "nltk-text",
 ]
 
@@ -181,6 +182,17 @@ dependencies = [
  "nltk-core",
  "nltk-corpus",
  "nltk-infra",
+ "nltk-text",
+]
+
+[[package]]
+name = "nltk-parse"
+version = "0.1.0"
+dependencies = [
+ "nltk-core",
+ "nltk-corpus",
+ "nltk-infra",
+ "nltk-nlp",
  "nltk-text",
 ]
 
