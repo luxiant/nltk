@@ -1826,6 +1826,31 @@
         "tests/parse_facade.rs"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-129",
+      "title": "parse-1 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "parse-1",
+      "decision": "parse-1 STOP-0에서 로컬 ../nltk-original/nltk/와 실물 ../nltk-original/nltk_data/packages/chunkers/maxent_ne_chunker_tab.zip 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) ParseLimits 7종 기본 상수를 DEFAULT_MAX_TOKENS = 1_000, DEFAULT_MAX_EDGES = 100_000, DEFAULT_MAX_PARSES = 10_000, DEFAULT_MAX_PARSE_DEPTH = 256, DEFAULT_MAX_STEPS = 1_000_000, DEFAULT_MAX_CHUNK_LOOPS = 64, DEFAULT_MAX_BEAM_SIZE = 100_000으로 확정하고, Chart::trees의 노드 폭증 방어(CVE-2026-12886)를 위해 내부 파스 트리 노드 상한 DEFAULT_MAX_PARSE_TREE_NODES = 1_000_000을 병행 적용한다. (2) #[non_exhaustive] pub enum RegexpChunkRule에 원본 8종 구조화 규칙(Chunk, Strip, UnChunk, Merge, Split, ExpandLeft, ExpandRight, ChunkWithContext)과 범용 Custom { pattern, replacement, descr }를 둔다. 구조화 규칙 8종은 ChunkString을 청크({...})/스트립 세그먼트로 순수 안전 Rust 상태 기계 분절한 뒤 BoundedRegex로 매칭·치환하여 lookaround 없이 원본 의미론 패리티와 선형 ReDoS 안전성을 동시 확보하고, 콘솔 출력 부작용은 제거한다. (3) chunk::util::ieerstr2tree는 IeerDocument와 #[non_exhaustive] pub enum IeerResult { Document(IeerDocument), Tree(Tree<String, String>) }로 정적 타입화하고, tagstr2tree는 ChunkTree 반환과 nltk_corpus::reader::chunked::ChunkTree 무손실 변환 헬퍼(from_corpus_chunk_tree, to_corpus_chunk_tree)를 병행 제공한다. conlltags2tree는 chunk_types: Option<&[&str]> 일관 필터링과 strict 분기(false 시 고립 I-X를 B-X로 승격, true 시 NltkError::Domain)를 적용한다. (4) NEChunkParser::load(&DataFinder, binary)는 chunkers/maxent_ne_chunker_tab/english_ace_{binary|multiclass}/를 load_maxent_params로 로드하고 동일 DataFinder에서 corpora/words의 en-basic 850단어를 선택적 로드(미설치 시 빈 BTreeSet 폴백, with_english_wordlist 명시 주입 병행)한다. NEChunkParserTagger는 주력 tag_pos(&self, tokens: &[(String, String)]) -> Result<Vec<((String, String), String)>>과 \"word/POS\" str2tuple 분리 기반 TaggerI 브리지를 제공하고, NEChunkParser::save_params(&self, root: &SafeRoot, rel_dir) 및 호환 별칭 pub type MaxentNeChunker = NEChunkParser;를 함께 제공한다. (5) LeftCornerChartParser·IncrementalLeftCornerChartParser는 crates/nltk-core를 수정하지 않고 nltk-parse 내부에서 CFG::productions()와 nltk_infra::util::transitive_closure로 LeftCornerTable을 사전 계산·캐시하며(!grammar.is_nonempty() 시 NltkError::InvalidArgument), SteppingChartParser를 포함한 Stepping* 3종을 콘솔 출력 부작용 없는 순수 상태 기계로 구현한다. Chart::dot_digraph(&self) -> Result<String>에 CWE-116 이스케이프 및 NUL 거부를 강제하고, parse::util에 load_parser*(LoadedParser::{Cfg, Pcfg}), extract_test_sentences, CWE-93 검증 포함 taggedsent_to_conll·taggedsents_to_conll을 제공한다. (6) ProbabilisticParserI는 parse/api.rs에 정의해 parse·viterbi·pchart에서 재노출한다. ViterbiParser는 내부 log2 확률 누적 및 strict > 비교로 단항 규칙 순환을 자동 종료하고 극소 log2 언더플로는 0.0으로 포화한다. pchart 5종(InsideChartParser, RandomChartParser, UnsortedChartParser, LongestChartParser, BeamSearchChartParser)은 공통 엔진을 공유하되 BeamSearchChartParser는 beam_size > 0 특화 래퍼로, 나머지 4종도 .with_beam_size(usize)(기본 0 = 무제한, > max_beam_size 시 InvalidArgument)를 지원하며, 우선순위 큐 동률은 에지 Ord 사전순, 최종 파스 목록은 (prob desc, tree Ord asc)로 완전 결정론 정렬한다.",
+      "rationale": "parse-1 STOP-0 원본 실측에서 확정된 ParseLimits 8종 기본 상수, lookaround 없는 선형 세그먼트 ChunkString·RegexpChunkRule 엔진, chunk::util 정적 타입 및 코퍼스 브리지, NEChunkParser en-basic 선택적 로드·TaggerI 브리지·SafeRoot 저장, nltk-core 무수정 LeftCornerTable 및 Stepping*/CWE-116/CWE-93 규약, 그리고 확률 파서 6종 수치·결정론 계약을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 parse-1을 공식 종결·동결하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/limits.rs",
+        "crates/nltk-parse/src/chunk/regexp.rs",
+        "crates/nltk-parse/src/chunk/util.rs",
+        "crates/nltk-parse/src/chunk/named_entity.rs",
+        "crates/nltk-parse/src/parse/api.rs",
+        "crates/nltk-parse/src/parse/chart.rs",
+        "crates/nltk-parse/src/parse/earleychart.rs",
+        "crates/nltk-parse/src/parse/recursivedescent.rs",
+        "crates/nltk-parse/src/parse/shiftreduce.rs",
+        "crates/nltk-parse/src/parse/util.rs",
+        "crates/nltk-parse/src/parse/viterbi.rs",
+        "crates/nltk-parse/src/parse/pchart.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
