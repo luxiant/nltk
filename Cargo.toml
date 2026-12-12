@@ -7,6 +7,7 @@ members = [
     "crates/nltk-corpus",
     "crates/nltk-nlp",
     "crates/nltk-parse",
+    "crates/nltk-semantics",
     "xtask",
 ]
 resolver = "3"
@@ -23,6 +24,7 @@ nltk-text = { path = "crates/nltk-text" }
 nltk-corpus = { path = "crates/nltk-corpus" }
 nltk-nlp = { path = "crates/nltk-nlp" }
 nltk-parse = { path = "crates/nltk-parse" }
+nltk-semantics = { path = "crates/nltk-semantics" }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -44,6 +46,7 @@ nltk-text.workspace = true
 nltk-corpus.workspace = true
 nltk-nlp.workspace = true
 nltk-parse.workspace = true
+nltk-semantics.workspace = true
 
 [lints]
 workspace = true

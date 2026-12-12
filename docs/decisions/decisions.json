@@ -1973,6 +1973,152 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-138",
+      "title": "crates/nltk-semantics 워크스페이스 9번째 멤버 편성 및 단방향 의존성 고정",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "루트 워크스페이스에 crates/nltk-semantics(패키지명 nltk-semantics)를 9번째 멤버로 편성하고 루트 [workspace.dependencies]에 nltk-semantics = { path = \"crates/nltk-semantics\" }를 등록한다. 크레이트 간 의존 방향을 nltk -> nltk-semantics -> nltk-parse -> nltk-nlp -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra 단방향으로 고정하여 원본 순환 군집 1(data <-> grammar <-> sem <-> parse)의 마지막 잔존 축인 sem <-> parse 순환을 완전히 해체한다. crates/nltk-semantics/Cargo.toml은 [workspace.package]와 [lints] workspace = true(deprecated = \"deny\")를 상속하고 crates/nltk-semantics/src/lib.rs 최상단에 #![deny(unsafe_code)]를 선언한다.",
+      "rationale": "F-1 단방향 DAG 불변식, F-2 및 DQ-16의 시점 중립성 집행 세칙, F-3 안전성 불변식을 6계층 형식 의미론·추론 크레이트에서도 일관되게 관철하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-semantics/Cargo.toml",
+        "crates/nltk-semantics/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-139",
+      "title": "semantics-1 신규 외부 크레이트 0건 정책, SemanticsLimits·도메인 에러 매핑 및 무전역 결정론 규약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "semantics-1 구현에서는 신규 외부 크레이트를 0건으로 유지하고 #![deny(unsafe_code)] 순수 안전 Rust와 기존 0~5계층 크레이트만으로 완결한다. SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하며, crates/nltk-semantics/src/limits.rs에 Default와 빌더 메서드를 갖춘 SemanticsLimits(max_eval_domain_size, max_drs_depth, max_cooper_readings, max_glue_premises, max_prover_depth, max_prover_steps, max_clauses, max_agenda_size — 구체 기본 상수는 semantics-1 STOP-0 실측 정합)를 도입한다. 비유한 부동소수점·잘못된 인자·호출 상한 초과는 NltkError::InvalidArgument로, BoundedRegex·DataFinder·SafeRoot 위반은 NltkError::SecurityViolation으로, 파싱 구문 오류·DRT/선형 논리 타입 오류·증명/탐색 상한 초과·모델 평가 도메인 오류는 NltkError::Domain { module: \"sem\" | \"inference\", .. }로 반환한다. 프로세스 전역 가변 카운터를 전면 배제하고 호출 단위 로컬 카운터와 BTreeMap/BTreeSet으로 완전 결정론을 보장한다.",
+      "rationale": "DQ-16 최소 의존성·구식화 내성 원칙과 F-3 안전성·멀티스레드 결정론을 형식 의미론 및 정리 증명 계층 전체에 관철하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/Cargo.toml",
+        "crates/nltk-semantics/src/limits.rs",
+        "crates/nltk-semantics/src/sem/",
+        "crates/nltk-semantics/src/inference/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-140",
+      "title": "nltk_semantics::sem::evaluate 3치 논리 모델 이론 평가 및 ValuationDecoder 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::sem::evaluate에 정적 타입 안전성과 3치 논리 연속성을 보장하는 #[non_exhaustive] pub enum ValuationValue { Undefined, Individual(String), Bool(bool), Relation(BTreeSet<Vec<String>>) }와 #[non_exhaustive] pub enum EvalValue { Bool(bool), Undefined }를 정의한다. BTreeMap/BTreeSet 기반의 스레드 안전(Send + Sync) Valuation(from_string, read_valuation, domain, symbols, is_rel, set2rel, arity), DataFinder::load_with 연동 .val 로더 ValuationDecoder(ResourceDecoder 구현, UTF-8 엄격 검증), Assignment(add, purge, variant), 그리고 Model(evaluate, satisfy, satisfiers, i, SemanticsLimits::max_eval_domain_size 강제)을 구현한다. Undefined 논리 연결사 전파 규칙과 Valuation 문자열 파서 세칙은 semantics-1 STOP-0에서 실측 정합한다.",
+      "rationale": "Python NLTK 1차 모델 이론 평가의 3치 논리 연속성과 무전역 .val 로딩, 완전 결정론을 함께 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/sem/evaluate.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-141",
+      "title": "nltk_semantics::sem::cooper_storage 및 sem::util 무전역 3계층 구문·의미 파이프라인 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::sem::cooper_storage에 core-2 FeatStruct에서 CORE와 STORE를 추출해 양화사 중의성을 결정론적 순서로 해소하는 CooperStore(s_retrieve, s_retrieve_with_limits, SemanticsLimits::max_cooper_readings 강제)와 parse-2 FeatureParserI를 단방향 소비하는 무전역 3계층 parse_with_bindops(parse_with_bindops_with_parser, parse_with_bindops_with_finder, parse_with_bindops)를 구현한다. 아울러 nltk_semantics::sem::util에 FeatureTree 루트에서 SEM 논리식을 직접 추출하는 root_semrep, read_sents, 그리고 무전역 3계층 구문·의미 해석 파이프라인(parse_sents*, interpret_sents*, evaluate_sents*)을 구현하며 콘솔 출력 데모 부작용은 제외한다.",
+      "rationale": "sem <-> parse 순환을 해체하고 parse-2의 FeatureTree와 LoadedParser::Fcfg를 재파싱 없이 단방향으로 연결하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/sem/cooper_storage.rs",
+        "crates/nltk-semantics/src/sem/util.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-142",
+      "title": "nltk_semantics::sem::drt 담화 표현 이론(DRS·DrtParser·대용어 해소·FOL 변환) 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::sem::drt에 값 소유·스레드 안전 AST #[non_exhaustive] pub enum DrtExpression(DRS, Concat, Variable, Constant, Application, Lambda, Negated, And, Or, Imp, Iff, Equality, Proposition 등)을 정의한다. DrtParser / DrtExpression::from_string*(SemanticsLimits::max_drs_depth 적용), DRS 병합 + 포함 베타 축약 simplify, 전역 카운터 없는 BTreeSet<Variable> 결정론 alpha_convert, replace, free, bound, get_refs, 1차 술어 논리 변환 fol(&self) -> Result<Expression>, 대용어 해소 resolve_anaphora, 그리고 순수 문자열 ASCII 박스 포맷터 pretty_format을 구현한다. GUI DRS::draw()는 rej:gui-and-plotting에 따라 제외한다.",
+      "rationale": "전역 카운터와 GUI 종속을 배제하면서 Python NLTK DRT 파싱·병합·대용어 해소·FOL 변환 표면 연속성을 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/sem/drt.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-143",
+      "title": "nltk_semantics::sem::linearlogic 및 sem::glue 선형 논리·Glue Semantics 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::sem::linearlogic에 값 소유 #[non_exhaustive] pub enum LinearLogicExpression(Constant, Variable, Imp, Application), BTreeMap 기반 BindingDict, LinearLogicParser, unify, applyto, simplify_compiled를 전역 가변 카운터 없이 구현한다. nltk_semantics::sem::glue에 GlueFormula, GlueDict(문자열·DataFinder 기반 .semtype 어휘 사전 적재), Glue, DrtGlue를 구현하되 SemanticsLimits::max_glue_premises·max_prover_steps 상한을 적용하고, 외부 MaltParser 서브프로세스 호출은 O-1에 따라 제외하며 DependencyGraph 직접 입력 및 parse-2 순수 Rust 의존 파서와의 단방향 조합 인터페이스를 제공한다.",
+      "rationale": "O-1 경계를 유지하면서 선형 논리와 Glue Semantics 의미 합성 파이프라인을 결정론적이고 안전하게 제공하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/sem/linearlogic.rs",
+        "crates/nltk-semantics/src/sem/glue.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-144",
+      "title": "nltk_semantics::sem::relextract(ChunkTree·BoundedRegex) 및 보조 sem 모듈 판별선 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::sem::relextract에 parse-1 ChunkTree와 nltk_infra::redos::BoundedRegex를 단방향 소비하는 RelDict, tree2semi_rel, semi_rel2reldict, extract_rels, rtuple, clause를 콘솔 출력 부작용 없이 구현한다. 보조 sem 모듈 중 순수 1차 논리 스코렘화 모듈 skolemize는 필수 포함하고, hole과 lfg는 semantics-1 STOP-0에서 코드 규모·의존성을 실측한 뒤 사후 판정으로 선별 포함하며, 외부 바이너리 래퍼 boxer는 O-1로, SQLite·FeatureValueConcat 의존 데모 스크립트 chat80은 범위 밖으로 제외한다.",
+      "rationale": "ReDoS 안전성과 순수 알고리즘 모듈의 실측 기반 범위 판별선을 함께 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/sem/relextract.rs",
+        "crates/nltk-semantics/src/sem/skolemize.rs",
+        "crates/nltk-semantics/src/sem/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-145",
+      "title": "nltk_semantics::inference::api Prover·ModelBuilder 스레드 안전 트레이트 및 Prover9/Mace4 O-1 제외 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::inference::api에 스레드 안전 트레이트 pub trait Prover: Send + Sync(prove, prove_with_trace -> Result<ProofResult>)와 pub trait ModelBuilder: Send + Sync(build_model -> Result<Option<Valuation>>)를 정의한다. 외부 C 바이너리 서브프로세스 래퍼인 Prover9와 Mace4는 O-1 조건부 이연으로 유지하여 nltk-semantics에 포함하지 않는다.",
+      "rationale": "외부 서브프로세스 의존 없이 스레드 안전한 정리 증명·모델 구축 인터페이스를 확립하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/inference/api.rs",
+        "crates/nltk-semantics/src/inference/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-146",
+      "title": "nltk_semantics::inference TableauProver 및 ResolutionProver 순수 안전 Rust 증명 엔진 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::inference::tableau에 Categories, Agenda, 호출 단위 로컬 Context 기반의 결정론적 TableauProver를, nltk_semantics::inference::resolution에 sem::skolemize 기반 clausify, Clause, most_general_unification, 이진 분해 기반 ResolutionProver를 순수 안전 Rust로 구현한다. 두 증명기 모두 SemanticsLimits(max_prover_depth, max_prover_steps, max_clauses, max_agenda_size)를 강제해 탐색 폭증이나 무한 전개 시 패닉 없이 NltkError::Domain { module: \"inference\", .. }를 반환한다.",
+      "rationale": "전역 카운터와 무한 전개 DoS를 차단하면서 순수 Rust 1차 술어 논리 자동 정리 증명기 2종을 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/inference/tableau.rs",
+        "crates/nltk-semantics/src/inference/resolution.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-147",
+      "title": "nltk_semantics::inference DiscourseTester·ReadingCommand 및 nonmonotonic 비단조 추론 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "nltk_semantics::inference::discourse에 Arc<dyn Prover>와 선택적 Option<Arc<dyn ModelBuilder>>를 명시 주입받는 무전역 DiscourseTester와 스레드 안전 트레이트 ReadingCommand(CfgReadingCommand, DrtGlueReadingCommand)를 구현하고, add_sentence, retract_sentence, readings, expand_threads, check_consistency, check_informativeness를 콘솔 출력 부작용 없는 순수 반환 API로 제공한다. 아울러 nltk_semantics::inference::nonmonotonic에 Arc<dyn Prover>를 감싸는 비단조 추론 데코레이터 3종(ClosedWorldProver, UniqueNamesProver, ClosedDomainProver)을 구현한다.",
+      "rationale": "외부 Prover9/Mace4 결합을 제거하고 순수 Rust 증명기·구문 파서·DRT Glue와 단방향으로 통합되는 담화 추론 및 비단조 추론 계층을 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/inference/discourse.rs",
+        "crates/nltk-semantics/src/inference/nonmonotonic.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-148",
+      "title": "최상위 nltk 파사드 semantics-1 1차 선행 재노출 명시적 pub use 목록 및 루트 편의 기호 14종 추가 계약",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "루트 Cargo.toml의 [dependencies]에 nltk-semantics.workspace = true를 추가하고, 최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙(와일드카드 0건)을 유지한 채 기존 pub mod sem(선행 개설된 sem::logic과 직하 편의 기호 보존)에 evaluate, cooper_storage, util, drt, linearlogic, glue, relextract, skolemize(및 STOP-0 확정 시 hole, lfg)를 확장 통합하고, 신규 pub mod inference(api, tableau, resolution, discourse, nonmonotonic)를 명시적 pub use로 개설한다. 루트(nltk::*)에는 기존 131종과 이름 충돌이 없는 대표 편의 기호 14종(Valuation, Assignment, Model, read_valuation, DrtExpression, DRS, CooperStore, Glue, DrtGlue, Prover, ModelBuilder, TableauProver, ResolutionProver, DiscourseTester)을 추가한다(누계 145종; 최종 충돌 0건 여부와 원본 __init__.py 대조는 STOP-0 실측 검증).",
+      "rationale": "기존 nltk::sem::logic 경로를 깨뜨리지 않고 Python NLTK의 nltk.sem·nltk.inference·대표 루트 편의 표면 연속성을 와일드카드 가림 없이 완성하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/semantics_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }

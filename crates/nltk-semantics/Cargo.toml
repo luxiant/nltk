@@ -1,0 +1,15 @@
+[package]
+name = "nltk-semantics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nltk-infra.workspace = true
+nltk-core.workspace = true
+nltk-text.workspace = true
+nltk-corpus.workspace = true
+nltk-parse.workspace = true
+
+[lints]
+workspace = true

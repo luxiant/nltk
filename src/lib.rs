@@ -22,6 +22,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-119 — Explicitly re-export 17 primary nlp-3 text, sentiment, wsd, and translate symbols at the crate root.
 // DD:DQ-128 — Explicitly re-export 12 primary parse-1 chunk and parse convenience symbols at the crate root.
 // DD:DQ-136 — Explicitly re-export 8 primary parse-2 feature, dependency, and CCG symbols at the crate root.
+// DD:DQ-148 — Explicitly re-export 14 primary semantics-1 sem and inference symbols at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -61,6 +62,12 @@ pub use nltk_parse::parse::{
     ChartParser, EarleyChartParser, FeatureChartParser, FeatureEarleyChartParser, FeatureParserI,
     NonprojectiveDependencyParser, ParserI, ProjectiveDependencyParser, RecursiveDescentParser,
     ShiftReduceParser, TransitionParser, ViterbiParser,
+};
+pub use nltk_semantics::inference::{
+    DiscourseTester, ModelBuilder, Prover, ResolutionProver, TableauProver,
+};
+pub use nltk_semantics::sem::{
+    Assignment, CooperStore, DRS, DrtExpression, DrtGlue, Glue, Model, Valuation, read_valuation,
 };
 pub use nltk_text::collocations::{
     BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
@@ -354,11 +361,37 @@ pub mod grammar {
     };
 }
 
-/// Forward-compatible semantic interpretation facade exposing first-order logic along NLTK paths.
+/// Formal semantic interpretation (`logic`, `evaluate`, `cooper_storage`, `util`, `drt`,
+/// `linearlogic`, `glue`, `relextract`, `skolemize`, `hole`, and `lfg`).
 pub mod sem {
     // DD:F-1 — Maintain Python NLTK `nltk.sem.logic` surface continuity over layer-1 storage.
     // DD:DQ-48 — Explicitly re-export core logic symbols under `nltk::sem` and `nltk::sem::logic`.
+    // DD:DQ-148 — Expand `nltk::sem` with layer-6 semantics modules and explicit re-exports without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
     pub use nltk_core::logic::{Expression, LogicDecoder, Type, Variable, read_logic};
+    pub use nltk_semantics::limits::{
+        DEFAULT_MAX_ANAPHORA_OPERATIONS, DEFAULT_MAX_COOPER_READINGS, DEFAULT_MAX_DRS_DEPTH,
+        DEFAULT_MAX_EVAL_DOMAIN_SIZE, DEFAULT_MAX_GLUE_PREMISES, DEFAULT_MAX_SATISFY_OPERATIONS,
+        DEFAULT_MAX_VALUATION_TUPLE_LEN, SemanticsLimits,
+    };
+    pub use nltk_semantics::sem::skolemize::skolemize;
+    pub use nltk_semantics::sem::{
+        Assignment, BindingDict, Constraint, CooperStore, DEFAULT_MAX_LINEAR_LOGIC_DEPTH, DRS,
+        DrtExpression, DrtGlue, DrtGlueFormula, DrtParser, EvalValue, FStructValue, FStructure,
+        Glue, GlueDict, GlueFormula, HoleSemantics, LinearLogicExpression, LinearLogicParser,
+        Model, RelCorpus, RelDict, RelDoc, RelToken, SemiRel, Valuation, ValuationDecoder,
+        ValuationValue, arity, class_abbrev, clause, evaluate_sents, evaluate_sents_with,
+        evaluate_sents_with_finder, evaluate_sents_with_grammar, expand_ne_class, extract_rels,
+        hole_readings, hole_readings_with_finder, hole_readings_with_parser,
+        hole_readings_with_parser_and_limits, interpret_sents, interpret_sents_with,
+        interpret_sents_with_finder, interpret_sents_with_grammar, is_rel, list2sym,
+        max_binder_depth, parse_sents, parse_sents_with, parse_sents_with_finder,
+        parse_sents_with_grammar, parse_with_bindops, parse_with_bindops_with_finder,
+        parse_with_bindops_with_parser, read_sents_from_root, read_sents_str,
+        read_sents_with_finder, read_valuation, read_valuation_with_limits, resolve_anaphora,
+        resolve_anaphora_with_limits, root_semrep, rtuple, semi_rel2reldict, set2rel,
+        skolem_function, skolemize_with_max_nodes, to_cnf, tree2semi_rel, tree2semi_rel_untagged,
+    };
 
     /// Pure first-order predicate logic, lambda calculus, bounded beta reduction, and type checking.
     pub mod logic {
@@ -367,6 +400,82 @@ pub mod sem {
             DEFAULT_MAX_LOGIC_NODES, Expression, LogicDecoder, LogicParseConfig, ReduceConfig,
             Type, Variable, read_logic, unique_variable,
         };
+    }
+
+    /// Three-valued first-order model-theoretic evaluation (`Valuation`, `Assignment`, `Model`).
+    pub mod evaluate {
+        pub use nltk_semantics::sem::evaluate::{
+            Assignment, EvalValue, Model, Valuation, ValuationDecoder, ValuationValue, arity,
+            is_rel, max_binder_depth, read_valuation, read_valuation_with_limits, set2rel,
+        };
+    }
+
+    /// Cooper storage quantifier scope ambiguity resolution (`CooperStore`, `parse_with_bindops*`).
+    pub mod cooper_storage {
+        pub use nltk_semantics::sem::cooper_storage::{
+            CooperStore, parse_with_bindops, parse_with_bindops_with_finder,
+            parse_with_bindops_with_parser,
+        };
+    }
+
+    /// Stateless batch parsing, interpretation, evaluation, and sandboxed sentence readers.
+    pub mod util {
+        pub use nltk_semantics::sem::util::{
+            evaluate_sents, evaluate_sents_with, evaluate_sents_with_finder,
+            evaluate_sents_with_grammar, interpret_sents, interpret_sents_with,
+            interpret_sents_with_finder, interpret_sents_with_grammar, parse_sents,
+            parse_sents_with, parse_sents_with_finder, parse_sents_with_grammar,
+            read_sents_from_root, read_sents_str, read_sents_with_finder, root_semrep,
+        };
+    }
+
+    /// Discourse Representation Theory (`DrtExpression`, `DRS`, `DrtParser`, `resolve_anaphora`).
+    pub mod drt {
+        pub use nltk_semantics::sem::drt::{
+            DRS, DrtExpression, DrtParser, resolve_anaphora, resolve_anaphora_with_limits,
+        };
+    }
+
+    /// Linear logic expressions, bindings, unification, and Iddo Lev compilation.
+    pub mod linearlogic {
+        pub use nltk_semantics::sem::linearlogic::{
+            BindingDict, CompiledAssumption, CompiledLinearLogic, DEFAULT_MAX_LINEAR_LOGIC_DEPTH,
+            LinearLogicExpression, LinearLogicParser,
+        };
+    }
+
+    /// Glue Semantics (`GlueFormula`, `GlueDict`, `Glue`, `DrtGlueFormula`, `DrtGlue`).
+    pub mod glue {
+        pub use nltk_semantics::sem::glue::{DrtGlue, DrtGlueFormula, Glue, GlueDict, GlueFormula};
+    }
+
+    /// Linear-time relation extraction over chunk trees and IEER documents.
+    pub mod relextract {
+        pub use nltk_semantics::sem::relextract::{
+            RelCorpus, RelDict, RelDoc, RelToken, SemiRel, class_abbrev, clause, expand_ne_class,
+            extract_rels, list2sym, rtuple, semi_rel2reldict, tree2semi_rel,
+            tree2semi_rel_untagged,
+        };
+    }
+
+    /// Pure first-order Skolemization and CNF conversion.
+    pub mod skolemize {
+        pub use nltk_semantics::sem::skolemize::{
+            skolem_function, skolemize, skolemize_with_max_nodes, to_cnf,
+        };
+    }
+
+    /// Hole Semantics underspecified scope plugging (`HoleSemantics`, `Constraint`, `hole_readings*`).
+    pub mod hole {
+        pub use nltk_semantics::sem::hole::{
+            Constraint, HoleSemantics, hole_readings, hole_readings_with_finder,
+            hole_readings_with_parser, hole_readings_with_parser_and_limits,
+        };
+    }
+
+    /// Lexical Functional Grammar (`FStructure`, `FStructValue`) dependency conversion.
+    pub mod lfg {
+        pub use nltk_semantics::sem::lfg::{FStructValue, FStructure};
     }
 }
 
@@ -1234,4 +1343,55 @@ pub mod tgrep {
         tgrep_nodes_with_limits, tgrep_positions, tgrep_positions_with_limits, tgrep_tokenize,
         tgrep_tokenize_with_limits,
     };
+}
+
+/// First-order automated theorem provers (`TableauProver`, `ResolutionProver`), discourse
+/// reasoning (`DiscourseTester`), and nonmonotonic prover decorators.
+pub mod inference {
+    // DD:DQ-148 — Explicitly re-export layer-6 inference module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_semantics::inference::{
+        ANSWER_KEY, Agenda, Categories, CfgReadingCommand, Clause, ClosedDomainProver,
+        ClosedWorldProver, Context, DepParseFn, DiscourseTester, DrtGlueReadingCommand,
+        ModelBuilder, ProofResult, Prover, Reading, ReadingCommand, ResolutionBindings,
+        ResolutionProver, TableauProver, UniqueNamesProver, clausify, decorate_clauses, get_domain,
+        load_fol, most_general_unification,
+    };
+    pub use nltk_semantics::limits::{
+        DEFAULT_MAX_AGENDA_SIZE, DEFAULT_MAX_CLAUSES, DEFAULT_MAX_PROVER_DEPTH,
+        DEFAULT_MAX_PROVER_STEPS, SemanticsLimits,
+    };
+
+    /// Core theorem prover and model builder traits (`Prover`, `ModelBuilder`, `ProofResult`).
+    pub mod api {
+        pub use nltk_semantics::inference::api::{ModelBuilder, ProofResult, Prover};
+    }
+
+    /// First-order semantic tableau prover (`TableauProver`, `Categories`, `Agenda`, `Context`).
+    pub mod tableau {
+        pub use nltk_semantics::inference::tableau::{Agenda, Categories, Context, TableauProver};
+    }
+
+    /// First-order binary resolution prover (`ResolutionProver`, `Clause`, `clausify`, MGU).
+    pub mod resolution {
+        pub use nltk_semantics::inference::resolution::{
+            ANSWER_KEY, Clause, ResolutionBindings, ResolutionProver, clausify, decorate_clauses,
+            most_general_unification,
+        };
+    }
+
+    /// Stateless discourse consistency and informativeness analyzer (`DiscourseTester`, `ReadingCommand`).
+    pub mod discourse {
+        pub use nltk_semantics::inference::discourse::{
+            CfgReadingCommand, DepParseFn, DiscourseTester, DrtGlueReadingCommand, Reading,
+            ReadingCommand, load_fol,
+        };
+    }
+
+    /// Nonmonotonic reasoning decorators (`ClosedDomainProver`, `UniqueNamesProver`, `ClosedWorldProver`).
+    pub mod nonmonotonic {
+        pub use nltk_semantics::inference::nonmonotonic::{
+            ClosedDomainProver, ClosedWorldProver, UniqueNamesProver, get_domain,
+        };
+    }
 }
