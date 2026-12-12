@@ -19,6 +19,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-90 — Explicitly re-export WordNetLemmatizer at the crate root without wildcard imports.
 // DD:DQ-100 — Explicitly re-export 12 primary nlp-1 classifier and clusterer types at the crate root.
 // DD:DQ-110 — Explicitly re-export 22 primary nlp-2 tagger types and helpers at the crate root.
+// DD:DQ-119 — Explicitly re-export 17 primary nlp-3 text, sentiment, wsd, and translate symbols at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -37,12 +38,19 @@ pub use nltk_nlp::classify::{
     MultiClassifierI, NaiveBayesClassifier, PositiveNaiveBayesClassifier, TextCat,
 };
 pub use nltk_nlp::cluster::{ClusterI, EMClusterer, GAAClusterer, KMeansClusterer};
+pub use nltk_nlp::sentiment::{SentimentAnalyzer, SentimentIntensityAnalyzer};
 pub use nltk_nlp::tag::{
     AffixTagger, BigramTagger, BrillTagger, BrillTaggerTrainer, ClassifierBasedPOSTagger,
     ClassifierBasedTagger, DefaultTagger, HiddenMarkovModelTagger, HiddenMarkovModelTrainer,
     NgramTagger, PerceptronTagger, RegexpTagger, TaggerI, TnT, TrigramTagger, UnigramTagger,
     map_tag, pos_tag, pos_tag_sents, str2tuple, tuple2str, untag,
 };
+pub use nltk_nlp::text::{ConcordanceIndex, ContextIndex, Text, TextCollection, TokenSearcher};
+pub use nltk_nlp::translate::{
+    AlignedSent, Alignment, IBMModel1, IBMModel2, IBMModel3, IBMModel4, IBMModel5, PhraseTable,
+    StackDecoder,
+};
+pub use nltk_nlp::wsd::lesk;
 pub use nltk_text::collocations::{
     BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
 };
@@ -214,10 +222,20 @@ pub mod sem {
     }
 }
 
-/// Tokenizers, UTF-8 span alignment, Punkt sentence boundary detection, and stateless
-/// `sent_tokenize`/`word_tokenize` entry points.
+/// Tokenizers, UTF-8 span alignment, Punkt sentence boundary detection, stateless
+/// `sent_tokenize`/`word_tokenize` entry points, and recovered corpus-dependent tokenizers
+/// (`TextTilingTokenizer`, `NISTTokenizer`).
 pub mod tokenize {
     // DD:DQ-58 — Explicitly re-export layer-2 tokenize module symbols without wildcard re-exports.
+    // DD:DQ-118 — Re-export layer-4 TextTilingTokenizer and NISTTokenizer under nltk::tokenize.
+    // DD:DQ-119 — Integrate recovered corpus-dependent tokenizers explicitly into nltk::tokenize.
+    pub use nltk_nlp::tokenize::{
+        CutoffPolicy, DEFAULT_TEXTTILING_K, DEFAULT_TEXTTILING_SMOOTHING_ROUNDS,
+        DEFAULT_TEXTTILING_SMOOTHING_WIDTH, DEFAULT_TEXTTILING_W, MAX_TEXTTILING_TEXT_LEN,
+        MIN_PARAGRAPH_CHARS, NISTTokenizer, PERLUNIPROPS_RESOURCE_DIR, SimilarityMethod,
+        SmoothingWindow, TextTilingConfig, TextTilingDemoOutput, TextTilingTokenizer, smooth,
+        xml_unescape,
+    };
     pub use nltk_text::tokenize::{
         BlanklineTokenizer, Blanklines, CharTokenizer, DEFAULT_LEGAL_FREQUENCY_THRESHOLD,
         DEFAULT_MAX_SEXPR_DEPTH, DEFAULT_MAX_SYLLABLE_TOKEN_LEN, DEFAULT_MAX_TOKENIZE_INPUT_BYTES,
@@ -737,4 +755,222 @@ pub mod tag {
             PerceptronTrainConfig, START_TOKENS,
         };
     }
+}
+
+/// Stateless sentiment analysis: rule-based VADER (`vader`), negation/feature utilities (`util`),
+/// and classifier-backed [`sentiment::SentimentAnalyzer`].
+pub mod sentiment {
+    // DD:DQ-119 — Explicitly re-export layer-4 sentiment module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::sentiment::{
+        B_DECR, B_INCR, BOOSTER_DICT, C_INCR, CLAUSE_PUNCT_PATTERN, DEFAULT_SPLIT_SEED, HAPPY,
+        N_SCALAR, NEGATE, NEGATION_PATTERN, PUNC_LIST, PolarityScores, SAD, SPECIAL_CASE_IDIOMS,
+        SentiText, SentimentAnalyzer, SentimentFeatureExtractor, SentimentIntensityAnalyzer,
+        VADER_LEXICON_RESOURCE, VADER_NORMALIZE_ALPHA, extract_bigram_feats, extract_unigram_feats,
+        mark_negation, negated, normalize, scalar_inc_dec, split_train_test,
+        split_train_test_with_seed,
+    };
+
+    /// VADER rule-based sentiment intensity analysis (`SentimentIntensityAnalyzer`, `SentiText`, `PolarityScores`).
+    pub mod vader {
+        pub use nltk_nlp::sentiment::vader::{
+            B_DECR, B_INCR, BOOSTER_DICT, C_INCR, N_SCALAR, NEGATE, PUNC_LIST, PolarityScores,
+            SPECIAL_CASE_IDIOMS, SentiText, SentimentIntensityAnalyzer, VADER_LEXICON_RESOURCE,
+            VADER_NORMALIZE_ALPHA, negated, normalize, scalar_inc_dec,
+        };
+    }
+
+    /// Sentiment feature extraction, negation marking, and seeded deterministic train/test splitting.
+    pub mod util {
+        pub use nltk_nlp::sentiment::util::{
+            CLAUSE_PUNCT_PATTERN, DEFAULT_SPLIT_SEED, HAPPY, NEGATION_PATTERN, SAD,
+            extract_bigram_feats, extract_unigram_feats, mark_negation, split_train_test,
+            split_train_test_with_seed,
+        };
+    }
+
+    /// Classifier-backed sentiment analyzer (`SentimentAnalyzer`).
+    pub mod sentiment_analyzer {
+        pub use nltk_nlp::sentiment::sentiment_analyzer::{
+            SentimentAnalyzer, SentimentFeatureExtractor,
+        };
+    }
+}
+
+/// Word Sense Disambiguation (WSD) using the stateless 3-tier Lesk (1986) algorithm.
+pub mod wsd {
+    // DD:DQ-119 — Explicitly re-export layer-4 wsd 3-tier stateless Lesk functions.
+    pub use nltk_nlp::wsd::{lesk, lesk_with, lesk_with_finder};
+}
+
+/// Statistical machine translation alignment structures, `IBMModel1`–`IBMModel5`,
+/// `StackDecoder`, alignment error rate (`translate::metrics`), and evaluation metrics
+/// (`bleu_score`, `nist_score`, `chrf_score`, `meteor_score`, `gleu_score`, `ribes_score`, `gale_church`).
+pub mod translate {
+    // DD:DQ-116 — Isolate translate::metrics under nltk::translate::metrics to prevent Issue #4044 nltk::metrics shadowing.
+    // DD:DQ-119 — Explicitly re-export layer-4 translate module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::limits::{
+        DEFAULT_MAX_ALIGNMENT_SENT_LEN, DEFAULT_MAX_DECODER_STACK_SIZE, DEFAULT_MAX_PHRASE_LEN,
+        DEFAULT_MAX_TRANSLATE_NGRAMS, NlpLimits,
+    };
+    pub use nltk_nlp::translate::meteor_score::meteor_score;
+    pub use nltk_nlp::translate::{
+        AlignedSent, Alignment, BleuSmoothing, DEFAULT_BLEU_SMOOTH_ALPHA,
+        DEFAULT_BLEU_SMOOTH_EPSILON, DEFAULT_BLEU_SMOOTH_K, DEFAULT_BLEU_WEIGHTS,
+        DEFAULT_CHRF_BETA, DEFAULT_CHRF_EPSILON, DEFAULT_CHRF_MAX_LEN, DEFAULT_CHRF_MIN_LEN,
+        DEFAULT_DISTORTION_FACTOR, DEFAULT_GLEU_MAX_LEN, DEFAULT_GLEU_MIN_LEN,
+        DEFAULT_IBM_ITERATIONS, DEFAULT_LM_FLOOR_LOG_PROB, DEFAULT_METEOR_ALPHA,
+        DEFAULT_METEOR_BETA, DEFAULT_METEOR_GAMMA, DEFAULT_NIST_ORDER, DEFAULT_RIBES_ALPHA,
+        DEFAULT_RIBES_BETA, DEFAULT_STACK_SIZE, ExtractedPhrase, IBM_MIN_PROB,
+        IBM5_MIN_SCORE_FACTOR, IBMModel, IBMModel1, IBMModel2, IBMModel3, IBMModel4, IBMModel5,
+        IbmTrainConfig, LanguageIndependent, MapLanguageModel, MeteorAlignResult, MeteorOptions,
+        NgramPhraseLanguageModel, PhraseLanguageModel, PhraseTable, PhraseTableEntry,
+        PrecisionFraction, StackDecoder, StackDecoderConfig, align_blocks,
+        align_blocks_with_limits, align_log_prob, align_texts, align_words, alignment_error_rate,
+        brevity_penalty, chrf_precision_recall_fscore_support,
+        chrf_precision_recall_fscore_support_with_limits, closest_ref_length, corpus_bleu,
+        corpus_bleu_with_smoothing_fn, corpus_chrf, corpus_gleu, corpus_gleu_with_limits,
+        corpus_nist, corpus_nist_with_limits, corpus_ribes, erfcc, exact_match,
+        find_increasing_sequences, kendall_tau, longest_target_sentence_length, modified_precision,
+        modified_precision_with_limits, nist_length_penalty, norm_cdf, norm_logsf,
+        phrase_extraction, phrase_extraction_with_limits, position_of_ngram, sentence_bleu,
+        sentence_bleu_with_smoothing_fn, sentence_chrf, sentence_gleu, sentence_nist,
+        sentence_ribes, sentence_ribes_with_limits, single_meteor_score, spearman_rho, stem_match,
+        trace, word_rank_alignment, word_rank_alignment_with_limits, wordnetsyn_match,
+    };
+
+    /// Core alignment structures (`Alignment`, `AlignedSent`, `PhraseTable`, `PhraseTableEntry`).
+    pub mod api {
+        pub use nltk_nlp::translate::api::{AlignedSent, Alignment, PhraseTable, PhraseTableEntry};
+    }
+
+    /// Alignment-consistent phrase pair extraction (`phrase_extraction`).
+    pub mod phrase_based {
+        pub use nltk_nlp::translate::phrase_based::{
+            ExtractedPhrase, phrase_extraction, phrase_extraction_with_limits,
+        };
+    }
+
+    /// Shared IBM model core (`IBMModel`, `IbmTrainConfig`, `IBM_MIN_PROB`).
+    pub mod ibm_model {
+        pub use nltk_nlp::translate::ibm_model::{
+            DEFAULT_IBM_ITERATIONS, IBM_MIN_PROB, IBMModel, IbmTrainConfig,
+            longest_target_sentence_length,
+        };
+    }
+
+    /// IBM Model 1 lexical translation model (`IBMModel1`).
+    pub mod ibm1 {
+        pub use nltk_nlp::translate::ibm1::IBMModel1;
+    }
+
+    /// IBM Model 2 positional alignment model (`IBMModel2`).
+    pub mod ibm2 {
+        pub use nltk_nlp::translate::ibm2::IBMModel2;
+    }
+
+    /// IBM Model 3 fertility and distortion alignment model (`IBMModel3`).
+    pub mod ibm3 {
+        pub use nltk_nlp::translate::ibm3::IBMModel3;
+    }
+
+    /// IBM Model 4 class-based relative-distortion alignment model (`IBMModel4`).
+    pub mod ibm4 {
+        pub use nltk_nlp::translate::ibm4::IBMModel4;
+    }
+
+    /// IBM Model 5 vacancy-tracking alignment model (`IBMModel5`).
+    pub mod ibm5 {
+        pub use nltk_nlp::translate::ibm5::{IBM5_MIN_SCORE_FACTOR, IBMModel5};
+    }
+
+    /// Phrase-based stack decoder (`StackDecoder`, `PhraseLanguageModel`).
+    pub mod stack_decoder {
+        pub use nltk_nlp::translate::stack_decoder::{
+            DEFAULT_DISTORTION_FACTOR, DEFAULT_LM_FLOOR_LOG_PROB, DEFAULT_STACK_SIZE,
+            MapLanguageModel, NgramPhraseLanguageModel, PhraseLanguageModel, StackDecoder,
+            StackDecoderConfig,
+        };
+    }
+
+    /// Alignment evaluation metrics (`alignment_error_rate`), strictly isolated from `nltk::metrics`.
+    pub mod metrics {
+        pub use nltk_nlp::translate::metrics::alignment_error_rate;
+    }
+
+    /// BLEU score (`sentence_bleu`, `corpus_bleu`, `BleuSmoothing`).
+    pub mod bleu_score {
+        pub use nltk_nlp::translate::bleu_score::{
+            BleuSmoothing, DEFAULT_BLEU_SMOOTH_ALPHA, DEFAULT_BLEU_SMOOTH_EPSILON,
+            DEFAULT_BLEU_SMOOTH_K, DEFAULT_BLEU_WEIGHTS, PrecisionFraction, brevity_penalty,
+            closest_ref_length, corpus_bleu, corpus_bleu_with_smoothing_fn, modified_precision,
+            modified_precision_with_limits, sentence_bleu, sentence_bleu_with_smoothing_fn,
+        };
+    }
+
+    /// NIST score (`sentence_nist`, `corpus_nist`, `nist_length_penalty`).
+    pub mod nist_score {
+        pub use nltk_nlp::translate::nist_score::{
+            DEFAULT_NIST_ORDER, corpus_nist, corpus_nist_with_limits, nist_length_penalty,
+            sentence_nist,
+        };
+    }
+
+    /// chrF character n-gram F-score (`sentence_chrf`, `corpus_chrf`).
+    pub mod chrf_score {
+        pub use nltk_nlp::translate::chrf_score::{
+            DEFAULT_CHRF_BETA, DEFAULT_CHRF_EPSILON, DEFAULT_CHRF_MAX_LEN, DEFAULT_CHRF_MIN_LEN,
+            chrf_precision_recall_fscore_support, chrf_precision_recall_fscore_support_with_limits,
+            corpus_chrf, sentence_chrf,
+        };
+    }
+
+    /// Stateless METEOR score (`single_meteor_score`, `meteor_score`, `MeteorOptions`).
+    pub mod meteor_score {
+        pub use nltk_nlp::translate::meteor_score::{
+            DEFAULT_METEOR_ALPHA, DEFAULT_METEOR_BETA, DEFAULT_METEOR_GAMMA, MeteorAlignResult,
+            MeteorOptions, align_words, exact_match, meteor_score, single_meteor_score, stem_match,
+            wordnetsyn_match,
+        };
+    }
+
+    /// Google-BLEU (GLEU) score (`sentence_gleu`, `corpus_gleu`).
+    pub mod gleu_score {
+        pub use nltk_nlp::translate::gleu_score::{
+            DEFAULT_GLEU_MAX_LEN, DEFAULT_GLEU_MIN_LEN, corpus_gleu, corpus_gleu_with_limits,
+            sentence_gleu,
+        };
+    }
+
+    /// RIBES rank-based translation metric (`sentence_ribes`, `corpus_ribes`, `word_rank_alignment`).
+    pub mod ribes_score {
+        pub use nltk_nlp::translate::ribes_score::{
+            DEFAULT_RIBES_ALPHA, DEFAULT_RIBES_BETA, corpus_ribes, find_increasing_sequences,
+            kendall_tau, position_of_ngram, sentence_ribes, sentence_ribes_with_limits,
+            spearman_rho, word_rank_alignment, word_rank_alignment_with_limits,
+        };
+    }
+
+    /// Gale-Church (1993) length-based sentence aligner (`align_blocks`, `align_texts`, `trace`).
+    pub mod gale_church {
+        pub use nltk_nlp::translate::gale_church::{
+            LanguageIndependent, align_blocks, align_blocks_with_limits, align_log_prob,
+            align_texts, erfcc, norm_cdf, norm_logsf, trace,
+        };
+    }
+}
+
+/// Text exploration, concordancing, distributional context indexing, token regex search,
+/// trigram text generation, and TF-IDF collection scoring (GUI plotting excluded).
+pub mod text {
+    // DD:DQ-119 — Explicitly re-export layer-4 text module symbols without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::limits::{DEFAULT_MAX_CONCORDANCE_TOKENS, NlpLimits};
+    pub use nltk_nlp::text::{
+        ConcordanceIndex, ConcordanceLine, ContextIndex, DEFAULT_CONCORDANCE_LINES,
+        DEFAULT_CONCORDANCE_WIDTH, DEFAULT_TEXT_COLLOCATION_WINDOW, DEFAULT_TEXT_CONCORDANCE_WIDTH,
+        DEFAULT_TEXT_GENERATE_LENGTH, DEFAULT_TEXT_GENERATE_SEED, DEFAULT_TEXT_TOP_N,
+        DEFAULT_TOKENWRAP_WIDTH, Text, TextCollection, TokenSearcher,
+    };
 }

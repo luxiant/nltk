@@ -1,4 +1,5 @@
-//! End-to-end integration tests for the top-level `nltk` facade (`classify`, `cluster`, `lm`, `tbl`, `tag`).
+//! End-to-end integration tests for the top-level `nltk` facade (`classify`, `cluster`, `lm`,
+//! `tbl`, `tag`, `sentiment`, `wsd`, `translate`, `text`, and recovered `tokenize` modules).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,13 +22,16 @@ use nltk::lm::{
 use nltk::pathsec::SafeRoot;
 use nltk::probability::ProbDistI;
 use nltk::{
-    AffixTagger, BigramTagger, BrillTagger, BrillTaggerTrainer, ClassifierBasedPOSTagger,
-    ClassifierBasedTagger, ClassifierI, ClusterI, ConditionalExponentialClassifier,
-    DecisionTreeClassifier, DefaultTagger, EMClusterer, FreqDist, GAAClusterer,
-    HiddenMarkovModelTagger, HiddenMarkovModelTrainer, KMeansClusterer, MaxentClassifier,
-    MultiClassifierI, NaiveBayesClassifier, NgramTagger, NltkError, PerceptronTagger,
-    PositiveNaiveBayesClassifier, RegexpTagger, TaggerI, TextCat, TnT, TrigramTagger,
-    UnigramTagger, map_tag, pos_tag, pos_tag_sents, str2tuple, tuple2str, untag,
+    AffixTagger, AlignedSent, Alignment, BigramTagger, BrillTagger, BrillTaggerTrainer,
+    ClassifierBasedPOSTagger, ClassifierBasedTagger, ClassifierI, ClusterI, ConcordanceIndex,
+    ConditionalExponentialClassifier, ContextIndex, DecisionTreeClassifier, DefaultTagger,
+    EMClusterer, FreqDist, GAAClusterer, HiddenMarkovModelTagger, HiddenMarkovModelTrainer,
+    IBMModel1, IBMModel2, IBMModel3, IBMModel4, IBMModel5, KMeansClusterer, MaxentClassifier,
+    MultiClassifierI, NaiveBayesClassifier, NgramTagger, NltkError, PerceptronTagger, PhraseTable,
+    PositiveNaiveBayesClassifier, RegexpTagger, SentimentAnalyzer, SentimentIntensityAnalyzer,
+    StackDecoder, TaggerI, Text, TextCat, TextCollection, TnT, TokenSearcher, TokenizerI,
+    TrigramTagger, UnigramTagger, lesk, map_tag, pos_tag, pos_tag_sents, str2tuple, tuple2str,
+    untag,
 };
 
 fn build_abc(a: Option<i64>, b: i64, c: i64) -> FeatureSet {
@@ -425,6 +429,264 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
             assert_eq!(
                 nltk::tag::map_tag_with_finder(&finder, "en-ptb", "universal", "VBZ").unwrap(),
                 "VERB"
+            );
+        }
+    }
+}
+
+#[test]
+fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue4044() {
+    // Verify Issue #4044 isolation: top-level `nltk::metrics` and `nltk::translate::metrics` coexist.
+    let aer = nltk::translate::metrics::alignment_error_rate(
+        &Alignment::from_pairs([(0, 0), (1, 1), (2, 2)]),
+        &Alignment::from_pairs([(0, 0), (1, 2), (2, 1)]),
+        None,
+    )
+    .unwrap();
+    assert!((aer - (2.0 / 3.0)).abs() < 1e-12);
+    assert_eq!(
+        nltk::metrics::accuracy(&["a", "b"], &["a", "c"]).unwrap(),
+        0.5
+    );
+
+    // Verify all 17 new root re-exports resolve without shadowing.
+    let _ = (
+        std::any::type_name::<Text>(),
+        std::any::type_name::<TextCollection>(),
+        std::any::type_name::<ConcordanceIndex>(),
+        std::any::type_name::<ContextIndex>(),
+        std::any::type_name::<TokenSearcher>(),
+        std::any::type_name::<SentimentIntensityAnalyzer>(),
+        std::any::type_name::<SentimentAnalyzer>(),
+        lesk as fn(
+            &[&str],
+            &str,
+            Option<nltk::corpus::wordnet::WordNetPos>,
+            &str,
+        ) -> nltk::Result<Option<nltk::corpus::wordnet::Synset>>,
+        std::any::type_name::<AlignedSent>(),
+        std::any::type_name::<Alignment>(),
+        std::any::type_name::<PhraseTable>(),
+        std::any::type_name::<IBMModel1>(),
+        std::any::type_name::<IBMModel2>(),
+        std::any::type_name::<IBMModel3>(),
+        std::any::type_name::<IBMModel4>(),
+        std::any::type_name::<IBMModel5>(),
+        std::any::type_name::<StackDecoder>(),
+    );
+
+    // 1. Sentiment (VADER + util + SentimentAnalyzer).
+    let sid =
+        SentimentIntensityAnalyzer::from_lexicon_str("good\t1.9\t0.5\t[2]\r\nbad\t-2.5\t0.5\t[-2]")
+            .unwrap();
+    assert!(sid.polarity_scores("good!").compound > 0.4);
+    assert!(sid.polarity_scores("bad!").compound < -0.5);
+    let neg_marked =
+        nltk::sentiment::mark_negation(&["I", "did", "not", "like", "it", "."], false).unwrap();
+    assert_eq!(
+        neg_marked,
+        vec!["I", "did", "not", "like_NEG", "it_NEG", "."]
+    );
+
+    let mut sa = SentimentAnalyzer::new();
+    sa.add_feat_extractor(|doc: &[&str]| {
+        nltk::sentiment::extract_unigram_feats(doc, &["great", "awful"], false)
+    });
+    let labeled = vec![
+        (
+            vec!["great".to_owned(), "film".to_owned()],
+            "pos".to_owned(),
+        ),
+        (
+            vec!["awful".to_owned(), "film".to_owned()],
+            "neg".to_owned(),
+        ),
+    ];
+    let feats = sa.apply_features_labeled(&labeled).unwrap();
+    sa.train(NaiveBayesClassifier::train, &feats).unwrap();
+    assert_eq!(sa.classify(&["great"]).unwrap(), "pos");
+
+    // 2. Translate: IBMModel1..5, StackDecoder, phrase_extraction, BLEU, NIST, chrF, METEOR, GLEU, RIBES, Gale-Church.
+    let mut bitext = vec![
+        AlignedSent::from_slices(&["das", "haus"], &["the", "house"]),
+        AlignedSent::from_slices(&["das", "buch"], &["the", "book"]),
+        AlignedSent::from_slices(&["ein", "buch"], &["a", "book"]),
+    ];
+    let ibm1 = IBMModel1::train(&mut bitext, 3).unwrap();
+    assert!(ibm1.prob("buch", Some("book")) > 0.5);
+    let _ibm2 = IBMModel2::train(&mut bitext, 2).unwrap();
+    let _ibm3 = IBMModel3::train(&mut bitext, 2).unwrap();
+    let src_cls: BTreeMap<String, usize> = [("the", 0), ("a", 0), ("house", 1), ("book", 1)]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
+    let trg_cls: BTreeMap<String, usize> = [("das", 0), ("ein", 0), ("haus", 1), ("buch", 1)]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
+    let _ibm4 = IBMModel4::train(&mut bitext, 2, src_cls.clone(), trg_cls.clone()).unwrap();
+    let _ibm5 = IBMModel5::train(&mut bitext, 2, src_cls, trg_cls).unwrap();
+
+    let mut pt = PhraseTable::new();
+    pt.add(vec!["das".into()], vec!["the".into()], 0.9_f64.ln())
+        .unwrap();
+    pt.add(vec!["buch".into()], vec!["book".into()], 0.9_f64.ln())
+        .unwrap();
+    let mut map_lm = nltk::translate::MapLanguageModel::default();
+    map_lm.insert(vec!["the".into()], 0.5_f64.ln()).unwrap();
+    map_lm.insert(vec!["book".into()], 0.5_f64.ln()).unwrap();
+    let decoder = StackDecoder::new(pt, Arc::new(map_lm)).unwrap();
+    assert_eq!(
+        decoder.translate(&["das", "buch"]).unwrap(),
+        vec!["the", "book"]
+    );
+
+    let phrases = nltk::translate::phrase_extraction("a b", "x y", &[(0, 0), (1, 1)], 0).unwrap();
+    assert_eq!(phrases.len(), 3);
+
+    let r = vec![
+        "the".to_owned(),
+        "cat".to_owned(),
+        "sat".to_owned(),
+        "on".to_owned(),
+        "the".to_owned(),
+        "mat".to_owned(),
+    ];
+    let h = r.clone();
+    assert!(
+        (nltk::translate::sentence_bleu(
+            std::slice::from_ref(&r),
+            &h,
+            &nltk::translate::DEFAULT_BLEU_WEIGHTS,
+            None,
+            false
+        )
+        .unwrap()
+            - 1.0)
+            .abs()
+            < 1e-9
+    );
+    assert!(nltk::translate::sentence_nist(std::slice::from_ref(&r), &h, 5).unwrap() > 1.0);
+    assert!(
+        (nltk::translate::sentence_chrf("the cat sat", "the cat sat", 1, 6, 3.0, true).unwrap()
+            - 1.0)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        nltk::translate::single_meteor_score(
+            &["the", "cat"],
+            &["the", "cat"],
+            &nltk::translate::MeteorOptions::new()
+        )
+        .unwrap()
+            > 0.9
+    );
+    assert!(
+        (nltk::translate::sentence_gleu(std::slice::from_ref(&r), &h, 1, 4).unwrap() - 1.0).abs()
+            < 1e-9
+    );
+    assert!(
+        (nltk::translate::sentence_ribes(
+            &[&["the", "cat", "sat"]],
+            &["the", "cat", "sat"],
+            0.25,
+            0.10
+        )
+        .unwrap()
+            - 1.0)
+            .abs()
+            < 1e-9
+    );
+    assert_eq!(
+        nltk::translate::align_blocks(
+            &[5, 5],
+            &[6, 6],
+            &nltk::translate::LanguageIndependent::default()
+        )
+        .unwrap(),
+        vec![(0, 0), (1, 1)]
+    );
+
+    // 3. Text & TextCollection.
+    let tokens: Vec<String> = "the cat sat on the mat . the dog sat on the rug ."
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let text = Text::new(tokens.clone()).unwrap();
+    assert_eq!(text.concordance_list(&["sat"], 60, 5).unwrap().len(), 2);
+    assert_eq!(text.findall("<the><.*><sat>").unwrap().len(), 2);
+    assert_eq!(
+        text.generate(6, None, 42).unwrap(),
+        text.generate(6, None, 42).unwrap()
+    );
+    let tc = TextCollection::new(vec![tokens.clone(), vec!["mat".to_owned()]]).unwrap();
+    assert!(tc.tf_idf("cat", &tokens).unwrap() > 0.0);
+
+    // 4. Recovered tokenizers under `nltk::tokenize`.
+    let nist = nltk::tokenize::NISTTokenizer::new().unwrap();
+    assert_eq!(
+        nist.tokenize("Good muffins cost $3.88.").unwrap(),
+        vec!["Good", "muffins", "cost", "$", "3.88", "."]
+    );
+    let tt_doc = format!(
+        "{}{}",
+        "quantum mechanics electrons photons wave superposition interference atoms orbitals laser .\n\n".repeat(4),
+        "medieval agriculture harvest wheat barley ploughman feudal manor village windmill .\n\n".repeat(4),
+    );
+    let tt = nltk::tokenize::TextTilingTokenizer::new(
+        nltk::tokenize::TextTilingConfig::new().with_w(8).with_k(3),
+    )
+    .unwrap();
+    assert_eq!(tt.tokenize(&tt_doc).unwrap().concat(), tt_doc);
+
+    // 5. Conditional live golden parity against shipped local archives.
+    let packages =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
+    if packages.is_dir() {
+        let finder = DataFinder::new(vec![packages]);
+        if finder
+            .find("sentiment/vader_lexicon/vader_lexicon.txt")
+            .is_ok()
+        {
+            let live_sid = SentimentIntensityAnalyzer::load(&finder).unwrap();
+            assert_eq!(
+                live_sid
+                    .polarity_scores("VADER is smart, handsome, and funny.")
+                    .compound,
+                0.8316
+            );
+        }
+        if finder.find("corpora/wordnet/index.noun").is_ok() {
+            let sense = nltk::wsd::lesk_with_finder(
+                &finder,
+                &[
+                    "I", "went", "to", "the", "bank", "to", "deposit", "money", ".",
+                ],
+                "bank",
+                Some(nltk::corpus::wordnet::NOUN),
+                "eng",
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(sense.name(), "depository_financial_institution.n.01");
+        }
+        if finder.find("corpora/stopwords/english").is_ok() {
+            let live_tt = nltk::tokenize::TextTilingTokenizer::load(
+                &finder,
+                "english",
+                nltk::tokenize::TextTilingConfig::new().with_w(8).with_k(3),
+            )
+            .unwrap();
+            assert_eq!(live_tt.tokenize(&tt_doc).unwrap().concat(), tt_doc);
+        }
+        if finder.find("misc/perluniprops/Number.txt").is_ok() {
+            let live_nist = nltk::tokenize::NISTTokenizer::load(&finder).unwrap();
+            assert_eq!(
+                live_nist
+                    .international_tokenize("this is a foo\u{2604}sentence.", false)
+                    .unwrap(),
+                vec!["this", "is", "a", "foo", "\u{2604}", "sentence", "."]
             );
         }
     }

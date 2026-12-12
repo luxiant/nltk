@@ -52,15 +52,33 @@ pub const DEFAULT_MAX_HMM_STATES: usize = 4_096;
 /// Default maximum beam threshold `N` permitted in a TnT tagger.
 pub const DEFAULT_MAX_TNT_BEAM: usize = 100_000;
 
+// DD:DQ-112 — Define explicit default resource bounds for translate, text, and sentiment/wsd algorithms.
+/// Default maximum sentence or block length permitted in alignment algorithms (IBM 1–5, RIBES, Gale-Church).
+pub const DEFAULT_MAX_ALIGNMENT_SENT_LEN: usize = 2_000;
+
+/// Default maximum phrase length permitted when extracting phrase pairs (CVE-2026-12870).
+pub const DEFAULT_MAX_PHRASE_LEN: usize = 256;
+
+/// Default maximum hypothesis stack capacity permitted in `StackDecoder`.
+pub const DEFAULT_MAX_DECODER_STACK_SIZE: usize = 10_000;
+
+/// Default maximum token count indexed by `ConcordanceIndex`, `ContextIndex`, or `Text`.
+pub const DEFAULT_MAX_CONCORDANCE_TOKENS: usize = 1_000_000;
+
+/// Default maximum distinct n-grams accumulated during translation metric evaluation (BLEU/NIST/chrF/GLEU).
+pub const DEFAULT_MAX_TRANSLATE_NGRAMS: usize = 1_000_000;
+
 // DD:F-2 — Use Default + builder methods for forward-compatible configuration structs.
 // DD:DQ-16 — Provide extensible builder-configured limits without breaking call sites.
 // DD:DQ-93 — Consolidate all layer-4 NLP resource bounds in NlpLimits.
 // DD:DQ-102 — Extend NlpLimits with six tbl and tag resource ceilings.
+// DD:DQ-112 — Extend NlpLimits with five translate and text resource ceilings.
 /// Resource bounds enforced across `nltk_nlp::classify`, `nltk_nlp::cluster`, `nltk_nlp::lm`,
-/// `nltk_nlp::tbl`, and `nltk_nlp::tag`.
+/// `nltk_nlp::tbl`, `nltk_nlp::tag`, `nltk_nlp::sentiment`, `nltk_nlp::wsd`, `nltk_nlp::translate`,
+/// `nltk_nlp::text`, and `nltk_nlp::tokenize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NlpLimits {
-    /// Maximum optimization iterations (Maxent, K-Means, EM, Baum-Welch).
+    /// Maximum optimization iterations (Maxent, K-Means, EM, Baum-Welch, IBM EM).
     pub max_iterations: usize,
     /// Maximum number of features in a classifier, perceptron model, or feature encoding.
     pub max_features: usize,
@@ -92,6 +110,16 @@ pub struct NlpLimits {
     pub max_hmm_states: usize,
     /// Maximum beam threshold `N` in a TnT tagger.
     pub max_tnt_beam: usize,
+    /// Maximum sentence or block length in translation alignment models and metrics.
+    pub max_alignment_sent_len: usize,
+    /// Maximum phrase length in phrase extraction.
+    pub max_phrase_len: usize,
+    /// Maximum hypothesis stack size in `StackDecoder`.
+    pub max_decoder_stack_size: usize,
+    /// Maximum token count in concordance/context/text indices.
+    pub max_concordance_tokens: usize,
+    /// Maximum distinct n-grams tracked in translation evaluation metrics.
+    pub max_translate_ngrams: usize,
 }
 
 impl Default for NlpLimits {
@@ -113,6 +141,11 @@ impl Default for NlpLimits {
             max_backoff_depth: DEFAULT_MAX_BACKOFF_DEPTH,
             max_hmm_states: DEFAULT_MAX_HMM_STATES,
             max_tnt_beam: DEFAULT_MAX_TNT_BEAM,
+            max_alignment_sent_len: DEFAULT_MAX_ALIGNMENT_SENT_LEN,
+            max_phrase_len: DEFAULT_MAX_PHRASE_LEN,
+            max_decoder_stack_size: DEFAULT_MAX_DECODER_STACK_SIZE,
+            max_concordance_tokens: DEFAULT_MAX_CONCORDANCE_TOKENS,
+            max_translate_ngrams: DEFAULT_MAX_TRANSLATE_NGRAMS,
         }
     }
 }
@@ -219,6 +252,36 @@ impl NlpLimits {
         self
     }
 
+    /// Override the maximum sentence or block length in alignment algorithms.
+    pub fn with_max_alignment_sent_len(mut self, max_alignment_sent_len: usize) -> Self {
+        self.max_alignment_sent_len = max_alignment_sent_len;
+        self
+    }
+
+    /// Override the maximum phrase length for phrase extraction.
+    pub fn with_max_phrase_len(mut self, max_phrase_len: usize) -> Self {
+        self.max_phrase_len = max_phrase_len;
+        self
+    }
+
+    /// Override the maximum hypothesis stack size for `StackDecoder`.
+    pub fn with_max_decoder_stack_size(mut self, max_decoder_stack_size: usize) -> Self {
+        self.max_decoder_stack_size = max_decoder_stack_size;
+        self
+    }
+
+    /// Override the maximum token count in concordance, context, or text indices.
+    pub fn with_max_concordance_tokens(mut self, max_concordance_tokens: usize) -> Self {
+        self.max_concordance_tokens = max_concordance_tokens;
+        self
+    }
+
+    /// Override the maximum distinct n-grams tracked in translation evaluation metrics.
+    pub fn with_max_translate_ngrams(mut self, max_translate_ngrams: usize) -> Self {
+        self.max_translate_ngrams = max_translate_ngrams;
+        self
+    }
+
     /// Validate that all configured bounds are strictly positive.
     pub fn validate(&self) -> Result<()> {
         let checks = [
@@ -238,6 +301,11 @@ impl NlpLimits {
             ("max_backoff_depth", self.max_backoff_depth),
             ("max_hmm_states", self.max_hmm_states),
             ("max_tnt_beam", self.max_tnt_beam),
+            ("max_alignment_sent_len", self.max_alignment_sent_len),
+            ("max_phrase_len", self.max_phrase_len),
+            ("max_decoder_stack_size", self.max_decoder_stack_size),
+            ("max_concordance_tokens", self.max_concordance_tokens),
+            ("max_translate_ngrams", self.max_translate_ngrams),
         ];
         for (name, value) in checks {
             if value == 0 {
@@ -274,6 +342,11 @@ mod tests {
         assert_eq!(limits.max_backoff_depth, 64);
         assert_eq!(limits.max_hmm_states, 4_096);
         assert_eq!(limits.max_tnt_beam, 100_000);
+        assert_eq!(limits.max_alignment_sent_len, 2_000);
+        assert_eq!(limits.max_phrase_len, 256);
+        assert_eq!(limits.max_decoder_stack_size, 10_000);
+        assert_eq!(limits.max_concordance_tokens, 1_000_000);
+        assert_eq!(limits.max_translate_ngrams, 1_000_000);
         assert!(limits.validate().is_ok());
     }
 
@@ -287,6 +360,11 @@ mod tests {
         let tag_zero = NlpLimits::default().with_max_backoff_depth(0);
         assert!(matches!(
             tag_zero.validate(),
+            Err(NltkError::InvalidArgument { .. })
+        ));
+        let phrase_zero = NlpLimits::default().with_max_phrase_len(0);
+        assert!(matches!(
+            phrase_zero.validate(),
             Err(NltkError::InvalidArgument { .. })
         ));
     }
