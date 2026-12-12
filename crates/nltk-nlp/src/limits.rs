@@ -33,15 +33,36 @@ pub const DEFAULT_MAX_GENERATE_TOKENS: usize = 10_000;
 /// Default maximum number of distinct n-grams retained by [`crate::lm::NgramCounter`] (CWE-770).
 pub const DEFAULT_MAX_DISTINCT_NGRAMS: usize = 10_000_000;
 
+// DD:DQ-102 — Define explicit default resource bounds for tbl and tag algorithms.
+/// Default maximum number of transformation rules learned or stored by TBL / Brill taggers.
+pub const DEFAULT_MAX_RULES: usize = 10_000;
+
+/// Default maximum number of templates generated or evaluated by TBL / Brill trainers.
+pub const DEFAULT_MAX_TEMPLATES: usize = 10_000;
+
+/// Default maximum token count permitted in a single sentence during tagging.
+pub const DEFAULT_MAX_TAG_SENTENCE_LEN: usize = 10_000;
+
+/// Default maximum delegation depth permitted in sequential backoff tagger chains.
+pub const DEFAULT_MAX_BACKOFF_DEPTH: usize = 64;
+
+/// Default maximum number of hidden states permitted in an HMM tagger.
+pub const DEFAULT_MAX_HMM_STATES: usize = 4_096;
+
+/// Default maximum beam threshold `N` permitted in a TnT tagger.
+pub const DEFAULT_MAX_TNT_BEAM: usize = 100_000;
+
 // DD:F-2 — Use Default + builder methods for forward-compatible configuration structs.
 // DD:DQ-16 — Provide extensible builder-configured limits without breaking call sites.
 // DD:DQ-93 — Consolidate all layer-4 NLP resource bounds in NlpLimits.
-/// Resource bounds enforced across `nltk_nlp::classify`, `nltk_nlp::cluster`, and `nltk_nlp::lm`.
+// DD:DQ-102 — Extend NlpLimits with six tbl and tag resource ceilings.
+/// Resource bounds enforced across `nltk_nlp::classify`, `nltk_nlp::cluster`, `nltk_nlp::lm`,
+/// `nltk_nlp::tbl`, and `nltk_nlp::tag`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NlpLimits {
-    /// Maximum optimization iterations (Maxent, K-Means, EM).
+    /// Maximum optimization iterations (Maxent, K-Means, EM, Baum-Welch).
     pub max_iterations: usize,
-    /// Maximum number of features in a classifier or feature encoding.
+    /// Maximum number of features in a classifier, perceptron model, or feature encoding.
     pub max_features: usize,
     /// Maximum number of class labels in a classifier.
     pub max_labels: usize,
@@ -59,6 +80,18 @@ pub struct NlpLimits {
     pub max_generate_tokens: usize,
     /// Maximum distinct n-grams stored in an [`crate::lm::NgramCounter`].
     pub max_distinct_ngrams: usize,
+    /// Maximum number of TBL / Brill rules.
+    pub max_rules: usize,
+    /// Maximum number of TBL / Brill templates.
+    pub max_templates: usize,
+    /// Maximum tokens in a single tagged sentence.
+    pub max_tag_sentence_len: usize,
+    /// Maximum depth of a sequential backoff tagger chain.
+    pub max_backoff_depth: usize,
+    /// Maximum number of states in an HMM tagger.
+    pub max_hmm_states: usize,
+    /// Maximum beam threshold `N` in a TnT tagger.
+    pub max_tnt_beam: usize,
 }
 
 impl Default for NlpLimits {
@@ -74,6 +107,12 @@ impl Default for NlpLimits {
             max_ngram_order: DEFAULT_MAX_NGRAM_ORDER,
             max_generate_tokens: DEFAULT_MAX_GENERATE_TOKENS,
             max_distinct_ngrams: DEFAULT_MAX_DISTINCT_NGRAMS,
+            max_rules: DEFAULT_MAX_RULES,
+            max_templates: DEFAULT_MAX_TEMPLATES,
+            max_tag_sentence_len: DEFAULT_MAX_TAG_SENTENCE_LEN,
+            max_backoff_depth: DEFAULT_MAX_BACKOFF_DEPTH,
+            max_hmm_states: DEFAULT_MAX_HMM_STATES,
+            max_tnt_beam: DEFAULT_MAX_TNT_BEAM,
         }
     }
 }
@@ -144,6 +183,42 @@ impl NlpLimits {
         self
     }
 
+    /// Override the maximum number of TBL / Brill rules.
+    pub fn with_max_rules(mut self, max_rules: usize) -> Self {
+        self.max_rules = max_rules;
+        self
+    }
+
+    /// Override the maximum number of TBL / Brill templates.
+    pub fn with_max_templates(mut self, max_templates: usize) -> Self {
+        self.max_templates = max_templates;
+        self
+    }
+
+    /// Override the maximum sentence token count allowed during tagging.
+    pub fn with_max_tag_sentence_len(mut self, max_tag_sentence_len: usize) -> Self {
+        self.max_tag_sentence_len = max_tag_sentence_len;
+        self
+    }
+
+    /// Override the maximum sequential backoff chain depth.
+    pub fn with_max_backoff_depth(mut self, max_backoff_depth: usize) -> Self {
+        self.max_backoff_depth = max_backoff_depth;
+        self
+    }
+
+    /// Override the maximum number of hidden states in an HMM tagger.
+    pub fn with_max_hmm_states(mut self, max_hmm_states: usize) -> Self {
+        self.max_hmm_states = max_hmm_states;
+        self
+    }
+
+    /// Override the maximum TnT beam threshold `N`.
+    pub fn with_max_tnt_beam(mut self, max_tnt_beam: usize) -> Self {
+        self.max_tnt_beam = max_tnt_beam;
+        self
+    }
+
     /// Validate that all configured bounds are strictly positive.
     pub fn validate(&self) -> Result<()> {
         let checks = [
@@ -157,6 +232,12 @@ impl NlpLimits {
             ("max_ngram_order", self.max_ngram_order),
             ("max_generate_tokens", self.max_generate_tokens),
             ("max_distinct_ngrams", self.max_distinct_ngrams),
+            ("max_rules", self.max_rules),
+            ("max_templates", self.max_templates),
+            ("max_tag_sentence_len", self.max_tag_sentence_len),
+            ("max_backoff_depth", self.max_backoff_depth),
+            ("max_hmm_states", self.max_hmm_states),
+            ("max_tnt_beam", self.max_tnt_beam),
         ];
         for (name, value) in checks {
             if value == 0 {
@@ -187,6 +268,12 @@ mod tests {
         assert_eq!(limits.max_ngram_order, 16);
         assert_eq!(limits.max_generate_tokens, 10_000);
         assert_eq!(limits.max_distinct_ngrams, 10_000_000);
+        assert_eq!(limits.max_rules, 10_000);
+        assert_eq!(limits.max_templates, 10_000);
+        assert_eq!(limits.max_tag_sentence_len, 10_000);
+        assert_eq!(limits.max_backoff_depth, 64);
+        assert_eq!(limits.max_hmm_states, 4_096);
+        assert_eq!(limits.max_tnt_beam, 100_000);
         assert!(limits.validate().is_ok());
     }
 
@@ -195,6 +282,11 @@ mod tests {
         let limits = NlpLimits::default().with_max_iterations(0);
         assert!(matches!(
             limits.validate(),
+            Err(NltkError::InvalidArgument { .. })
+        ));
+        let tag_zero = NlpLimits::default().with_max_backoff_depth(0);
+        assert!(matches!(
+            tag_zero.validate(),
             Err(NltkError::InvalidArgument { .. })
         ));
     }

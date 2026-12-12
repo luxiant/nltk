@@ -18,6 +18,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-68 — Explicitly re-export 22 primary text-2 stem, metrics, and collocations symbols at the crate root.
 // DD:DQ-90 — Explicitly re-export WordNetLemmatizer at the crate root without wildcard imports.
 // DD:DQ-100 — Explicitly re-export 12 primary nlp-1 classifier and clusterer types at the crate root.
+// DD:DQ-110 — Explicitly re-export 22 primary nlp-2 tagger types and helpers at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -36,6 +37,12 @@ pub use nltk_nlp::classify::{
     MultiClassifierI, NaiveBayesClassifier, PositiveNaiveBayesClassifier, TextCat,
 };
 pub use nltk_nlp::cluster::{ClusterI, EMClusterer, GAAClusterer, KMeansClusterer};
+pub use nltk_nlp::tag::{
+    AffixTagger, BigramTagger, BrillTagger, BrillTaggerTrainer, ClassifierBasedPOSTagger,
+    ClassifierBasedTagger, DefaultTagger, HiddenMarkovModelTagger, HiddenMarkovModelTrainer,
+    NgramTagger, PerceptronTagger, RegexpTagger, TaggerI, TnT, TrigramTagger, UnigramTagger,
+    map_tag, pos_tag, pos_tag_sents, str2tuple, tuple2str, untag,
+};
 pub use nltk_text::collocations::{
     BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
 };
@@ -600,6 +607,134 @@ pub mod lm {
             AbsoluteDiscountingInterpolated, DEFAULT_STUPID_BACKOFF_ALPHA,
             InterpolatedLanguageModel, KneserNeyInterpolated, Laplace, Lidstone, MLE,
             StupidBackoff, WittenBellInterpolated,
+        };
+    }
+}
+
+/// Transformation-based learning primitives (`Feature`, `FeatureKind`, `Template`, `TagRule`, `error_list`).
+pub mod tbl {
+    // DD:DQ-110 — Explicitly re-export layer-4 tbl module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::limits::{DEFAULT_MAX_RULES, DEFAULT_MAX_TEMPLATES, NlpLimits};
+    pub use nltk_nlp::tbl::{Feature, FeatureKind, RuleFormat, TagRule, Template, error_list};
+
+    /// TBL feature definitions (`Feature`, `FeatureKind`).
+    pub mod feature {
+        pub use nltk_nlp::tbl::feature::{Feature, FeatureKind};
+    }
+
+    /// TBL rule templates (`Template`).
+    pub mod template {
+        pub use nltk_nlp::tbl::template::Template;
+    }
+
+    /// TBL transformation rules (`TagRule`, `RuleFormat`).
+    pub mod rule {
+        pub use nltk_nlp::tbl::rule::{RuleFormat, TagRule};
+    }
+
+    /// TBL mismatch reporting (`error_list`).
+    pub mod erroranalysis {
+        pub use nltk_nlp::tbl::erroranalysis::error_list;
+    }
+}
+
+/// Part-of-speech taggers (`TaggerI`, sequential backoff, Brill, HMM + `MutableProbDist`, TnT,
+/// `PerceptronTagger`), stateless tagset mapping, and 3-tier `pos_tag`/`pos_tag_sents`.
+pub mod tag {
+    // DD:DQ-110 — Explicitly re-export layer-4 tag module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::limits::{
+        DEFAULT_MAX_BACKOFF_DEPTH, DEFAULT_MAX_HMM_STATES, DEFAULT_MAX_RULES,
+        DEFAULT_MAX_TAG_SENTENCE_LEN, DEFAULT_MAX_TEMPLATES, DEFAULT_MAX_TNT_BEAM, NlpLimits,
+    };
+    pub use nltk_nlp::tag::{
+        AMBIGUITY_THRESHOLD, AffixTagger, AveragedPerceptron, BackoffTagger, BigramTagger,
+        BrillTagger, BrillTaggerTrainer, BrillTrainConfig, BrillTrainStats,
+        ClassifierBasedPOSTagger, ClassifierBasedTagger, DEFAULT_AFFIX_LENGTH,
+        DEFAULT_BRILL_MAX_RULES, DEFAULT_BRILL_MIN_SCORE, DEFAULT_CONTEXT_CUTOFF,
+        DEFAULT_HMM_BAUM_WELCH_MAX_ITER, DEFAULT_HMM_CONVERGENCE_LOGPROB,
+        DEFAULT_HMM_LIDSTONE_GAMMA, DEFAULT_HMM_SEED, DEFAULT_MIN_STEM_LENGTH,
+        DEFAULT_PERCEPTRON_ITERATIONS, DEFAULT_PERCEPTRON_LANG, DEFAULT_PERCEPTRON_SEED,
+        DEFAULT_PERCEPTRON_TAGGER_NAME, DEFAULT_SENT_MARKS, DEFAULT_TNT_BEAM,
+        DEFAULT_TNT_MAX_SUFFIX_LEN, DEFAULT_TNT_SUFFIX_MAX_FREQ, DEFAULT_UNKNOWN_TAG,
+        DefaultTagger, END_TOKENS, FREQUENCY_THRESHOLD, FeatureDetector, HiddenMarkovModelTagger,
+        HiddenMarkovModelTrainer, HmmBaumWelchConfig, MutableProbDist, NgramContext, NgramTagger,
+        PerceptronModelFiles, PerceptronTagger, PerceptronTrainConfig, RegexpTagger, START_TOKENS,
+        SUPPORTED_POS_TAG_LANGUAGES, TNT_UNKNOWN_TAG, TagMetrics, TaggedToken, TaggerI,
+        TagsetMapping, TnT, TnTConfig, TrigramTagger, UNIVERSAL_TAGS, UNIVERSAL_UNKNOWN_TAG,
+        UnigramTagger, basic_sent_chop, brill24, fntbl37, map_tag, map_tag_with,
+        map_tag_with_finder, nltkdemo18, nltkdemo18plus, pos_tag, pos_tag_sents,
+        pos_tag_sents_with, pos_tag_sents_with_finder, pos_tag_with, pos_tag_with_finder,
+        str2tuple, tuple2str, untag, untag_refs,
+    };
+
+    /// Core tagger interface (`TaggerI`) and per-tag metrics (`TagMetrics`).
+    pub mod api {
+        pub use nltk_nlp::tag::api::{TagMetrics, TaggedToken, TaggerI};
+    }
+
+    /// Tagging utilities (`str2tuple`, `tuple2str`, `untag`, `untag_refs`).
+    pub mod util {
+        pub use nltk_nlp::tag::util::{str2tuple, tuple2str, untag, untag_refs};
+    }
+
+    /// Stateless POS tagset mapping (`TagsetMapping`, `map_tag*`).
+    pub mod mapping {
+        pub use nltk_nlp::tag::mapping::{
+            DEFAULT_UNKNOWN_TAG, TagsetMapping, UNIVERSAL_TAGS, UNIVERSAL_UNKNOWN_TAG, map_tag,
+            map_tag_with, map_tag_with_finder,
+        };
+    }
+
+    /// Sequential backoff and classifier-based taggers.
+    pub mod sequential {
+        pub use nltk_nlp::tag::sequential::{
+            AffixTagger, BackoffTagger, BigramTagger, ClassifierBasedPOSTagger,
+            ClassifierBasedTagger, DEFAULT_AFFIX_LENGTH, DEFAULT_CONTEXT_CUTOFF,
+            DEFAULT_MIN_STEM_LENGTH, DefaultTagger, FeatureDetector, NgramContext, NgramTagger,
+            RegexpTagger, TrigramTagger, UnigramTagger,
+        };
+    }
+
+    /// Brill transformational tagger and built-in template presets.
+    pub mod brill {
+        pub use nltk_nlp::tag::brill::{
+            BrillTagger, BrillTrainStats, brill24, fntbl37, nltkdemo18, nltkdemo18plus,
+        };
+    }
+
+    /// Deterministic fast Brill tagger trainer (`BrillTaggerTrainer`, `BrillTrainConfig`).
+    pub mod brill_trainer {
+        pub use nltk_nlp::tag::brill_trainer::{
+            BrillTaggerTrainer, BrillTrainConfig, DEFAULT_BRILL_MAX_RULES, DEFAULT_BRILL_MIN_SCORE,
+        };
+    }
+
+    /// Hidden Markov Model tagger, trainer, and recovered `MutableProbDist`.
+    pub mod hmm {
+        pub use nltk_nlp::tag::hmm::{
+            DEFAULT_HMM_BAUM_WELCH_MAX_ITER, DEFAULT_HMM_CONVERGENCE_LOGPROB,
+            DEFAULT_HMM_LIDSTONE_GAMMA, DEFAULT_HMM_SEED, HiddenMarkovModelTagger,
+            HiddenMarkovModelTrainer, HmmBaumWelchConfig, MutableProbDist,
+        };
+    }
+
+    /// Brants (2000) Trigrams'n'Tags (`TnT`) statistical POS tagger.
+    pub mod tnt {
+        pub use nltk_nlp::tag::tnt::{
+            DEFAULT_SENT_MARKS, DEFAULT_TNT_BEAM, DEFAULT_TNT_MAX_SUFFIX_LEN,
+            DEFAULT_TNT_SUFFIX_MAX_FREQ, TNT_UNKNOWN_TAG, TnT, TnTConfig, basic_sent_chop,
+        };
+    }
+
+    /// Averaged Perceptron POS tagger and non-pickle JSON parameter codecs.
+    pub mod perceptron {
+        pub use nltk_nlp::tag::perceptron::{
+            AMBIGUITY_THRESHOLD, AveragedPerceptron, DEFAULT_PERCEPTRON_ITERATIONS,
+            DEFAULT_PERCEPTRON_LANG, DEFAULT_PERCEPTRON_SEED, DEFAULT_PERCEPTRON_TAGGER_NAME,
+            END_TOKENS, FREQUENCY_THRESHOLD, PerceptronModelFiles, PerceptronTagger,
+            PerceptronTrainConfig, START_TOKENS,
         };
     }
 }

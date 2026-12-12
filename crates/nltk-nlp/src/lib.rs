@@ -1,4 +1,5 @@
-//! Layer-4 NLP algorithms for classification, clustering, and n-gram language modeling.
+//! Layer-4 NLP algorithms for classification, clustering, n-gram language modeling,
+//! transformation-based learning (`tbl`), and part-of-speech tagging (`tag`).
 //!
 //! All algorithms are implemented in pure safe Rust (`#![deny(unsafe_code)]`) with
 //! deterministic data structures (`BTreeMap`, `BTreeSet`), explicit seeded PRNG (`SplitMix64`),
@@ -13,3 +14,5 @@ pub mod cluster;
 pub mod limits;
 pub mod lm;
 mod rng;
+pub mod tag;
+pub mod tbl;

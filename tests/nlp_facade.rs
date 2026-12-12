@@ -1,7 +1,8 @@
-//! End-to-end integration tests for the top-level `nltk` facade (`classify`, `cluster`, `lm`).
+//! End-to-end integration tests for the top-level `nltk` facade (`classify`, `cluster`, `lm`, `tbl`, `tag`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use nltk::classify::{
     BinaryMaxentFeatureEncoding, FeatureSet, FeatureValue, MaxentAlgorithm, MaxentDecoder,
@@ -20,9 +21,13 @@ use nltk::lm::{
 use nltk::pathsec::SafeRoot;
 use nltk::probability::ProbDistI;
 use nltk::{
-    ClassifierI, ClusterI, ConditionalExponentialClassifier, DecisionTreeClassifier, EMClusterer,
-    FreqDist, GAAClusterer, KMeansClusterer, MaxentClassifier, NaiveBayesClassifier, NltkError,
-    PositiveNaiveBayesClassifier, TextCat,
+    AffixTagger, BigramTagger, BrillTagger, BrillTaggerTrainer, ClassifierBasedPOSTagger,
+    ClassifierBasedTagger, ClassifierI, ClusterI, ConditionalExponentialClassifier,
+    DecisionTreeClassifier, DefaultTagger, EMClusterer, FreqDist, GAAClusterer,
+    HiddenMarkovModelTagger, HiddenMarkovModelTrainer, KMeansClusterer, MaxentClassifier,
+    MultiClassifierI, NaiveBayesClassifier, NgramTagger, NltkError, PerceptronTagger,
+    PositiveNaiveBayesClassifier, RegexpTagger, TaggerI, TextCat, TnT, TrigramTagger,
+    UnigramTagger, map_tag, pos_tag, pos_tag_sents, str2tuple, tuple2str, untag,
 };
 
 fn build_abc(a: Option<i64>, b: i64, c: i64) -> FeatureSet {
@@ -276,4 +281,151 @@ fn lm_facade_seven_models_and_seeded_generation() {
     let mut counter = NgramCounter::with_max_distinct_ngrams(3).unwrap();
     let too_many: Vec<Vec<String>> = (0..5).map(|i| vec![format!("t{i}")]).collect();
     assert!(counter.update(&[too_many]).is_err());
+}
+
+#[test]
+fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
+    // Verify root convenience re-exports compile and resolve cleanly without collisions.
+    let _ = (
+        std::any::type_name::<dyn MultiClassifierI<String>>(),
+        std::any::type_name::<NgramTagger>(),
+        std::any::type_name::<ClassifierBasedTagger>(),
+        std::any::type_name::<BrillTagger>(),
+        pos_tag as fn(&[&str], Option<&str>, &str) -> nltk::Result<Vec<(String, String)>>,
+        pos_tag_sents
+            as fn(&[&[&str]], Option<&str>, &str) -> nltk::Result<Vec<Vec<(String, String)>>>,
+        map_tag as fn(&str, &str, &str) -> nltk::Result<String>,
+    );
+
+    assert_eq!(
+        str2tuple("bird/NN", "/"),
+        ("bird".to_owned(), Some("NN".to_owned()))
+    );
+    assert_eq!(tuple2str("bird", Some("NN"), "/").unwrap(), "bird/NN");
+
+    let mk = |pairs: &[(&str, &str)]| -> Vec<(String, Option<String>)> {
+        pairs
+            .iter()
+            .map(|(w, t)| ((*w).to_owned(), Some((*t).to_owned())))
+            .collect()
+    };
+    let train = vec![
+        mk(&[
+            ("the", "DT"),
+            ("dog", "NN"),
+            ("can", "MD"),
+            ("run", "VB"),
+            (".", "."),
+        ]),
+        mk(&[
+            ("the", "DT"),
+            ("cat", "NN"),
+            ("can", "MD"),
+            ("jump", "VB"),
+            (".", "."),
+        ]),
+        mk(&[
+            ("a", "DT"),
+            ("fox", "NN"),
+            ("to", "TO"),
+            ("run", "VB"),
+            (".", "."),
+        ]),
+        mk(&[
+            ("a", "DT"),
+            ("bird", "NN"),
+            ("to", "TO"),
+            ("fly", "VB"),
+            (".", "."),
+        ]),
+    ];
+    assert_eq!(untag(&train[0]), vec!["the", "dog", "can", "run", "."]);
+
+    // 1. Sequential backoff chain via root re-exports.
+    let def = Arc::new(DefaultTagger::new("NN"));
+    let re_t = Arc::new(
+        RegexpTagger::new(
+            vec![
+                (r"^(the|a)$".to_owned(), "DT".to_owned()),
+                (r"^\.$".to_owned(), ".".to_owned()),
+            ],
+            Some(def),
+        )
+        .unwrap(),
+    );
+    let aff = Arc::new(AffixTagger::train(&train, Some(re_t.clone())).unwrap());
+    let uni = Arc::new(UnigramTagger::train(&train, Some(aff), 0).unwrap());
+    let bi = Arc::new(BigramTagger::train(&train, Some(uni), 0).unwrap());
+    let tri = TrigramTagger::train(&train, Some(bi), 0).unwrap();
+    assert!((tri.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
+
+    // 2. ClassifierBasedPOSTagger via root re-export.
+    let cb = ClassifierBasedPOSTagger::train(&train, None, None).unwrap();
+    assert!(cb.accuracy(&train).unwrap() >= 0.8);
+
+    // 3. TBL + BrillTaggerTrainer via nltk::tbl and crate root.
+    let f_prev_pos = nltk::tbl::Feature::pos(vec![-1]).unwrap();
+    let tpl = nltk::tbl::Template::new(vec![f_prev_pos]).unwrap();
+    assert_eq!(nltk::tag::brill24().len(), 24);
+    let trainer = BrillTaggerTrainer::new(re_t, vec![tpl]).unwrap();
+    let brill = trainer.train(&train).unwrap();
+    assert!(brill.accuracy(&train).unwrap() >= 0.8);
+    let rule_str = brill.rules()[0].format(nltk::tbl::RuleFormat::Str);
+    assert!(rule_str.contains("->"));
+    let errs = nltk::tbl::error_list(&train, &train).unwrap();
+    assert_eq!(errs.len(), 1);
+
+    // 4. HMM + MutableProbDist via crate root and nltk::tag::hmm.
+    let hmm = HiddenMarkovModelTagger::train(&train).unwrap();
+    assert!((hmm.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
+    let hmm_trainer = HiddenMarkovModelTrainer::default();
+    let hmm_sup = hmm_trainer.train_supervised(&train).unwrap();
+    assert!((hmm_sup.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
+    let mut mpd =
+        nltk::tag::MutableProbDist::from_prob_dist(hmm.priors().as_ref(), hmm.states(), true)
+            .unwrap();
+    assert!(mpd.max().is_some());
+    mpd.update(&"DT".to_owned(), 0.99, false).unwrap();
+    assert_eq!(mpd.max(), Some(&"DT".to_owned()));
+
+    // 5. TnT via crate root.
+    let mut tnt = TnT::new();
+    tnt.train(&train).unwrap();
+    assert!((tnt.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
+
+    // 6. PerceptronTagger + Tier 1 pos_tag_with via facade.
+    let p_cfg = nltk::tag::PerceptronTrainConfig::new()
+        .with_nr_iter(5)
+        .with_seed(11);
+    let pt = PerceptronTagger::train(&train, &p_cfg).unwrap();
+    let tagged_sent =
+        nltk::tag::pos_tag_with(&pt, &["the", "dog", "can", "run", "."], "eng", None).unwrap();
+    assert_eq!(tagged_sent.len(), 5);
+
+    // 7. Conditional live golden parity against local nltk_data packages.
+    let packages =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
+    if packages.is_dir() {
+        let finder = DataFinder::new(vec![packages]);
+        if finder
+            .find("taggers/averaged_perceptron_tagger_eng/averaged_perceptron_tagger_eng.classes.json")
+            .is_ok()
+            && finder.find("taggers/universal_tagset/en-ptb.map").is_ok()
+        {
+            let tokens = [
+                "John", "'s", "big", "idea", "is", "n't", "all", "that", "bad", ".",
+            ];
+            let univ =
+                nltk::tag::pos_tag_with_finder(&finder, &tokens, Some("universal"), "eng").unwrap();
+            let tags: Vec<&str> = univ.iter().map(|(_, t)| t.as_str()).collect();
+            assert_eq!(
+                tags,
+                vec!["NOUN", "PRT", "ADJ", "NOUN", "VERB", "ADV", "DET", "DET", "ADJ", "."]
+            );
+            assert_eq!(
+                nltk::tag::map_tag_with_finder(&finder, "en-ptb", "universal", "VBZ").unwrap(),
+                "VERB"
+            );
+        }
+    }
 }
