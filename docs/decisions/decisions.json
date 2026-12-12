@@ -1119,6 +1119,41 @@
         "tests/corpus_facade.rs"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-82",
+      "title": "corpus-1 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "corpus-1",
+      "decision": "corpus-1 STOP-0에서 현행 nltk-infra 원문과 로컬 ../nltk-original/nltk/·../nltk-original/nltk_data/packages/corpora/ 실물 패키지를 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) 신규 외부 크레이트 0건 정책을 유지하고, CorpusEncoding에 Utf8, Ascii, Latin1, Windows1252, Iso8859_2, Iso8859_15, Utf16Le, Utf16Be, EucJp 9종을 순수 안전 Rust(#![deny(unsafe_code)])로 구현한다. Iso8859_2·Iso8859_15는 128항목 정적 매핑 테이블로, EucJp는 jis0208.rs의 표준 JIS X 0208 94×94 정적 u16 매핑 테이블과 SS2(0x8E) 반각 가타카나 수식으로 구현하여 knbc.zip 4,186개 파일 전량을 외부 의존성 없이 디코딩한다. (2) nltk_infra::archive::DEFAULT_MAX_ARCHIVE_ENTRIES = 10_000은 하위 호환을 위해 유지하되, CorpusLimits::default()의 기본 상한을 DEFAULT_CORPUS_MAX_FILES = 20_000, DEFAULT_CORPUS_MAX_FILE_BYTES = 64 * 1024 * 1024, DEFAULT_CORPUS_MAX_LINE_BYTES = 1024 * 1024, DEFAULT_CORPUS_MAX_XML_BYTES = 8 * 1024 * 1024, DEFAULT_CORPUS_MAX_XML_DEPTH = 32, archive_limits = ArchiveLimits::default().with_max_entries(20_000)으로 확정하여 10,794개 엔트리를 가진 reuters.zip을 기본 설정으로 적재하고 64 MiB 초과 초대형 파일(twitter_samples/tweets.20150430-223406.json 등)은 호출자가 빌더로 상향할 수 있게 한다. 또한 CorpusRoot::open(finder, resource_name)은 resource_name과 말미 '/' 형태를 순차 조회해 디렉토리와 .zip 내부 루트 자동 폴백을 투명하게 지원하며, 이를 위해 nltk-infra에 list_dir_files·list_zip_files, BoundedRegex::capture_group, jsontags::parse_json_str를 보강한다. (3) PlaintextOptions::sent_tokenizer 기본값은 None으로 두고 sents_with/paras_with·with_sent_tokenizer 오프라인 주입과 sents_with_finder/paras_with_finder 탐색기 주입을 제공한다. sent_tokenizer가 None인 상태에서 sents()/paras() 호출 시 전역 가변 캐시나 무음 폴백 없이 DataFinder::from_env()로 영어 punkt_tab 적재를 시도하고 미설치 시 NltkError::Lookup을 반환한다. (4) 핵심 10개 계열 외에 외부 의존성 0건의 보조 순수 리더 6종(StopwordsCorpusReader [내장 english-extended 및 curly_variants U+2019 변형 포함, hf 경로 제외], SwadeshCorpusReader, OpinionLexiconCorpusReader, CategorizedSentencesCorpusReader, StringCategoryCorpusReader, TwitterCorpusReader [로컬 JSONL 전용 — nltk_infra::jsontags::JsonValue + TweetTokenizer, 네트워크 클라이언트 배제])을 corpus-1에 포함하고, AlignedCorpusReader·UdhrCorpusReader·MarkdownCorpusReader·TimitCorpusReader·ToolboxCorpusReader 및 단일 특수 코퍼스 리더군은 제외한다. (5) nltk_infra::xml을 공개 모듈로 승격(최상위 src/lib.rs 미노출)하고 XmlParseConfig(Default + with_max_bytes/with_max_depth), XmlNode::{Element(XmlElement), Text(String)}, XmlElement::nodes·children_elements()·text_nodes()·text_content()·find_all(path)·find(path)(슬래시 경로 및 * 와일드카드 지원)를 보강하되, <!DOCTYPE·<!ENTITY·<!ELEMENT·<!ATTLIST·비표준 엔티티·크기·깊이 초과의 SecurityErrorKind::UnsafeXml 전면 차단 정책을 유지한다. (6) BracketParseCorpusReader는 원본의 stderr 침묵 평탄 복구를 배제하고 파싱 오류 시 Err(NltkError::Domain { module: \"corpus\", .. })를 엄격 전파하며 #[non_exhaustive] pub enum DetectBlocks { UnindentedParen, SExpr, Blankline }과 comment_char를 지원한다. KNBCorpusReader는 parsed_sents()(Result<Vec<Tree<String, String>>>, morphs2str 커스터마이즈)와 dependency_graphs()(Result<Vec<DependencyGraph>>)를 병행 제공한다. 무전역 2계층 코퍼스 로더는 22종(stopwords, words, names, cmudict, brown, gutenberg, reuters, movie_reviews, treebank, treebank_chunk, treebank_raw, conll2000, conll2002, dependency_treebank, shakespeare, knbc, swadesh, opinion_lexicon, sentence_polarity, subjectivity, qc, twitter_samples — 총 44개 함수)으로 확정한다. 부정 전방 탐색 (?!...) 대신 FileIdSpec(명시 목록·BoundedRegex·Filtered[exclude_dotfiles/exclude_readme])을 지원하고, treebank_chunk 문장 분할은 순수 Rust 선형 스캐너(TreebankTagged)로 구현한다.",
+      "rationale": "corpus-1 STOP-0 원본 실측에서 확정된 순수 9종 문자 인코딩(EUC-JP 포함), CorpusLimits 기본 상한 및 .zip 디렉토리 폴백, Plaintext 오프라인 무폴백 규약, 보조 순수 리더 6종 경계, nltk_infra::xml 혼합 콘텐츠·경로 탐색 확장, 그리고 BracketParse 엄격 오류·KNBC 병행 모델·22종 무전역 로더·선형 필터 규약을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 corpus-1을 공식 종결하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/lib.rs",
+        "crates/nltk-infra/src/xml.rs",
+        "crates/nltk-infra/src/archive.rs",
+        "crates/nltk-infra/src/data.rs",
+        "crates/nltk-infra/src/redos.rs",
+        "crates/nltk-infra/src/jsontags.rs",
+        "crates/nltk-corpus/src/encoding.rs",
+        "crates/nltk-corpus/src/jis0208.rs",
+        "crates/nltk-corpus/src/limits.rs",
+        "crates/nltk-corpus/src/loaders.rs",
+        "crates/nltk-corpus/src/reader/api.rs",
+        "crates/nltk-corpus/src/reader/plaintext.rs",
+        "crates/nltk-corpus/src/reader/wordlist.rs",
+        "crates/nltk-corpus/src/reader/chunked.rs",
+        "crates/nltk-corpus/src/reader/bracket_parse.rs",
+        "crates/nltk-corpus/src/reader/knbc.rs",
+        "crates/nltk-corpus/src/reader/xmldocs.rs",
+        "crates/nltk-corpus/src/reader/opinion_lexicon.rs",
+        "crates/nltk-corpus/src/reader/categorized_sents.rs",
+        "crates/nltk-corpus/src/reader/string_category.rs",
+        "crates/nltk-corpus/src/reader/twitter.rs",
+        "src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
