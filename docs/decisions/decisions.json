@@ -1527,7 +1527,7 @@
       "title": "nltk_nlp::tag::perceptron 비피클 로더(averaged_perceptron_tagger_<lang>) 및 외부 태거 래퍼(CRFTagger 포함) O-1 제외 경계",
       "status": "active",
       "phase": "nlp-2",
-      "decision": "nltk_nlp::tag::perceptron에 BTreeMap 기반 결정론적 AveragedPerceptron(동률 시 클래스 사전순 최솟값, 학습 셔플은 명시적 seed: u64 기반 SplitMix64)과 PerceptronTagger를 구현한다. rej:pickle-deserialization 원칙에 따라 레거시 .pickle 모델 역직렬화는 배제하고 NLTK 3.9+ 비피클 JSON 테이블 포맷(taggers/averaged_perceptron_tagger_<lang>/)의 3계층 무전역 로더(from_model_files, load(&DataFinder, lang) [단일 세그먼트 언어명 경로 탈출 사전 차단], from_env(lang)) 및 SafeRoot 저장 코덱을 제공한다. 외부 python-crfsuite C++ 바인딩 래퍼인 CRFTagger와 외부 바이너리 태거 래퍼(StanfordPOSTagger, HunposTagger, SennaTagger)는 모두 O-1 조건부 이연으로 유지한다.",
+      "decision": "nltk_nlp::tag::perceptron에 BTreeMap 기반 결정론적 AveragedPerceptron(동률 시 클래스 사전순 최솟값, 학습 셔플은 명시적 seed: u64 기반 SplitMix64)과 PerceptronTagger를 구현한다. rej:pickle-deserialization 원칙에 따라 레거시 .pickle 모델 역직렬화는 배제하고 NLTK 3.9+ 비피클 JSON 테이블 포맷(taggers/averaged_perceptron_tagger_<lang>/)의 3계층 무전역 로더(from_model_files, load(&DataFinder, lang) [단일 세그먼트 언어명 경로 탈출 사전 차단], from_env(lang)) 및 SafeRoot 저장 코덱을 제공한다. 외부 python-crfsuite C++ 바인딩 래퍼인 CRFTagger와 외부 바이너리 태거 래퍼(StanfordPOSTagger, HunposTagger, SennaTagger)는 모두 O-1 조건부 이연으로 유지한다. [nlp-2 STOP-0 실측 보강(DQ-111): AveragedPerceptron::predict의 점수 동률 처리는 실물 averaged_perceptron_tagger_eng.zip·rus.zip 및 Issue #2483 골든 패리티를 보장하기 위해 원본 perceptron.py:218과 동일한 (score, label) 사전순 최댓값(largest)으로 정합한다.]",
       "rationale": "rej:pickle-deserialization과 O-1 경계를 일관되게 유지하면서 NLTK 3.9+ 기본 품사 태거인 PerceptronTagger와 실물 비피클 모델 호환성을 확보하기 위함이다.",
       "affects": [
         "crates/nltk-nlp/src/tag/perceptron.rs"
@@ -1557,6 +1557,31 @@
       "affects": [
         "src/lib.rs",
         "tests/nlp_facade.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-111",
+      "title": "nlp-2 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "nlp-2",
+      "decision": "nlp-2 STOP-0에서 로컬 ../nltk-original/nltk/와 실물 ../nltk-original/nltk_data/packages/taggers/ 아카이브(universal_tagset.zip, averaged_perceptron_tagger_eng.zip, averaged_perceptron_tagger_rus.zip)를 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) TaggerI::tag(&self, tokens: &[&str]) -> Result<Vec<(String, Option<String>)>> 및 tag_sents(&self, sentences: &[&[&str]]) -> Result<Vec<Vec<(String, Option<String>)>>>로 nltk_corpus::reader::TaggedWord(Option<String>)와 완전 통일한다(백오프 미매칭 시 None). 항상 구체 태그를 반환하는 전용 진입점(PerceptronTagger::tag_tokens·tag_with_conf, pos_tag*, pos_tag_sents*)은 (String, String)(신뢰도 포함 시 (String, String, f64))을 반환하고 TaggerI 구현에서는 Some(tag)로 래핑한다. TaggerI::accuracy는 빈 gold에 Ok(0.0)을, TaggerI::confusion은 None 태그를 \"None\"으로 표기한 ConfusionMatrix<String>을, TaggerI::evaluate_per_tag(&self, gold, alpha)는 Result<BTreeMap<String, TagMetrics>>를 반환하며 표 포맷터 format_evaluate_per_tag를 병행 제공한다. (2) nltk_nlp::tbl에서 원본 전역 가변 Template.ALLTEMPLATES를 제거하고 Template을 명시적 id: String 보유 불변 값 타입으로 구현하며(BrillTaggerTrainer는 ID 미지정 템플릿에 0-기반 \"000\", \"001\", ...을 결정론적으로 부여), FeatureKind는 #[non_exhaustive] pub enum FeatureKind { Word, Pos }로, RuleFormat은 #[non_exhaustive] pub enum RuleFormat { Str, Repr, Verbose }로 정의한다. TagRule::format·format_str·비상호작용 2단계 일괄 치환 apply 및 UTF-8 안전 error_list를 제공하고, tag::brill에 내장 프리셋 4종(nltkdemo18, nltkdemo18plus, fntbl37, brill24) 전량을 포함한다. BrillTrainConfig 기본값은 max_rules = 200, min_score = 2, min_acc = None, deterministic = true(동률 시 RuleFormat::Repr 사전순 고정)로 두고 BrillTagger::format_template_statistics는 출력 부작용 없이 Result<String>을 반환한다. (3) TagsetMapping::from_tsv는 실물 ru-rnc.map의 행말 탭과 CRLF 줄바꿈을 수용하도록 각 줄에 .trim()을 먼저 적용한 뒤 '\\t' 2열 분리를 수행하고, target == \"universal\" 로드 시 12종 공식 Universal 태그 검증과 중복 fine 태그 거부(NltkError::Domain { module: \"tag\", .. })를 적용한다. target == \"universal\"에서 wsj -> en-ptb, brown -> en-brown 정규화와 원본 내장 \"ru-rnc-new\"(17개 항목, 미등록 \"X\")을 지원하고, source == target은 항등 매핑, 그 외 미등록 태그는 \"UNK\"(target == \"universal\"은 \"X\")를 반환한다. (4) MutableProbDist<T: Ord + Clone>은 원본 max()의 _sample_dict 인덱스 비교 버그를 교정해 실제 최대 확률 샘플(동률 시 사전순 최솟값)을 반환한다. HiddenMarkovModelTagger는 f32 캐시 없이 순수 Vec<f64> 로그 밑-2 연산으로 비터비·전향-후향·log_probability·probability·entropy·point_entropy·random_sample(seed, length)를 구현하며, HiddenMarkovModelTagger::train 기본 추정기는 Lidstone(0.1), HiddenMarkovModelTrainer::train_supervised 기본 추정기는 MLE, train_unsupervised(바움-웰치)는 명시적 seed: u64(SplitMix64) 초기화·convergence_logprob = 1e-6·출력 부작용 0건을 적용한다. TnT는 최신 원본 Brants(2000) 2차 HMM대로 _BOS/_EOS·삭제 보간 동률 균등 분배·내장 접미사 모델(빈도 <= 10, 길이 <= 10, 표본 표준편차 theta 연속 추상화 및 베이즈 역전)·선택적 unk 태거·N = 1000 빔 가지치기·C 대문자 플래그·segment 및 basic_sent_chop·미학습 \"Unk\" 폴백을 불변 &self 추론으로 구현한다. (5) PerceptronTagger는 원본 실측 14종 특징, normalize(!HYPHEN/!YEAR/!DIGITS/소문자), FREQUENCY_THRESHOLD = 20, AMBIGUITY_THRESHOLD = 0.97, START/END 패딩, nr_iter = 5, 빈 문자열 \"\" 안전 처리(Issue #2483), 단일 세그먼트 lang·tagger_name 경로 탈출 사전 차단(SecurityViolation(PathTraversal)) 및 SafeRoot 저장을 구현한다. AveragedPerceptron::predict 점수 동률 처리는 실물 averaged_perceptron_tagger_eng.zip·rus.zip 및 Issue #2483 골든 패리티를 보장하기 위해 원본 perceptron.py:218과 동일한 (score, label) 사전순 최댓값(largest)으로 정합한다(DQ-108 보강). pos_tag·pos_tag_sents는 \"eng\"(en-ptb)과 \"rus\"(ru-rnc-new, '=' 앞 접두사 추출) 2종을 지원하고 미지원 언어는 NltkError::InvalidArgument { param: \"lang\", .. }를 반환한다. (6) NlpLimits 확장 6종 기본 상수를 DEFAULT_MAX_RULES = 10_000, DEFAULT_MAX_TEMPLATES = 10_000, DEFAULT_MAX_TAG_SENTENCE_LEN = 10_000, DEFAULT_MAX_BACKOFF_DEPTH = 64, DEFAULT_MAX_HMM_STATES = 4_096, DEFAULT_MAX_TNT_BEAM = 100_000으로 확정한다.",
+      "rationale": "nlp-2 STOP-0 원본 실측에서 확정된 TaggerI Option<String> 통일, 전역 상태 없는 tbl 및 Brill 프리셋 4종, 실물 universal_tagset.zip 파싱 규약과 내장 ru-rnc-new, MutableProbDist 버그 교정과 HMM·TnT 수식, PerceptronTagger 14종 특징 및 (score, label) 사전순 최댓값 동률 정합, 그리고 NlpLimits 확장 6종 기본 상수를 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 nlp-2를 공식 종결하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/limits.rs",
+        "crates/nltk-nlp/src/tbl/feature.rs",
+        "crates/nltk-nlp/src/tbl/template.rs",
+        "crates/nltk-nlp/src/tbl/rule.rs",
+        "crates/nltk-nlp/src/tag/api.rs",
+        "crates/nltk-nlp/src/tag/mapping.rs",
+        "crates/nltk-nlp/src/tag/brill.rs",
+        "crates/nltk-nlp/src/tag/brill_trainer.rs",
+        "crates/nltk-nlp/src/tag/hmm.rs",
+        "crates/nltk-nlp/src/tag/tnt.rs",
+        "crates/nltk-nlp/src/tag/perceptron.rs",
+        "crates/nltk-nlp/src/tag/mod.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
       ],
       "supersedes": []
     }
