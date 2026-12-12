@@ -2119,6 +2119,31 @@
         "tests/semantics_facade.rs"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-149",
+      "title": "semantics-1 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "semantics-1",
+      "decision": "semantics-1 STOP-0에서 로컬 ../nltk-original/nltk/와 실물 ../nltk-original/nltk_data/packages/grammars/ 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) SemanticsLimits 8종 기본 상수를 DEFAULT_MAX_EVAL_DOMAIN_SIZE = 1_000, DEFAULT_MAX_DRS_DEPTH = 200, DEFAULT_MAX_COOPER_READINGS = 10_000, DEFAULT_MAX_GLUE_PREMISES = 64, DEFAULT_MAX_PROVER_DEPTH = 200, DEFAULT_MAX_PROVER_STEPS = 100_000, DEFAULT_MAX_CLAUSES = 10_000, DEFAULT_MAX_AGENDA_SIZE = 10_000으로 확정하고(전 항목 validate() >= 1 검증 및 with_* 빌더 제공), 원본 보안 패치 패리티 상수 3종(DEFAULT_MAX_SATISFY_OPERATIONS = 1_000_000 [CVE-2026-12840], DEFAULT_MAX_VALUATION_TUPLE_LEN = 1_024 [CVE-2026-12890], DEFAULT_MAX_ANAPHORA_OPERATIONS = 1_000_000 [CVE-2026-12873])을 병행 적용하며, crates/nltk-core는 무수정으로 유지한다. (2) sem::evaluate의 Model::evaluate·Model::satisfy는 논리 연결사 Undefined 전파에 원본 Python NLTK와 동일한 단락 평가(short-circuit) 규약을 적용하고, #[non_exhaustive] pub enum EvalValue는 Bool(bool), Undefined, Func(BTreeMap<String, EvalValue>) 3변형으로 구성하여 람다 식 특성 함수 평가를 무손실 표현한다(DQ-140 보강). (3) CooperStore는 FeatList 기반 from_featstruct(&FeatStruct)와 직접 생성자 new(core: Expression, store: Vec<Expression>)를 병행 제공하고 parse_with_bindops*는 FeatureParserI와 InstantiateVarsChart로 연결하며, FeatureValueConcat·FeatureValueSet이 필요한 실물 storage.fcfg·bindop.fcfg는 동결된 core-2 범위 밖으로 유지한다. sem::util::read_sents는 GHSA-8mgp-746c-j5xp 준수를 위해 read_sents_str, read_sents_from_root(&SafeRoot, rel_path), read_sents_with_finder(&DataFinder, resource_url) 3종으로 제공한다. (4) 외부 의존 0건의 순수 알고리즘 보조 모듈 sem::hole(HoleSemantics, Constraint, hole_readings*, 실물 hole.fcfg 패리티)과 sem::lfg(FStructure) 2종을 모두 semantics-1에 포함하여 최상위 파사드 nltk::sem::{hole, lfg, HoleSemantics, FStructure}로 명시적 재노출하고, 루트 편의 기호 14종 추가(누계 145종)는 DQ-148 원안을 유지한다. (5) sem::relextract는 태깅·비태깅 코퍼스를 모두 정적 타입화해 지원하는 #[non_exhaustive] pub enum RelDoc<'a> { Chunk(&'a ChunkTree), Tree(&'a Tree<String, String>), Ieer(&'a IeerDocument) } 및 #[non_exhaustive] pub enum RelCorpus { Ace, Conll2002, Ieer }를 제공하고, extract_rels의 pattern: Option<&BoundedRegex>는 시작 오프셋 0 매칭(None이면 전체 통과)을, rtuple·clause는 단일 인용부호 Python 스타일 이스케이프로 제어 문자를 완전 차단한다. (6) DiscourseTester는 model_builder: None일 때 check_consistency와 readings(filter=true)에서 주입된 Arc<dyn Prover>로 모순 증명(prover.prove(None, &assumptions))을 실행해 모순 증명 시 비일관(false), 미증명 시 일관(true)으로 판정한다(model_builder: Some(mb) 주입 시 mb.build_model(None, &assumptions)?.is_some() 우선). 또한 UniqueNamesProver는 자신이 감싸는 Arc<dyn Prover>에 위임하고, Glue·DrtGlue의 remove_duplicates도 선택적 Option<Arc<dyn Prover>>(기본 TableauProver)를 주입받아 외부 바이너리(O-1) 없이 순수 Rust로 전수 동작한다.",
+      "rationale": "semantics-1 STOP-0 원본 실측에서 확정된 SemanticsLimits·CVE 보안 패리티 상한, 3치 단락 평가 및 람다 EvalValue, CooperStore·read_sents 샌드박스, 순수 보조 모듈 hole·lfg 포함, relextract 정적 타입화·제어 문자 차단, 그리고 순수 Rust DiscourseTester·Nonmonotonic·Glue 증명기 위임 규약을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 semantics-1을 공식 종결·동결하기 위함이다.",
+      "affects": [
+        "crates/nltk-semantics/src/limits.rs",
+        "crates/nltk-semantics/src/sem/evaluate.rs",
+        "crates/nltk-semantics/src/sem/cooper_storage.rs",
+        "crates/nltk-semantics/src/sem/util.rs",
+        "crates/nltk-semantics/src/sem/drt.rs",
+        "crates/nltk-semantics/src/sem/glue.rs",
+        "crates/nltk-semantics/src/sem/relextract.rs",
+        "crates/nltk-semantics/src/sem/hole.rs",
+        "crates/nltk-semantics/src/sem/lfg.rs",
+        "crates/nltk-semantics/src/inference/discourse.rs",
+        "crates/nltk-semantics/src/inference/nonmonotonic.rs",
+        "src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
