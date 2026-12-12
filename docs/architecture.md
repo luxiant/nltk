@@ -1,6 +1,6 @@
 # NLTK Rust 아키텍처 문서
 
-이 문서는 Rust 기반 NLTK 워크스페이스의 설계 목표, 단방향 크레이트 계층 구조, 0계층 `nltk-infra`·1계층 `nltk-core`·2계층 `nltk-text`·3계층 `nltk-corpus`·4계층 `nltk-nlp`(10개 모듈군 완성 · `nlp-3` 구현 착지 완료, 종료 전사 대기) 모듈 경계, 보안 및 비피클 직렬화 모델, 그리고 거버넌스 및 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
+이 문서는 Rust 기반 NLTK 워크스페이스의 설계 목표, 단방향 크레이트 계층 구조, 0계층 `nltk-infra`·1계층 `nltk-core`·2계층 `nltk-text`·3계층 `nltk-corpus`·4계층 `nltk-nlp`(10개 모듈군 완성 · `nlp` 아크 공식 종결) 모듈 경계, 보안 및 비피클 직렬화 모델, 그리고 거버넌스 및 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
 
 ---
 
@@ -49,7 +49,7 @@ flowchart TD
     cli["nltk-cli (순수 Rust CLI · 향후 아크)"]
     sem["nltk-semantics (의미론·논리·추론 · 향후 아크)"]
     parse["nltk-parse (구문 분석 · 향후 아크)"]
-    nlp["nltk-nlp (4계층 10개 모듈군 완성 · nlp-3 착지 완료)"]
+    nlp["nltk-nlp (4계층 10개 모듈군 완성 · nlp 아크 공식 종결)"]
     corpus["nltk-corpus (3계층 코퍼스·어휘 자원 · corpus 아크 공식 종결)"]
     text["nltk-text (2계층 텍스트 처리 · text 아크 공식 종결)"]
     core["nltk-core (1계층 핵심 도메인 · core 아크 구현 완료)"]
@@ -82,7 +82,7 @@ flowchart TD
 | 1계층 | `crates/nltk-core` (`nltk-core`) | `probability`(`FreqDist`, `ConditionalFreqDist`, 핵심 9종 추정기), `tree`(`Tree`, `ImmutableTree`, `ProbabilisticTree`, `ParentedView`, 비재귀 파서, `treetransforms`, `Tree::productions`), `dependency`(`DependencyGraph`, CoNLL, 순환 방어), `logic`(1차 술어 논리·람다 계산 AST, 알파 동치, 베타 축약 상한 방어, 단순 타입 검사, `LogicDecoder`), `featstruct`(아레나 그래프 `FeatStruct`/`FeatDict`/`FeatList`, 재진입·순환 탐지, `Bindings`, 단일화·포섭·FVM), `grammar`(`CFG`, CNF, `PCFG`, `induce_pcfg`, `FeatureGrammar`, `DependencyGrammar`, `ProbabilisticDependencyGrammar`, 문법 `ResourceDecoder` 4종) (**`core` 아크 6개 모듈 구현 완료**) |
 | 2계층 | `crates/nltk-text` (`nltk-text`) | `tokenize`(표준 토크나이저군 17종, `Punkt`·`punkt_tab` `PunktDecoder`·3계층 `sent_tokenize`/`word_tokenize`), `stem`(`StemmerI`, `Porter` 3종 모드, `Snowball` 16개 언어, `Lancaster`, `Regexp`, `ISRI`, `RSLP`, `Cistem`, `ARLSTem`, `ARLSTem2`), `metrics`(`distance`, `scores`, 스파스 `ConfusionMatrix`, `AnnotationTask`, `segmentation`, `spearman`, `paice`, `association` 3종 척도군 및 순수 Rust `fisher`), `collocations`(`Bigram`/`Trigram`/`Quadgram` 탐색기 3종) (**`text` 아크 4개 모듈 공식 종결**) |
 | 3계층 | `crates/nltk-corpus` (`nltk-corpus`) | 순수 Rust 9종 문자 인코딩(JIS X 0208 `EucJp` 포함), `CorpusLimits`·`WordNetLimits`, `CorpusRoot`·`CorpusReader`·`CategorizedCorpusReader`·`CorpusBlockIter`/`CorpusView`, 표준 핵심 10개 계열 + 보조 6종 순수 코퍼스 리더, WordNet 3.0/3.1·`omw-1.4`·`morphy`·유사도 6종·`WordNetICCorpusReader`·`WordNetLemmatizer`, 구조화 어휘·의미역 자원 6종(`SentiWordNet`, `PropBank`, `NomBank`, `VerbNet`, `FrameNet`, `SemCor`), 무전역 2계층 로더 32종·64개 함수 (**`corpus` 아크 공식 종결**) |
-| 4계층 | `crates/nltk-nlp` (`nltk-nlp`) | `limits`·`rng`(`NlpLimits` 21종 상수·`SplitMix64`), `classify`(`FiniteF64`·`FeatureValue`/`FeatureSet`·`ClassifierI`/`MultiClassifierI`·`NaiveBayes`·`DecisionTree`·`Maxent` [GIS/IIS·`MaxentEncoder`/`MaxentDecoder` 회수]·`ConditionalExponential`·`PositiveNaiveBayes`·`TextCat` 3계층 무전역 로더·`classify::util`), `cluster`(`ClusterI`·순수 Rust Jacobi SVD `VectorSpaceConfig`·`euclidean`/`cosine`·`Dendrogram`·`KMeans`·`GAAC`·`EM`), `lm`(`Vocabulary`·`NgramCounter`·`preprocessing`·`LanguageModel`·`smoothing` 3종·7종 언어 모델), `tbl`(`Feature`·`FeatureKind`·`Template`·`TagRule`·`RuleFormat`·`error_list`), `tag`(`TaggerI`·`util`·무전역 `TagsetMapping`/`map_tag*`·`BackoffTagger`·순차 태거 7종·`ClassifierBased*`·`Brill` 4종 프리셋/`BrillTaggerTrainer`·`HMM` 및 `MutableProbDist` 회수·Brants `TnT`·`PerceptronTagger` 비피클 JSON 로더·무전역 3계층 `pos_tag*`), `sentiment`(`VADER` 3계층 무전역 로더·`util`·`SentimentAnalyzer`), `wsd`(3계층 무전역 `lesk*`), `translate`(`AlignedSent`/`Alignment`·`phrase_based`·`IBMModel1`~`5`·`StackDecoder`·격리 `translate::metrics`·`bleu`/`nist`/`chrf`/`meteor` 및 보조 3종 `gleu`/`ribes`/`gale_church`), `text`(`Concordance*`·`ContextIndex`·`TokenSearcher`·`Text`·`TextCollection`), `tokenize` 이관 2종(`TextTilingTokenizer`, `NISTTokenizer`) (**4계층 10개 모듈군 완성 · 이전 아크 이관 5건 100% 회수 완료 · `nlp-3` 구현 착지 완료, 종료 전사 대기**) |
+| 4계층 | `crates/nltk-nlp` (`nltk-nlp`) | `limits`·`rng`(`NlpLimits` 21종 상수·`SplitMix64`), `classify`(`FiniteF64`·`FeatureValue`/`FeatureSet`·`ClassifierI`/`MultiClassifierI`·`NaiveBayes`·`DecisionTree`·`Maxent` [GIS/IIS·`MaxentEncoder`/`MaxentDecoder` 회수]·`ConditionalExponential`·`PositiveNaiveBayes`·`TextCat` 3계층 무전역 로더·`classify::util`), `cluster`(`ClusterI`·순수 Rust Jacobi SVD `VectorSpaceConfig`·`euclidean`/`cosine`·`Dendrogram`·`KMeans`·`GAAC`·`EM`), `lm`(`Vocabulary`·`NgramCounter`·`preprocessing`·`LanguageModel`·`smoothing` 3종·7종 언어 모델), `tbl`(`Feature`·`FeatureKind`·`Template`·`TagRule`·`RuleFormat`·`error_list`), `tag`(`TaggerI`·`util`·무전역 `TagsetMapping`/`map_tag*`·`BackoffTagger`·순차 태거 7종·`ClassifierBased*`·`Brill` 4종 프리셋/`BrillTaggerTrainer`·`HMM` 및 `MutableProbDist` 회수·Brants `TnT`·`PerceptronTagger` 비피클 JSON 로더·무전역 3계층 `pos_tag*`), `sentiment`(`VADER` 3계층 무전역 로더·`util`·`SentimentAnalyzer`), `wsd`(3계층 무전역 `lesk*`), `translate`(`AlignedSent`/`Alignment`·`phrase_based`·`IBMModel1`~`5`·`StackDecoder`·격리 `translate::metrics`·`bleu`/`nist`/`chrf`/`meteor` 및 보조 3종 `gleu`/`ribes`/`gale_church`), `text`(`Concordance*`·`ContextIndex`·`TokenSearcher`·`Text`·`TextCollection`), `tokenize` 이관 2종(`TextTilingTokenizer`, `NISTTokenizer`) (**4계층 10개 모듈군 완성 · 이전 아크 이관 5건 100% 회수 완료 · `nlp` 아크 공식 종결**) |
 | 5계층 | `crates/nltk-parse` | 차트·시프트-리듀스·의존 구문 분석기 (후속 `parse` 아크 예정) |
 | 6계층 | `crates/nltk-semantics` | 모델 평가(`Valuation`, `Model`), DRT, 정리 증명기 어댑터 (후속 `semantics` 아크 예정; 순수 `logic` 계층은 1계층 `nltk-core`에 선행 배치) |
 | 7계층 | `crates/nltk-cli` | 순수 Rust 명령행 인터페이스 및 실제 `nltk download` CLI (`O-3` 재개 시점) |
@@ -209,7 +209,7 @@ flowchart LR
 - **최상위 `nltk` 파사드 2차 통합 (`DQ-81`, `DQ-90`, `rej:wildcard-reexport`)**: `src/lib.rs`에 `pub mod corpus`(직하 무전역 2계층 로더 32종·64개 함수, `pub mod wordnet`, `pub mod reader` 전 기호 명시적 `pub use`), `pub mod stem::WordNetLemmatizer`, 그리고 루트(`nltk::WordNetLemmatizer` 1종 추가, `corpus` 종결 시점 누계 60종)를 와일드카드 0건·이름 충돌 0건으로 통합했습니다. 개별 코퍼스 리더는 원본 `nltk/__init__.py`와 동일하게 루트(`nltk::*`)에 중복 노출하지 않습니다.
 - **이관 및 범위 밖 경계 (`DQ-80`, `DQ-89`, `DQ-118`)**: 코퍼스 의존 토크나이저 2종(`TextTilingTokenizer`, `NISTTokenizer`)은 `nltk-corpus`에 혼재시키지 않고 4계층 `crates/nltk-nlp`로 일괄 이관하여 `nlp-3`에서 구현과 최상위 `nltk::tokenize` 재노출을 완료했습니다. 외부 데이터베이스·특수 포맷 의존 리더(`PanLex`, `Aligned`, `Udhr`, `Markdown`, `Timit`, `Toolbox` 등)는 `corpus` 아크 범위 밖으로 유지합니다.
 
-### 3.7 4계층 `nltk-nlp` 전체 10개 모듈군 완성 구조 (`nlp-1`~`nlp-3` 구현 착지 완료, `DQ-92`~`DQ-119`)
+### 3.7 4계층 `nltk-nlp` 전체 10개 모듈군 완성 구조 (`nlp` 아크 공식 종결, `DQ-92`~`DQ-120`)
 
 `crates/nltk-nlp`는 루트 워크스페이스의 7번째 멤버(`nltk`, `nltk-nlp`, `nltk-corpus`, `nltk-text`, `nltk-core`, `nltk-infra`, `xtask`)로 편성되어 `nltk -> nltk-nlp -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra` 단방향 DAG를 고정합니다. `nlp-1`, `nlp-2`, `nlp-3` 전 구간에서 신규 외부 크레이트를 0건 도입(`DQ-93`, `DQ-102`, `DQ-112`)하며, `#![deny(unsafe_code)]`와 `[lints] workspace = true` 아래 모든 분류기·클러스터러·언어 모델·TBL·품사 태거·감성 분석기·WSD·기계 번역 정렬/평가·텍스트 분석기·이관 토크나이저가 `Send + Sync` 및 완전 결정론(`BTreeMap`/`BTreeSet`·명시적 시드 `SplitMix64`)을 만족합니다.
 
@@ -227,7 +227,7 @@ flowchart LR
 | `text` | `ConcordanceLine`, `ConcordanceIndex`, `ContextIndex`, `TokenSearcher`, `Text`, `TextCollection` | `max_concordance_tokens` 상한, `BoundedRegex` 기반 `TokenSearcher`, `SplitMix64` 시드 `Text::generate`, 표준 출력 부작용 제거(구조화 결과·포맷 문자열 반환), `TextCollection::tf` 빈 문서 `InvalidArgument` 거부, GUI `dispersion_plot`/`plot` 제외 |
 | `tokenize` (코퍼스 의존 이관 2종: `texttiling`, `nist`) | `TextTilingConfig`·`SmoothingWindow`·`TextTilingDemoOutput`·`TextTilingTokenizer`, `NISTTokenizer` | `DQ-59`/`DQ-80` 이관 토크나이저 2종 회수, `TextTilingTokenizer` 순수 Rust 평활화·`SmoothingWindow` 정적 화이트리스트·`TokenizerI::tokenize`/`tokenize_demo` 분리·무전역 3계층 불용어(실물 `stopwords.zip` 패리티), `NISTTokenizer` 정본 경로 `misc/perluniprops` 로더 및 `([^\p{N}\s])(\p{P})`·`(\p{P})([^\p{N}\s])` 오프라인 정합(실물 `misc/perluniprops.zip` 4종 독테스트 패리티) |
 
-- **이전 아크 이관 5건 100% 회수 완료 (`F-1`, `DQ-92`~`DQ-119`)**:
+- **이전 아크 이관 5건 100% 회수 완료 (`F-1`, `DQ-92`~`DQ-120`)**:
   1. `DQ-10`/`DQ-15` 이관: `nltk_nlp::text` (`ConcordanceLine`, `ConcordanceIndex`, `ContextIndex`, `TokenSearcher`, `Text`, `TextCollection`) 구현 완료.
   2. `DQ-26` 이관: `nltk_nlp::classify::maxent` (`MaxentEncoder`, `MaxentDecoder`, `MaxentTabFiles`, `load_maxent_params`, `save_maxent_params`) 구현 및 실물 Maxent 아카이브 호환 검증 완료.
   3. `DQ-40` 이관: `nltk_nlp::tag::hmm` (`MutableProbDist`, 원본 `max()` 버그 교정) 구현 완료.
@@ -269,7 +269,7 @@ flowchart LR
 
 ### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 129건(`F-1`~`F-3`, `DQ-1`~`DQ-119`, `O-1`~`O-3`, 기각 4종, `미전사분: 1` [`STOP-0` 사후 확정 6건의 `DQ-120` 신규 등재 및 `DQ-118` 보강 종료 전사 대기])이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 984건 검증, 전체 워크스페이스 테스트 226건 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 130건(`F-1`~`F-3`, `DQ-1`~`DQ-120`, `O-1`~`O-3`, 기각 4종, `미전사분: 0`)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 984건 검증, 전체 워크스페이스 테스트 226건 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
 
 ### 5.2 `cargo xtask ci` 5단계 품질 게이트
 
