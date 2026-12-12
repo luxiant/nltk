@@ -1948,6 +1948,31 @@
         "docs/architecture.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-137",
+      "title": "parse-2 STOP-0 원본 실측 세부 분기 6건 보강",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "parse-2 STOP-0에서 로컬 ../nltk-original/nltk/와 실물 ../nltk-original/nltk_data/packages/grammars/ 원본을 실측 대조한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) ParseLimits 4종 확장 기본 상수를 DEFAULT_MAX_UNIFY_STEPS = 100_000, DEFAULT_MAX_CCG_CAT_DEPTH = 256, DEFAULT_MAX_TGREP_PATTERN_LEN = 100_000, DEFAULT_MAX_TGREP_DEPTH = 50으로 확정하고(모두 validate() >= 1 검증 및 with_* 빌더 제공), CCG 단일 범주 문자열 길이 상한 DEFAULT_MAX_CCG_CAT_LEN = 100_000을 ccg/lexicon.rs 공개 상수로 병행 적용한다. (2) crates/nltk-core는 무수정으로 유지한다. 피처 파서군은 DQ-131 6종(FeatureChartParser, FeatureTopDownChartParser, FeatureBottomUpChartParser, FeatureBottomUpLeftCornerChartParser, FeatureLeftCornerChartParser [*type* 기반 FeatureLeftCornerTable 내부 계산·!is_nonempty() 거부], FeatureEarleyChartParser)과 증분 4종(FeatureIncrementalChartParser, FeatureIncrementalTopDown/BottomUp/BottomUpLeftCornerChartParser) 및 InstantiateVarsChart(차트 로컬 BTreeSet<Variable> 기반 @-변수 결정론 인스턴스화)를 구현한다. LoadedParser::Fcfg(FeatureEarleyChartParser)는 LoadedParser::parse에서 문자열 트리 브리지를 반환하고 LoadedParser::parse_features로 FeatureTree를 직접 노출한다. 실물 .fcfg 조건부 패리티 테스트는 현행 nltk-core가 지원하는 book_grammars/feat0.fcfg, book_grammars/feat1.fcfg, sample_grammars/sem0.fcfg, book_grammars/simple-sem.fcfg 4종으로 수행하며, FeatureValueConcat이 필요한 sql0.fcfg·storage.fcfg는 동결된 core-2 FeatStruct 범위 밖으로 명시한다. (3) ProbabilisticNonprojectiveDependencyParser를 정식 구조체로 구현하고 원본 호환 별칭 pub type ProbabilisticNonprojectiveParser = ProbabilisticNonprojectiveDependencyParser;를 병행 제공한다. ProbabilisticProjectiveDependencyParser는 crates/nltk-core 무수정 상태로 ProbabilisticDependencyGrammar와 내부 Eisner Model C 이벤트 빈도/품사 맵을 유지하며 파스 결과를 (prob desc, tree Ord asc)로 결정론 정렬(parse_with_scores 병행)한다. 투영 파서 기본 토큰 상한은 원본 CWE-407 기준 DEFAULT_PROJECTIVE_MAX_TOKENS = 500(명시적 with_limits 조절 가능)으로 설정한다. NaiveBayesDependencyScorer는 원본 deps 딕셔너리 키 조회 버그를 교정해 child.head == Some(head.address)로 양성 예제를 학습하고, NonprojectiveDependencyParser는 다중 루트 빈 결과 반환·순환 그래프 필터링·max_steps/max_parses 제한을 강제한다. (4) TransitionParser는 Table 3.2 14종 특징 템플릿과 ArcStandard/ArcEager 오라클을 원본 패리티로 구현하고, LEFTARC:<rel>/RIGHTARC:<rel>는 첫 ':'에서만 분리(nmod:poss 보존)하며 left_arc의 루트(0) 의존소/헤드 비정상 전이를 차단한다. 내장 AveragedPerceptronTransitionScorer(다중 클래스 평균화 퍼셉트론, BTreeMap 가중치, seed: u64 SplitMix64 셔플, 기본 10에폭, 추론 시 점수 내림차순 첫 합법 전이 선택·미발견 시 Shift 폴백)와 비피클 저장·로드(save_to_root(&SafeRoot, rel_dir) / load_from_finder(&DataFinder, rel_dir), tabdata+jsontags, .pickle/.pkl 거부)를 제공한다. (5) CCGChartParser::parse는 pub type CcgTree = Tree<CcgTreeLabel, String>;(CcgTreeLabel { token: Token, rule: String })을 반환해 각 유도 단계의 CcgCategory, Option<Expression> 의미식, 규칙명을 무손실 보존하고, ccg_tree_to_string_tree(&CcgTree) -> Tree<String, String> 브리지와 콘솔 출력 부작용 없는 format_ccg_derivation(&CcgTree) -> String을 제공한다. 의미 합성은 nltk_core::logic::Expression::simplify_with_config와 순수 Rust barendregt_normalize로 구현한다. (6) tgrep은 ParentedView와 TreePosition으로 전 연산자(31개 관계·부정·논리·그룹·매크로·라벨 바인딩·세그먼트·N(...)·i@·/.../)를 구현하되, 리프 노드에 대해서는 원본 ParentedTree bare str 제약과 동일하게 부모/선행/자매 탐색이 빈 결과를 반환하도록 유지해 test_tgrep.py 패리티를 맞춘다(리프 문자열·정규식 매칭과 search_leaves = false 필터는 정상 동작). /regex/ 패턴의 BoundedRegex 크기·복잡도 상한 초과는 NltkError::SecurityViolation으로, 정규식 문법 오류·TGrep 구문 오류·미정의 매크로·미바인딩 라벨은 NltkError::Domain { module: \"tgrep\", .. }으로 반환한다.",
+      "rationale": "parse-2 STOP-0 원본 실측에서 확정된 ParseLimits 4종 확장 상수, nltk-core 무수정 featurechart 6+4 파서·실물 .fcfg 4종 범위, 투영·비투영 의존 파서 별칭·Eisner Model C·버그 교정, TransitionParser 내장 평균화 퍼셉트론 및 비피클 직렬화, CCG CcgTree·barendregt_normalize, 그리고 tgrep 리프 패리티·보안 오류 매핑을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 parse-2 및 parse 아크를 공식 종결·동결하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/limits.rs",
+        "crates/nltk-parse/src/parse/featurechart.rs",
+        "crates/nltk-parse/src/parse/util.rs",
+        "crates/nltk-parse/src/parse/projectivedependencyparser.rs",
+        "crates/nltk-parse/src/parse/nonprojectivedependencyparser.rs",
+        "crates/nltk-parse/src/parse/transitionparser.rs",
+        "crates/nltk-parse/src/ccg/api.rs",
+        "crates/nltk-parse/src/ccg/combinator.rs",
+        "crates/nltk-parse/src/ccg/lexicon.rs",
+        "crates/nltk-parse/src/ccg/logic.rs",
+        "crates/nltk-parse/src/ccg/chart.rs",
+        "crates/nltk-parse/src/tgrep.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
