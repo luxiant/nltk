@@ -1291,6 +1291,130 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-92",
+      "title": "crates/nltk-nlp 워크스페이스 7번째 멤버 편성 및 단방향 의존성 고정",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "루트 워크스페이스에 crates/nltk-nlp(패키지명 nltk-nlp)를 7번째 멤버로 편성하고 루트 [workspace.dependencies]에 nltk-nlp = { path = \"crates/nltk-nlp\" }를 등록한다. 크레이트 간 의존 방향을 nltk -> nltk-nlp -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra 단방향으로 고정하며, crates/nltk-nlp/Cargo.toml은 [workspace.package]와 [lints] workspace = true(deprecated = \"deny\")를 상속하고 crates/nltk-nlp/src/lib.rs 최상단에 #![deny(unsafe_code)]를 선언한다.",
+      "rationale": "F-1 단방향 DAG 불변식, F-2 및 DQ-16의 시점 중립성 집행 세칙, F-3 안전성 불변식을 4계층 NLP 크레이트에서도 일관되게 관철하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-nlp/Cargo.toml",
+        "crates/nltk-nlp/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-93",
+      "title": "nlp-1 신규 외부 크레이트 0건 정책, NlpLimits·결정론적 시드 및 도메인 에러 매핑 규약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nlp-1의 classify, cluster, lm 구현에는 신규 외부 크레이트를 0건으로 유지하고 순수 안전 Rust(#![deny(unsafe_code)])로 선형대수, 최대 엔트로피 최적화(GIS/IIS), 그리고 의사난수 생성기(SplitMix64)를 자체 구현한다. SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하며, Default와 빌더 메서드를 갖춘 NlpLimits(max_iterations, max_features, max_labels, max_tree_depth, max_clusters, max_vectors, max_vector_dim, max_ngram_order, max_generate_tokens — 구체 기본값은 nlp-1 STOP-0 실측 정합)를 도입한다. 비유한 부동소수점(NaN, ±Infinity), 빈 학습 집합, 차원 불일치, 설정 상한 초과는 NltkError::InvalidArgument로, 미수렴·특이 공분산·0벡터 정규화 불가·손상된 모델 또는 프로파일 데이터 같은 알고리즘·도메인 실패는 NltkError::Domain { module: \"classify\" | \"cluster\" | \"lm\", .. }로 반환한다. 프로세스 전역 난수 상태는 일절 두지 않고 난수가 필요한 모든 진입점에 명시적 seed: u64를 주입한다.",
+      "rationale": "DQ-16의 최소 의존성 및 구식화 내성 원칙과 O-2(외부 ML·수치 생태계 브리지 이연)를 준수하고, F-3의 패닉 금지 및 멀티스레드 결정론을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/Cargo.toml",
+        "crates/nltk-nlp/src/limits.rs",
+        "crates/nltk-nlp/src/rng.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-94",
+      "title": "nltk_nlp::classify 유한 실수 래퍼 FiniteF64, FeatureValue/FeatureSet 및 ClassifierI·MultiClassifierI 트레이트 계약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nltk_nlp::classify에 비유한 부동소수점(NaN, ±Infinity)을 생성 시점에 NltkError::InvalidArgument로 거부하고 -0.0을 0.0으로 정규화하는 값 타입 FiniteF64(Copy, Clone, Eq, Ord, Hash, Send, Sync)를 정의한다. 이기종 특징 표현을 위해 #[non_exhaustive] pub enum FeatureValue { None, Bool(bool), Int(i64), Float(FiniteF64), String(String) }와 pub type FeatureSet = BTreeMap<String, FeatureValue>를 정의한다. 아울러 스레드 안전 트레이트 pub trait ClassifierI<L: Ord + Clone>: Send + Sync(labels, classify, prob_classify -> Result<DictionaryProbDist<L>>, classify_many, prob_classify_many)와 다중 레이블용 pub trait MultiClassifierI<L: Ord + Clone>: Send + Sync(labels, classify -> Result<BTreeSet<L>>, prob_classify -> Result<DictionaryProbDist<BTreeSet<L>>>, classify_many, prob_classify_many)를 제공한다.",
+      "rationale": "NaN으로 인한 정렬 패닉을 타입 수준에서 원천 차단하면서도 Python NLTK의 이기종 특징 딕셔너리 관례와 BTreeMap·FreqDist 결정론을 함께 충족하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/classify/api.rs",
+        "crates/nltk-nlp/src/classify/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-95",
+      "title": "nltk_nlp::classify 표준 분류기 6종, MaxentEncoder/MaxentDecoder 회수 및 외부 래퍼 제외 경계",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nltk_nlp::classify에 표준 분류기 6종과 평가 유틸리티(classify::util: accuracy, log_likelihood, apply_features)를 순수 안전 Rust로 구현한다: (1) NaiveBayesClassifier<L>(most_informative_features, format_most_informative_features 포함), (2) DecisionTreeClassifier<L>(DecisionTreeConfig 및 max_tree_depth 상한, pseudocode, pretty_format, error, refine 포함), (3) MaxentClassifier<L>(MaxentFeatureEncoding, TypedMaxentFeatureEncoding, BinaryMaxentFeatureEncoding, #[non_exhaustive] MaxentAlgorithm::{Gis, Iis}, MaxentTrainConfig 및 DQ-26에서 이관한 비피클 테이블 코덱 MaxentEncoder·MaxentDecoder 회수 구현), (4) ConditionalExponentialClassifier<L>, (5) PositiveNaiveBayesClassifier, (6) TextCat(전역 상태를 배제한 3계층 무전역 로더 from_profiles, load(&DataFinder) [corpora/crubadan], from_env). 외부 바이너리 래퍼(Weka, Megam, Tadm, Senna)는 O-1로, SklearnClassifier·scipy 최적화 백엔드는 O-2로 유지하며, 기타 보조 파일(rte_classify.py 등)과 세부 경계 동작·실물 crubadan.zip 규격은 nlp-1 STOP-0에서 실측 확정한다.",
+      "rationale": "rej:pickle-deserialization, O-1, O-2 경계를 준수하면서도 Python NLTK nltk.classify의 핵심 순수 알고리즘 표면과 비피클 테이블 직렬화 연속성을 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/classify/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-96",
+      "title": "nltk_nlp::cluster ClusterI 트레이트, VectorSpaceConfig 순수 Rust 정규화·SVD, 거리 인터페이스 및 Dendrogram 계약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nltk_nlp::cluster에 스레드 안전 트레이트 pub trait ClusterI: Send + Sync(cluster, classify, likelihood, classification_probdist -> Result<DictionaryProbDist<usize>>, num_clusters, cluster_names)와 Default·빌더 메서드를 갖춘 VectorSpaceConfig(normalise, svd_dimensions)를 정의한다. 벡터 정규화와 차원 축소용 특잇값 분해(SVD)는 외부 선형대수 크레이트 없이 순수 안전 Rust(#![deny(unsafe_code)])로 구현한다. 거리 함수 euclidean_distance·cosine_distance와 함께 #[non_exhaustive] pub enum DistanceMetric { Euclidean, Cosine } 및 사용자 정의 거리 클로저를 병행 지원하며, 계층 군집 결과는 Send + Sync 값 소유 트리 Dendrogram(groups, format_ascii)으로 제공하고 GUI 렌더링은 rej:gui-and-plotting에 따라 제외한다.",
+      "rationale": "외부 수치 라이브러리 의존 없이 스레드 안전한 벡터 공간 클러스터링 인터페이스와 결정론적 거리·덴드로그램 추상화를 제공하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/cluster/api.rs",
+        "crates/nltk-nlp/src/cluster/util.rs",
+        "crates/nltk-nlp/src/cluster/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-97",
+      "title": "nltk_nlp::cluster 표준 클러스터러 3종(KMeans, GAAC, EM) 결정론 및 수치 안정성 계약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nltk_nlp::cluster에 표준 클러스터러 3종을 순수 안전 Rust로 구현한다: (1) KMeansClusterer(KMeansConfig, initial_means 미지정 시 명시적 seed: u64 기반 SplitMix64 결정론 초기화, 거리 동률 시 최소 클러스터 인덱스 우선, means 조회), (2) GAAClusterer(GaacConfig, 코사인 유사도 상향식 병합 시 동률이면 사전순 (i, j) 최솟값 쌍 우선, dendrogram 조회 및 update_clusters), (3) EMClusterer(EmConfig, 부분 피벗팅 순수 Rust LU 분해 기반 다변량 가우시안 공분산 행렬식·역행렬 계산, 특이·비양정치 행렬이나 비유한 로그우도 발산 시 NltkError::Domain { module: \"cluster\", .. } 차단, means·priors·covariances 조회).",
+      "rationale": "numpy 의존을 순수 안전 Rust로 대체하면서도 F-3의 완전 결정론과 수치 안정성을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/cluster/kmeans.rs",
+        "crates/nltk-nlp/src/cluster/gaac.rs",
+        "crates/nltk-nlp/src/cluster/em.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-98",
+      "title": "nltk_nlp::lm 결정론적 Vocabulary, NgramCounter, 전처리 유틸리티 및 LanguageModel 트레이트·시드 생성 계약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nltk_nlp::lm에 BTreeMap 기반의 결정론적 Vocabulary(VocabularyConfig: unk_cutoff, unk_label), nltk_core::probability::FreqDist와 ConditionalFreqDist를 재사용하는 NgramCounter, nltk_infra::util을 재사용하는 전처리 유틸리티(pad_both_ends, padded_everygrams, padded_everygram_pipeline), 그리고 스레드 안전 트레이트 pub trait LanguageModel: Send + Sync(order, vocab, counts, fit, unmasked_score, score, logscore, entropy, perplexity, 명시적 random_seed: u64 기반 SplitMix64 generate)를 정의한다.",
+      "rationale": "nltk-infra와 nltk-core의 결정론적 시퀀스·빈도 분포를 단방향으로 재사용하고 전역 난수 상태를 배제한 재현 가능한 언어 모델 평가 및 생성을 보장하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/lm/api.rs",
+        "crates/nltk-nlp/src/lm/vocabulary.rs",
+        "crates/nltk-nlp/src/lm/counter.rs",
+        "crates/nltk-nlp/src/lm/preprocessing.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-99",
+      "title": "nltk_nlp::lm::smoothing Smoothing 트레이트, InterpolatedLanguageModel 및 7종 언어 모델 계약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "nltk_nlp::lm::smoothing에 pub trait Smoothing: Send + Sync(unigram_score, alpha_gamma)와 구현체 3종(AbsoluteDiscounting, WittenBell, KneserNey)을 정의하고, 공통 보간 엔진 InterpolatedLanguageModel<S: Smoothing>을 구현한다. 직접 스무딩 모델 4종(MLE, Lidstone, Laplace, StupidBackoff)과 보간 모델 3종(AbsoluteDiscountingInterpolated, WittenBellInterpolated, KneserNeyInterpolated)의 총 7종 언어 모델을 모두 LanguageModel 구현체로 제공하며, order == 0·상한 초과·비유한 또는 범위 이탈 하이퍼파라미터는 NltkError::InvalidArgument로 거부한다. logscore(0.0) 반환 규약, 기본 할인·알파 상수, 그리고 generate의 <s>/</s> 종료 세칙은 nlp-1 STOP-0에서 실측 대조해 확정한다.",
+      "rationale": "원본 nltk.lm.smoothing의 조합 가능성과 Python NLTK 7종 언어 모델 클래스명 연속성을 중복 구현 없이 동시에 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-nlp/src/lm/smoothing.rs",
+        "crates/nltk-nlp/src/lm/models.rs",
+        "crates/nltk-nlp/src/lm/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-100",
+      "title": "최상위 nltk 파사드 nlp-1 1차 선행 재노출 명시적 pub use 목록 및 루트 충돌 방지 계약",
+      "status": "active",
+      "phase": "nlp-1",
+      "decision": "루트 Cargo.toml의 [dependencies]에 nltk-nlp.workspace = true를 추가하고, 최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙을 준수하여 pub mod classify, pub mod cluster, pub mod lm 및 각 하위 모듈과 핵심 공개 기호를 명시적 pub use로 1차 선행 재노출한다. 루트(nltk::*)에는 기존 nltk::metrics::scores::accuracy와의 이름 충돌 및 log_likelihood 가림 충돌을 방지하기 위해 classify::util::accuracy·log_likelihood와 lm 모델은 각 모듈 하위에만 유지하고, 대표 타입 12종(ClassifierI, MultiClassifierI, NaiveBayesClassifier, DecisionTreeClassifier, MaxentClassifier, ConditionalExponentialClassifier, PositiveNaiveBayesClassifier, TextCat, ClusterI, KMeansClusterer, GAAClusterer, EMClusterer)만 명시적 pub use로 추가한다. 최종 이름 충돌 0건 여부와 원본 __init__.py 대조는 nlp-1 STOP-0에서 실측 검증한다.",
+      "rationale": "와일드카드 네임스페이스 가림과 기존 루트 편의 기호(60종) 충돌을 원천 차단하면서 Python NLTK의 nltk.classify·nltk.cluster·nltk.lm 경로 연속성을 확보하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/nlp_facade.rs"
+      ],
+      "supersedes": []
     }
   ]
 }

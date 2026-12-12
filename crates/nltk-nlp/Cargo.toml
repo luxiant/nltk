@@ -1,0 +1,14 @@
+[package]
+name = "nltk-nlp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nltk-infra.workspace = true
+nltk-core.workspace = true
+nltk-text.workspace = true
+nltk-corpus.workspace = true
+
+[lints]
+workspace = true

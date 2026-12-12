@@ -17,6 +17,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-58 — Explicitly re-export 10 primary text-1 tokenizer types and helpers at the crate root.
 // DD:DQ-68 — Explicitly re-export 22 primary text-2 stem, metrics, and collocations symbols at the crate root.
 // DD:DQ-90 — Explicitly re-export WordNetLemmatizer at the crate root without wildcard imports.
+// DD:DQ-100 — Explicitly re-export 12 primary nlp-1 classifier and clusterer types at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -30,6 +31,11 @@ pub use nltk_corpus::lemmatizer::WordNetLemmatizer;
 pub use nltk_infra::util::{
     bigrams, everygrams, ngrams, pad_sequence, pairwise, skipgrams, trigrams,
 };
+pub use nltk_nlp::classify::{
+    ClassifierI, ConditionalExponentialClassifier, DecisionTreeClassifier, MaxentClassifier,
+    MultiClassifierI, NaiveBayesClassifier, PositiveNaiveBayesClassifier, TextCat,
+};
+pub use nltk_nlp::cluster::{ClusterI, EMClusterer, GAAClusterer, KMeansClusterer};
 pub use nltk_text::collocations::{
     BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
 };
@@ -412,6 +418,188 @@ pub mod corpus {
             read_line_block_with_limit, read_regexp_block, read_sexpr_block, read_whitespace_block,
             read_wordpunct_block, str2tuple, strip_wsj_prefix, tagged_treebank_para_block_reader,
             tagstr2tree, tuple2str,
+        };
+    }
+}
+
+/// Pure-Rust statistical and rule-based classifiers, non-pickle Maxent codecs, and `TextCat`.
+pub mod classify {
+    // DD:DQ-100 — Explicitly re-export layer-4 classify module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::classify::{
+        BinaryMaxentFeatureEncoding, ClassifierI, ConditionalExponentialClassifier,
+        DEFAULT_DECISION_TREE_DEPTH_CUTOFF, DEFAULT_DECISION_TREE_ENTROPY_CUTOFF,
+        DEFAULT_DECISION_TREE_SUPPORT_CUTOFF, DEFAULT_MAXENT_MAX_ITER,
+        DEFAULT_MAXENT_MAX_NEWTON_ITER, DEFAULT_MAXENT_NEWTON_CONVERGE,
+        DEFAULT_POSITIVE_PROB_PRIOR, DEFAULT_TEXTCAT_OUT_OF_PLACE_PENALTY, DecisionTreeClassifier,
+        DecisionTreeConfig, FeatureSet, FeatureValue, FiniteF64, MaxentAlgorithm, MaxentClassifier,
+        MaxentDecoder, MaxentEncoder, MaxentFeatureEncoding, MaxentTabFiles, MaxentTrainConfig,
+        MultiClassifierI, NaiveBayesClassifier, PositiveNaiveBayesClassifier, TextCat,
+        TypedMaxentFeatureEncoding, accuracy, apply_features, apply_features_labeled,
+        apply_features_lazy, attested_labels, load_maxent_params, load_maxent_params_with_limits,
+        log_likelihood, save_maxent_params,
+    };
+    pub use nltk_nlp::limits::{
+        DEFAULT_MAX_FEATURES, DEFAULT_MAX_ITERATIONS, DEFAULT_MAX_LABELS, DEFAULT_MAX_TREE_DEPTH,
+        NlpLimits,
+    };
+
+    /// Core classifier interfaces (`ClassifierI`, `MultiClassifierI`), `FiniteF64`, and `FeatureSet`.
+    pub mod api {
+        pub use nltk_nlp::classify::api::{
+            ClassifierI, FeatureSet, FeatureValue, FiniteF64, MultiClassifierI,
+        };
+    }
+
+    /// Naive Bayes classifier (`NaiveBayesClassifier`).
+    pub mod naivebayes {
+        pub use nltk_nlp::classify::naivebayes::NaiveBayesClassifier;
+    }
+
+    /// Decision tree classifier (`DecisionTreeClassifier`, `DecisionTreeConfig`).
+    pub mod decisiontree {
+        pub use nltk_nlp::classify::decisiontree::{
+            DEFAULT_DECISION_TREE_DEPTH_CUTOFF, DEFAULT_DECISION_TREE_ENTROPY_CUTOFF,
+            DEFAULT_DECISION_TREE_SUPPORT_CUTOFF, DecisionTreeClassifier, DecisionTreeConfig,
+        };
+    }
+
+    /// Maximum Entropy classifier, GIS/IIS trainers, and non-pickle `tabdata` codecs.
+    pub mod maxent {
+        pub use nltk_nlp::classify::maxent::{
+            BinaryMaxentFeatureEncoding, ConditionalExponentialClassifier, DEFAULT_MAXENT_MAX_ITER,
+            DEFAULT_MAXENT_MAX_NEWTON_ITER, DEFAULT_MAXENT_NEWTON_CONVERGE, MaxentAlgorithm,
+            MaxentClassifier, MaxentDecoder, MaxentEncoder, MaxentFeatureEncoding, MaxentTabFiles,
+            MaxentTrainConfig, TypedMaxentFeatureEncoding, load_maxent_params,
+            load_maxent_params_with_limits, save_maxent_params,
+        };
+    }
+
+    /// Positive-unlabeled binary Naive Bayes classifier (`PositiveNaiveBayesClassifier`).
+    pub mod positivenaivebayes {
+        pub use nltk_nlp::classify::positivenaivebayes::{
+            DEFAULT_POSITIVE_PROB_PRIOR, PositiveNaiveBayesClassifier,
+        };
+    }
+
+    /// Character-trigram language identification (`TextCat`).
+    pub mod textcat {
+        pub use nltk_nlp::classify::textcat::{DEFAULT_TEXTCAT_OUT_OF_PLACE_PENALTY, TextCat};
+    }
+
+    /// Classifier evaluation helpers (`accuracy`, `log_likelihood`, `apply_features`).
+    pub mod util {
+        pub use nltk_nlp::classify::util::{
+            accuracy, apply_features, apply_features_labeled, apply_features_lazy, attested_labels,
+            log_likelihood,
+        };
+    }
+}
+
+/// Pure-Rust vector-space clustering (`KMeansClusterer`, `GAAClusterer`, `EMClusterer`),
+/// pure-Rust SVD projection, distance metrics, and ASCII [`cluster::Dendrogram`].
+pub mod cluster {
+    // DD:DQ-100 — Explicitly re-export layer-4 cluster module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::cluster::{
+        ClusterI, DEFAULT_EM_BIAS, DEFAULT_EM_CONV_THRESHOLD, DEFAULT_KMEANS_CONV_TEST, Dendrogram,
+        DistanceMetric, EMClusterer, EmConfig, GAAClusterer, GaacConfig, KMeansClusterer,
+        KMeansConfig, VectorSpaceConfig, cosine_distance, euclidean_distance,
+    };
+    pub use nltk_nlp::limits::{
+        DEFAULT_MAX_CLUSTERS, DEFAULT_MAX_ITERATIONS, DEFAULT_MAX_VECTOR_DIM, DEFAULT_MAX_VECTORS,
+        NlpLimits,
+    };
+
+    /// Core clustering interface (`ClusterI`) and vector-space configuration (`VectorSpaceConfig`).
+    pub mod api {
+        pub use nltk_nlp::cluster::api::{ClusterI, VectorSpaceConfig};
+    }
+
+    /// Distance metrics (`euclidean_distance`, `cosine_distance`, `DistanceMetric`) and `Dendrogram`.
+    pub mod util {
+        pub use nltk_nlp::cluster::util::{
+            Dendrogram, DistanceMetric, cosine_distance, euclidean_distance,
+        };
+    }
+
+    /// Seeded deterministic K-Means clusterer (`KMeansClusterer`, `KMeansConfig`).
+    pub mod kmeans {
+        pub use nltk_nlp::cluster::kmeans::{
+            DEFAULT_KMEANS_CONV_TEST, KMeansClusterer, KMeansConfig,
+        };
+    }
+
+    /// Group Average Agglomerative clusterer (`GAAClusterer`, `GaacConfig`).
+    pub mod gaac {
+        pub use nltk_nlp::cluster::gaac::{GAAClusterer, GaacConfig};
+    }
+
+    /// Gaussian Mixture EM clusterer (`EMClusterer`, `EmConfig`).
+    pub mod em {
+        pub use nltk_nlp::cluster::em::{
+            DEFAULT_EM_BIAS, DEFAULT_EM_CONV_THRESHOLD, EMClusterer, EmConfig,
+        };
+    }
+}
+
+/// Pure-Rust deterministic n-gram language models, vocabulary, counter, preprocessing, and smoothing.
+pub mod lm {
+    // DD:DQ-100 — Explicitly re-export layer-4 lm module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_nlp::limits::{
+        DEFAULT_MAX_DISTINCT_NGRAMS, DEFAULT_MAX_GENERATE_TOKENS, DEFAULT_MAX_NGRAM_ORDER,
+        NlpLimits,
+    };
+    pub use nltk_nlp::lm::{
+        AbsoluteDiscounting, AbsoluteDiscountingInterpolated, DEFAULT_ABSOLUTE_DISCOUNT,
+        DEFAULT_KNESER_NEY_DISCOUNT, DEFAULT_LEFT_PAD_SYMBOL, DEFAULT_RIGHT_PAD_SYMBOL,
+        DEFAULT_STUPID_BACKOFF_ALPHA, DEFAULT_UNK_CUTOFF, DEFAULT_UNK_LABEL,
+        InterpolatedLanguageModel, KneserNey, KneserNeyInterpolated, LanguageModel, Laplace,
+        Lidstone, MLE, NEG_INF, NgramCounter, NgramSentences, POS_INF, Smoothing, StupidBackoff,
+        Vocabulary, VocabularyConfig, WittenBell, WittenBellInterpolated, log_base2, pad_both_ends,
+        padded_everygram_pipeline, padded_everygrams,
+    };
+
+    /// Language model trait (`LanguageModel`) and base-2 log scoring constants (`NEG_INF`, `log_base2`).
+    pub mod api {
+        pub use nltk_nlp::lm::api::{LanguageModel, NEG_INF, POS_INF, log_base2};
+    }
+
+    /// Deterministic token vocabulary (`Vocabulary`, `VocabularyConfig`).
+    pub mod vocabulary {
+        pub use nltk_nlp::lm::vocabulary::{
+            DEFAULT_UNK_CUTOFF, DEFAULT_UNK_LABEL, Vocabulary, VocabularyConfig,
+        };
+    }
+
+    /// Multi-order n-gram counter (`NgramCounter`).
+    pub mod counter {
+        pub use nltk_nlp::lm::counter::NgramCounter;
+    }
+
+    /// Sentence padding and everygram pipeline utilities.
+    pub mod preprocessing {
+        pub use nltk_nlp::lm::preprocessing::{
+            DEFAULT_LEFT_PAD_SYMBOL, DEFAULT_RIGHT_PAD_SYMBOL, NgramSentences, pad_both_ends,
+            padded_everygram_pipeline, padded_everygrams,
+        };
+    }
+
+    /// Smoothing trait (`Smoothing`) and estimators (`WittenBell`, `AbsoluteDiscounting`, `KneserNey`).
+    pub mod smoothing {
+        pub use nltk_nlp::lm::smoothing::{
+            AbsoluteDiscounting, DEFAULT_ABSOLUTE_DISCOUNT, DEFAULT_KNESER_NEY_DISCOUNT, KneserNey,
+            Smoothing, WittenBell,
+        };
+    }
+
+    /// Concrete language models (`MLE`, `Lidstone`, `Laplace`, `StupidBackoff`, interpolated models).
+    pub mod models {
+        pub use nltk_nlp::lm::models::{
+            AbsoluteDiscountingInterpolated, DEFAULT_STUPID_BACKOFF_ALPHA,
+            InterpolatedLanguageModel, KneserNeyInterpolated, Laplace, Lidstone, MLE,
+            StupidBackoff, WittenBellInterpolated,
         };
     }
 }

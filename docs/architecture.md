@@ -1,6 +1,6 @@
 # NLTK Rust 아키텍처 문서
 
-이 문서는 Rust 기반 NLTK 워크스페이스의 설계 목표, 단방향 크레이트 계층 구조, 0계층 `nltk-infra`·1계층 `nltk-core`·2계층 `nltk-text`·3계층 `nltk-corpus` 모듈 경계, 보안 및 비피클 직렬화 모델, 그리고 거버넌스 및 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
+이 문서는 Rust 기반 NLTK 워크스페이스의 설계 목표, 단방향 크레이트 계층 구조, 0계층 `nltk-infra`·1계층 `nltk-core`·2계층 `nltk-text`·3계층 `nltk-corpus`·4계층 `nltk-nlp`(`nlp-1` 1단계 착지) 모듈 경계, 보안 및 비피클 직렬화 모델, 그리고 거버넌스 및 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
 
 ---
 
@@ -49,12 +49,13 @@ flowchart TD
     cli["nltk-cli (순수 Rust CLI · 향후 아크)"]
     sem["nltk-semantics (의미론·논리·추론 · 향후 아크)"]
     parse["nltk-parse (구문 분석 · 향후 아크)"]
-    nlp["nltk-nlp (태깅·청킹·분류·번역 · 향후 아크)"]
+    nlp["nltk-nlp (4계층 분류·군집·언어 모델 · nlp-1 착지 완료)"]
     corpus["nltk-corpus (3계층 코퍼스·어휘 자원 · corpus 아크 공식 종결)"]
     text["nltk-text (2계층 텍스트 처리 · text 아크 공식 종결)"]
     core["nltk-core (1계층 핵심 도메인 · core 아크 구현 완료)"]
     infra["nltk-infra (0계층 기반 인프라 · 착지 완료)"]
 
+    facade --> nlp
     facade --> corpus
     facade --> text
     facade --> core
@@ -81,11 +82,11 @@ flowchart TD
 | 1계층 | `crates/nltk-core` (`nltk-core`) | `probability`(`FreqDist`, `ConditionalFreqDist`, 핵심 9종 추정기), `tree`(`Tree`, `ImmutableTree`, `ProbabilisticTree`, `ParentedView`, 비재귀 파서, `treetransforms`, `Tree::productions`), `dependency`(`DependencyGraph`, CoNLL, 순환 방어), `logic`(1차 술어 논리·람다 계산 AST, 알파 동치, 베타 축약 상한 방어, 단순 타입 검사, `LogicDecoder`), `featstruct`(아레나 그래프 `FeatStruct`/`FeatDict`/`FeatList`, 재진입·순환 탐지, `Bindings`, 단일화·포섭·FVM), `grammar`(`CFG`, CNF, `PCFG`, `induce_pcfg`, `FeatureGrammar`, `DependencyGrammar`, `ProbabilisticDependencyGrammar`, 문법 `ResourceDecoder` 4종) (**`core` 아크 6개 모듈 구현 완료**) |
 | 2계층 | `crates/nltk-text` (`nltk-text`) | `tokenize`(표준 토크나이저군 17종, `Punkt`·`punkt_tab` `PunktDecoder`·3계층 `sent_tokenize`/`word_tokenize`), `stem`(`StemmerI`, `Porter` 3종 모드, `Snowball` 16개 언어, `Lancaster`, `Regexp`, `ISRI`, `RSLP`, `Cistem`, `ARLSTem`, `ARLSTem2`), `metrics`(`distance`, `scores`, 스파스 `ConfusionMatrix`, `AnnotationTask`, `segmentation`, `spearman`, `paice`, `association` 3종 척도군 및 순수 Rust `fisher`), `collocations`(`Bigram`/`Trigram`/`Quadgram` 탐색기 3종) (**`text` 아크 4개 모듈 공식 종결**) |
 | 3계층 | `crates/nltk-corpus` (`nltk-corpus`) | 순수 Rust 9종 문자 인코딩(JIS X 0208 `EucJp` 포함), `CorpusLimits`·`WordNetLimits`, `CorpusRoot`·`CorpusReader`·`CategorizedCorpusReader`·`CorpusBlockIter`/`CorpusView`, 표준 핵심 10개 계열 + 보조 6종 순수 코퍼스 리더, WordNet 3.0/3.1·`omw-1.4`·`morphy`·유사도 6종·`WordNetICCorpusReader`·`WordNetLemmatizer`, 구조화 어휘·의미역 자원 6종(`SentiWordNet`, `PropBank`, `NomBank`, `VerbNet`, `FrameNet`, `SemCor`), 무전역 2계층 로더 32종·64개 함수 (**`corpus` 아크 공식 종결**) |
-| 4계층 | `crates/nltk-nlp` | 품사 태거, 청커, 분류기, 번역 평가 지표, 코퍼스 의존 토크나이저 2종(`TextTilingTokenizer`, `NISTTokenizer`) (후속 `nlp` 아크 예정) |
+| 4계층 | `crates/nltk-nlp` (`nltk-nlp`) | `limits`·`rng`(`NlpLimits` 10종 상수·`SplitMix64`), `classify`(`FiniteF64`·`FeatureValue`/`FeatureSet`·`ClassifierI`/`MultiClassifierI`·`NaiveBayes`·`DecisionTree`·`Maxent` [GIS/IIS·`MaxentEncoder`/`MaxentDecoder` 회수]·`ConditionalExponential`·`PositiveNaiveBayes`·`TextCat` 3계층 무전역 로더·`classify::util`), `cluster`(`ClusterI`·순수 Rust Jacobi SVD `VectorSpaceConfig`·`euclidean`/`cosine`·`Dendrogram`·`KMeans`·`GAAC`·`EM`), `lm`(`Vocabulary`·`NgramCounter`·`preprocessing`·`LanguageModel`·`smoothing` 3종·7종 언어 모델) (**`nlp-1` 1단계 착지 완료**; 태거·청커·번역 평가 지표·코퍼스 의존 토크나이저 2종은 후속 `nlp` 페이즈 예정) |
 | 5계층 | `crates/nltk-parse` | 차트·시프트-리듀스·의존 구문 분석기 (후속 `parse` 아크 예정) |
 | 6계층 | `crates/nltk-semantics` | 모델 평가(`Valuation`, `Model`), DRT, 정리 증명기 어댑터 (후속 `semantics` 아크 예정; 순수 `logic` 계층은 1계층 `nltk-core`에 선행 배치) |
 | 7계층 | `crates/nltk-cli` | 순수 Rust 명령행 인터페이스 및 실제 `nltk download` CLI (`O-3` 재개 시점) |
-| 파사드 | `.` (`nltk`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출 (**`infra`·`core`·`text`·`corpus` 전 모듈, `nltk::corpus::wordnet` 및 `nltk::stem::WordNetLemmatizer` 통합, 루트 편의 기호 60종 명시적 재노출 완료**) |
+| 파사드 | `.` (`nltk`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출 (**`infra`·`core`·`text`·`corpus` 전 모듈 및 `nlp-1` `classify`/`cluster`/`lm` 1차 선행 재노출 통합, 루트 편의 기호 72종 명시적 재노출 완료**) |
 | 독립 도구 | `xtask` (`xtask`) | 원장 6종 무결성 감사(`check-ledger`) 및 5단계 CI 파이프라인(`ci`) 실행 (**구현 완료**) |
 
 ---
@@ -205,8 +206,22 @@ flowchart LR
 | `loaders` | 총 32종 2계층 무전역 로더 64개 함수(`<name>_with_finder(&DataFinder)` / `<name>()`) | `corpus-1` 22종(`stopwords`, `words`, `names`, `cmudict`, `brown`, `gutenberg`, `reuters`, `movie_reviews`, `treebank`, `treebank_chunk`, `treebank_raw`, `conll2000`, `conll2002`, `dependency_treebank`, `shakespeare`, `knbc`, `swadesh`, `opinion_lexicon`, `sentence_polarity`, `subjectivity`, `qc`, `twitter_samples`) + `corpus-2` 10종(`wordnet`, `wordnet31`, `wordnet_ic`, `sentiwordnet`, `propbank`, `verbnet`, `verbnet3`, `framenet`, `nombank`, `semcor`) |
 
 - **순환 군집 2(`corpus ↔ tokenize / parse / tree / stem`) 완전 해체 실증 (`F-1`, `DQ-70`, `DQ-87`, `DQ-90`)**: 1계층 `nltk-core`로 하향 배치한 `Tree`와 `DependencyGraph`를 3계층 `nltk-corpus`가 단방향으로 소비(`BracketParse`, `Chunked`, `Conll`, `Dependency`, `KNBC`, `PropBank`, `SemCor`)하고, `WordNetLemmatizer`를 2계층 `nltk-text::stem`이 아니라 3계층 `crates/nltk-corpus/src/lemmatizer.rs`에 구현한 뒤 최상위 파사드 `src/lib.rs`에서 `nltk::stem::WordNetLemmatizer`와 루트 `nltk::WordNetLemmatizer`로 명시적 재노출함으로써 원본 Python NLTK의 `corpus ↔ tokenize / parse / tree / stem` 순환 결합을 단방향 DAG(`nltk -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra`)로 완전히 해체했습니다.
-- **최상위 `nltk` 파사드 2차 통합 (`DQ-81`, `DQ-90`, `rej:wildcard-reexport`)**: `src/lib.rs`에 `pub mod corpus`(직하 무전역 2계층 로더 32종·64개 함수, `pub mod wordnet`, `pub mod reader` 전 기호 명시적 `pub use`), `pub mod stem::WordNetLemmatizer`, 그리고 루트(`nltk::WordNetLemmatizer` 1종 추가, 총 루트 편의 기호 60종)를 와일드카드 0건·이름 충돌 0건으로 통합했습니다. 개별 코퍼스 리더는 원본 `nltk/__init__.py`와 동일하게 루트(`nltk::*`)에 중복 노출하지 않습니다.
+- **최상위 `nltk` 파사드 2차 통합 (`DQ-81`, `DQ-90`, `rej:wildcard-reexport`)**: `src/lib.rs`에 `pub mod corpus`(직하 무전역 2계층 로더 32종·64개 함수, `pub mod wordnet`, `pub mod reader` 전 기호 명시적 `pub use`), `pub mod stem::WordNetLemmatizer`, 그리고 루트(`nltk::WordNetLemmatizer` 1종 추가, `corpus` 종결 시점 누계 60종)를 와일드카드 0건·이름 충돌 0건으로 통합했습니다. 개별 코퍼스 리더는 원본 `nltk/__init__.py`와 동일하게 루트(`nltk::*`)에 중복 노출하지 않습니다.
 - **이관 및 범위 밖 경계 (`DQ-80`, `DQ-89`)**: 코퍼스 의존 토크나이저 2종(`TextTilingTokenizer`, `NISTTokenizer`)은 `nltk-corpus`에 혼재시키지 않고 4계층 `crates/nltk-nlp`로 일괄 이관한 뒤 최상위 `nltk::tokenize`로 재노출합니다. 외부 데이터베이스·특수 포맷 의존 리더(`PanLex`, `Aligned`, `Udhr`, `Markdown`, `Timit`, `Toolbox` 등)는 `corpus` 아크 범위 밖으로 유지합니다.
+
+### 3.7 4계층 `nltk-nlp` 1단계 구조 (`nlp-1` 착지, `DQ-92`~`DQ-100`)
+
+`crates/nltk-nlp`는 루트 워크스페이스의 7번째 멤버(`nltk`, `nltk-nlp`, `nltk-corpus`, `nltk-text`, `nltk-core`, `nltk-infra`, `xtask`)로 편성되어 `nltk -> nltk-nlp -> nltk-corpus -> nltk-text -> nltk-core -> nltk-infra` 단방향 DAG를 고정합니다. `nlp-1` 전 구간에서 신규 외부 크레이트를 0건 도입(`DQ-93`)하며, `#![deny(unsafe_code)]`와 `[lints] workspace = true` 아래 모든 분류기·클러스터러·언어 모델이 `Send + Sync` 및 완전 결정론(`BTreeMap`/`BTreeSet`·명시적 시드 `SplitMix64`)을 만족합니다.
+
+| 모듈 | 주요 공개 기호 | 책임 및 안전 경계 |
+|---|---|---|
+| `limits` · `rng` | `NlpLimits`(10종 기본 상수: `max_iterations = 10_000`, `max_features = 1_000_000`, `max_labels = 10_000`, `max_tree_depth = 256`, `max_clusters = 10_000`, `max_vectors = 100_000`, `max_vector_dim = 4_096`, `max_ngram_order = 16`, `max_generate_tokens = 10_000`, `max_distinct_ngrams = 10_000_000`), 내부 `SplitMix64` | 프로세스 전역 난수 상태를 배제하고 모든 반복 최적화·트리·벡터·N-gram 상한을 명시적 빌더 설정으로 통제함 |
+| `classify` (`api`, `util`, `naivebayes`, `decisiontree`, `maxent`, `positivenaivebayes`, `textcat`) | `FiniteF64`, `FeatureValue`, `FeatureSet`, `ClassifierI`, `MultiClassifierI`, `NaiveBayesClassifier`, `DecisionTreeClassifier`·`DecisionTreeConfig`, `MaxentClassifier`·`ConditionalExponentialClassifier`·`MaxentFeatureEncoding`·`BinaryMaxentFeatureEncoding`·`TypedMaxentFeatureEncoding`·`MaxentAlgorithm::{Gis, Iis}`·`MaxentTrainConfig`·`MaxentTabFiles`·`MaxentEncoder`·`MaxentDecoder`·`load_maxent_params`·`save_maxent_params`, `PositiveNaiveBayesClassifier`, `TextCat`, `accuracy`·`log_likelihood`·`apply_features*` | `FiniteF64`로 `NaN`/`±Inf` 정렬 패닉 원천 차단, `DQ-26` 이관 `MaxentEncoder`/`MaxentDecoder` 4파일 비피클 코덱 회수(CWE-93 11종 구분자 사전 거부·`SafeRoot`/`DataFinder` 격리·실물 POS/NE Maxent 아카이브 호환), `TextCat` 문자 3-gram(`BoundedRegex` `[^\P{P}']+`·오프라인 `NLTKWordTokenizer`·3계층 무전역 로더·`crubadan` 중복 ISO 첫 행 우선 437개 프로파일·GHSA-j5pw 차단) |
+| `cluster` (`api`, `util`, `kmeans`, `gaac`, `em`) | `ClusterI`, `VectorSpaceConfig`, `euclidean_distance`, `cosine_distance`, `DistanceMetric`, `Dendrogram`(`groups`, `group_indices`, `format_ascii`), `KMeansClusterer`·`KMeansConfig`, `GAAClusterer`·`GaacConfig`, `EMClusterer`·`EmConfig` | 순수 Rust L2 정규화 및 결정론적 순환 Jacobi SVD(최대 절댓값 성분 양수 부호 정규화), `SplitMix64` 시드 `KMeans`(`trial > 0` 다중 시행·최소 인덱스 동률 처리·빈 클러스터 `Domain` 반환), 사전순 `(i, j)` 동률 처리 및 완전 이진 덴드로그램 `GAAC`(변환 공간 `update_clusters`), 부분 피벗팅 순수 Rust LU `EM`(특이·비양정치·미수렴 `Domain` 차단, 출력 부작용 0건) |
+| `lm` (`vocabulary`, `counter`, `preprocessing`, `api`, `smoothing`, `models`) | `Vocabulary`·`VocabularyConfig`, `NgramCounter`, `NgramSentences`·`pad_both_ends`·`padded_everygrams`·`padded_everygram_pipeline`, `LanguageModel`·`NEG_INF`·`POS_INF`·`log_base2`, `Smoothing`·`WittenBell`·`AbsoluteDiscounting`·`KneserNey`, `InterpolatedLanguageModel<S>`, 7종 모델(`MLE`, `Lidstone`, `Laplace`, `StupidBackoff`, `AbsoluteDiscountingInterpolated`, `WittenBellInterpolated`, `KneserNeyInterpolated`) | `nltk_core::probability` `FreqDist`/`ConditionalFreqDist` 및 `nltk_infra::util` 단방향 재사용, `NgramCounter` 삽입 전 `max_distinct_ngrams` 차단(CVE-2026-12928), `KneserNey` 스레드 안전 버전 캐싱, 명시적 `random_seed: u64` 기반 `SplitMix64` `generate`/`generate_one` |
+
+- **최상위 `nltk` 파사드 `nlp-1` 1차 선행 재노출 (`DQ-100`, `rej:wildcard-reexport`)**: `src/lib.rs`에 `pub mod classify`, `pub mod cluster`, `pub mod lm`(각 하위 모듈 및 핵심 공개 기호 명시적 `pub use`)을 개설하고, 루트(`nltk::*`)에는 기존 60종에 대표 타입 12종(`ClassifierI`, `MultiClassifierI`, `NaiveBayesClassifier`, `DecisionTreeClassifier`, `MaxentClassifier`, `ConditionalExponentialClassifier`, `PositiveNaiveBayesClassifier`, `TextCat`, `ClusterI`, `KMeansClusterer`, `GAAClusterer`, `EMClusterer`)만 명시적으로 추가하여 총 72종(이름 충돌 0건, 와일드카드 0건)을 유지합니다. `classify::util::accuracy`·`log_likelihood`와 `lm` 모델은 기존 `nltk::accuracy`(`metrics::scores`) 및 `nltk::probability::log_likelihood`와의 이름 가림을 방지하기 위해 각 모듈 하위에만 배치합니다.
+- **이연 및 후속 경계 (`O-1`, `O-2`, `DQ-95`)**: 외부 바이너리 래퍼(`Weka`, `Megam`, `Tadm`, `Senna`)는 `O-1`, `SklearnClassifier`와 `scipy` 최적화 백엔드는 `O-2`로 유지하며, 미구현 RTE 코퍼스 전용 `rte_classify.py`와 원본 폐기 스텁 `svm.py`는 제외합니다. 품사 태거·청커·번역 평가 지표·코퍼스 의존 토크나이저 2종(`TextTilingTokenizer`, `NISTTokenizer`)·`Text` 래퍼는 후속 `nlp` 페이즈에서 `crates/nltk-nlp`에 순차 통합합니다.
 
 ---
 
@@ -221,6 +236,7 @@ flowchart LR
 - **안전 XML 및 무결성 검증 (`nltk_infra::xml` + `checksum.rs` + `Downloader`)**: `index.xml`, `XMLCorpusReader`, `FrameNetCorpusReader`, `SemcorCorpusReader` 등 기본 XML 해석 시 모든 `<!DOCTYPE`·`<!ENTITY`·`<!ELEMENT`·`<!ATTLIST`·비표준 엔티티 참조·크기(8 MiB)·깊이(32) 초과를 `SecurityErrorKind::UnsafeXml`로 차단합니다. `PropBank`·`VerbNet`·`NomBank` 3종에만 적용되는 `XmlParseConfig::allow_external_doctype = true` opt-in에서도 내부 서브셋 `[...]`·`<!ENTITY`·`<!ELEMENT`·`<!ATTLIST`·커스텀 엔티티는 무조건 차단하고 외부 I/O 없이 순수 프로로그 외부 DTD 이름 선언만 건너뜁니다. 패키지 설치는 HTTPS 기본 정책, 응답 크기 상한(128 MiB), SHA-256 우선(미존재 시 MD5 폴백) 무결성 검증을 모두 통과해야 진행됩니다.
 - **2계층 텍스트 처리 자원·복잡도 상한 (`nltk-text`)**: 토큰화(1 MiB, S-표현식 깊이 256, 음절화 4096자, Punkt 언어명 64B), 어간 추출(`DEFAULT_MAX_STEM_TOKEN_LEN = 4096`, `Lancaster` 1000자·256회 순환 방어, `Cistem` 선형 스캐너), 평가 지표(`DEFAULT_MAX_EDIT_DISTANCE_LEN = 2000`, `CustomDistance::load` `SafeRoot` 격리, 스파스 O(n) `ConfusionMatrix`, `MAX_AGREEMENT_LABELS = 10_000`, `MAX_GHD_INPUT_LEN = 10_000`, `MAX_APPROXRAND_SHUFFLES = 1_000_000`), 연어 탐색(`MAX_COLLOCATION_WINDOW_SIZE = 1024`) 전 구간에서 CWE-22/369/407/674/770 방어 상한을 명시적 상수로 집행합니다.
 - **3계층 코퍼스·어휘 자원·샌드박스 상한 (`nltk-corpus`)**: `CorpusLimits`(단일 파일 64 MiB, 파일 수 20,000, 단일 라인 1 MiB, XML 8 MiB/깊이 32, ZIP 엔트리 20,000)와 `WordNetLimits`(닫힘 깊이 256, 경로 10,000, `morphy` 입력 256자), WordNet 관계 그래프 방문 집합 순환 방어, `list_dir_files` 탈출 심볼릭 링크 격리 및 직접 접근 시 `SymlinkEscape` 차단, `validate_relative_fileid` 및 `FrameNet` 온디맨드 CWE-22/59 경로 탈출 차단, `BoundedRegex` 기반 `FileIdSpec`/`CategorySource`/조회 필터, 선형 `TreebankTagged` 문장 분할, CoNLL·CMUDict·`SentiWordNet`(`[0.0, 1.0]`·유한성)·`NomBank`(CWE-248) 손상 행 `Domain` 오류 전파를 일관되게 집행합니다.
+- **4계층 NLP 자원·수치·직렬화 상한 (`nltk-nlp`)**: `NlpLimits` 10종 상한(`max_iterations = 10_000`, `max_features = 1_000_000`, `max_labels = 10_000`, `max_tree_depth = 256`, `max_clusters = 10_000`, `max_vectors = 100_000`, `max_vector_dim = 4_096`, `max_ngram_order = 16`, `max_generate_tokens = 10_000`, `max_distinct_ngrams = 10_000_000`), `FiniteF64` 비유한 실수 생성 시점 차단, `MaxentEncoder`/`MaxentDecoder` 및 `save_maxent_params`/`load_maxent_params`의 CWE-93 11종 구분자 사전 거부·`SafeRoot` 경로/심볼릭 링크 차단·엄격 UTF-8 및 유한 가중치 검증, `TextCat`의 `crubadan_code` GHSA-j5pw 경로 탈출 사전 차단 및 CWE-407 선형 순위 계산, `EMClusterer` 부분 피벗팅 LU 특이/비양정치 공분산 차단, `NgramCounter` CVE-2026-12928 고유 N-gram 상한 삽입 전 검증을 일관되게 집행합니다.
 
 ### 4.2 `SecurityErrorKind` 7종 방어 계약
 
@@ -240,7 +256,7 @@ flowchart LR
 
 ### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 101건(`F-1`~`F-3`, `DQ-1`~`DQ-91`, `O-1`~`O-3`, 기각 4종, `미전사분: 0`)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 719건 검증, 전체 워크스페이스 테스트 154건 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 110건(`F-1`~`F-3`, `DQ-1`~`DQ-100`, `O-1`~`O-3`, 기각 4종, `미전사분: 1` [`DQ-101` 종료 전사 대기])이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 831건 검증, 전체 워크스페이스 테스트 180건 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`)에는 `DD:` 표지를 혼입하지 않습니다.
 
 ### 5.2 `cargo xtask ci` 5단계 품질 게이트
 
@@ -252,9 +268,9 @@ flowchart LR
 | 4/5 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | 공개 API 문서화 및 깨진 내부 링크 경고 0건 |
 | 5/5 | `cargo xtask check-ledger` | 원장 5종 스키마, `DD:` 표지 실존 및 `Display` 미혼입, 프로덕션 금지 패턴 및 `unsafe` 0건, `#![deny(unsafe_code)]`, 파사드 와일드카드 재노출 0건, `Unimplemented { deferred_id }` 실존, 잔존 `ENTRY_CARD_*.json` 0건 검증 |
 
-### 5.3 승인된 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`)
+### 5.3 승인된 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`, `DQ-93`)
 
-`core` 아크(`core-1`·`core-2`), `text` 아크(`text-1`·`text-2`), 그리고 `corpus` 아크(`corpus-1`·`corpus-2`) 전 구간에서는 신규 외부 크레이트를 0건 도입(`DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`)하여 워크스페이스 전체 외부 크레이트를 아래 4종으로 유지합니다.
+`core` 아크(`core-1`·`core-2`), `text` 아크(`text-1`·`text-2`), `corpus` 아크(`corpus-1`·`corpus-2`), 그리고 `nlp-1` 전 구간에서는 신규 외부 크레이트를 0건 도입(`DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`, `DQ-93`)하여 워크스페이스 전체 외부 크레이트를 아래 4종으로 유지합니다.
 
 | 외부 크레이트 | 선언 위치 및 설정 | 소비 모듈 | 공개 API 격리 방식 |
 |---|---|---|---|
