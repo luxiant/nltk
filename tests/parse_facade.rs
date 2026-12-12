@@ -619,3 +619,367 @@ fn parse_util_and_security_regressions() {
     ));
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn parse_2_facade_root_exports_and_featurechart_sem_golden_parity() {
+    // Verify all 8 new parse-2 root convenience symbols are accessible without wildcards.
+    use nltk::featstruct::{FeatKey, FeatValue};
+    use nltk::parse::featurechart::{
+        FeatureBottomUpChartParser, FeatureBottomUpLeftCornerChartParser,
+        FeatureIncrementalBottomUpChartParser, FeatureIncrementalBottomUpLeftCornerChartParser,
+        FeatureIncrementalChartParser, FeatureIncrementalTopDownChartParser,
+        FeatureLeftCornerChartParser, FeatureTopDownChartParser, feature_tree_to_string_tree,
+    };
+    use nltk::sem::logic::Expression;
+    use nltk::{
+        CCGChartParser, CCGLexicon, FeatureChartParser, FeatureEarleyChartParser, FeatureParserI,
+        NonprojectiveDependencyParser, ProjectiveDependencyParser, TransitionParser,
+    };
+
+    // Preserve existing DependencyGraph facade paths alongside parse-2 extensions.
+    let _dg_root: nltk::DependencyGraph = nltk::parse::dependencygraph::DependencyGraph::new();
+    let _dg_mod: nltk::parse::DependencyGraph = _dg_root;
+
+    let sem_grammar = nltk::FeatureGrammar::from_string(
+        r#"
+        % start S
+        S[SEM=<?vp(?subj)>] -> NP[NUM=?n, SEM=?subj] VP[NUM=?n, SEM=?vp]
+        VP[NUM=?n, SEM=?v] -> IV[NUM=?n, SEM=?v]
+        NP[NUM=sg, SEM=<cyril>] -> 'Cyril'
+        IV[NUM=sg, SEM=<\x.bark(x)>] -> 'barks'
+        IV[NUM=pl, SEM=<\x.bark(x)>] -> 'bark'
+        "#,
+    )
+    .unwrap();
+
+    let parsers: Vec<Box<dyn FeatureParserI>> = vec![
+        Box::new(FeatureChartParser::new(sem_grammar.clone())),
+        Box::new(FeatureTopDownChartParser::new(sem_grammar.clone())),
+        Box::new(FeatureBottomUpChartParser::new(sem_grammar.clone())),
+        Box::new(FeatureBottomUpLeftCornerChartParser::new(
+            sem_grammar.clone(),
+        )),
+        Box::new(FeatureLeftCornerChartParser::new(sem_grammar.clone()).unwrap()),
+        Box::new(FeatureEarleyChartParser::new(sem_grammar.clone())),
+        Box::new(FeatureIncrementalChartParser::new(sem_grammar.clone())),
+        Box::new(FeatureIncrementalTopDownChartParser::new(
+            sem_grammar.clone(),
+        )),
+        Box::new(FeatureIncrementalBottomUpChartParser::new(
+            sem_grammar.clone(),
+        )),
+        Box::new(FeatureIncrementalBottomUpLeftCornerChartParser::new(
+            sem_grammar.clone(),
+        )),
+    ];
+
+    let expected_sem = Expression::from_string("bark(cyril)").unwrap();
+    for parser in &parsers {
+        let trees = parser.parse(&["Cyril", "barks"]).unwrap();
+        assert_eq!(trees.len(), 1);
+        assert_eq!(
+            trees[0].label().get(&FeatKey::name("SEM")),
+            Some(&FeatValue::Expression(expected_sem.clone()))
+        );
+        let str_tree = feature_tree_to_string_tree(&trees[0]);
+        assert!(str_tree.label().starts_with("S["));
+        // Number disagreement fails cleanly with 0 parses.
+        assert!(parser.parse(&["Cyril", "bark"]).unwrap().is_empty());
+    }
+
+    // Touch remaining root convenience imports to verify public type identity.
+    let dep_g = nltk::DependencyGrammar::from_string("'runs' -> 'dog'").unwrap();
+    assert_eq!(
+        ProjectiveDependencyParser::new(dep_g.clone())
+            .parse(&["dog", "runs"])
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        NonprojectiveDependencyParser::new(dep_g)
+            .parse(&["dog", "runs"])
+            .unwrap()
+            .len(),
+        1
+    );
+    let _tp = TransitionParser::new(nltk::parse::TransitionMode::ArcStandard);
+    let lex = CCGLexicon::from_string(":- S\na => S\n", false).unwrap();
+    assert_eq!(
+        CCGChartParser::new(lex, nltk::ccg::DefaultRuleSet)
+            .parse(&["a"])
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn live_fcfg_grammars_conditional_golden_parity() {
+    use nltk::featstruct::{FeatKey, FeatValue};
+    use nltk::sem::logic::Expression;
+
+    let packages =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
+    if !packages.is_dir() {
+        return;
+    }
+    let finder = DataFinder::new(vec![packages]);
+
+    // 1. book_grammars/feat0.fcfg
+    if finder.find("grammars/book_grammars/feat0.fcfg").is_ok() {
+        let loaded = load_parser_with_finder(&finder, "grammars/book_grammars/feat0.fcfg").unwrap();
+        assert!(matches!(loaded, LoadedParser::Fcfg(_)));
+        assert_eq!(
+            loaded.parse(&["Kim", "likes", "children"]).unwrap().len(),
+            1
+        );
+        assert!(
+            loaded
+                .parse(&["Kim", "like", "children"])
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            loaded
+                .parse_features(&["Kim", "likes", "children"])
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    // 2. book_grammars/feat1.fcfg (slash feature + empty gap production)
+    if finder.find("grammars/book_grammars/feat1.fcfg").is_ok() {
+        let loaded = load_parser_with_finder(&finder, "grammars/book_grammars/feat1.fcfg").unwrap();
+        assert_eq!(
+            loaded
+                .parse(&["who", "do", "you", "claim", "that", "you", "like"])
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    // 3. sample_grammars/sem0.fcfg (lambda SEM beta reduction)
+    if finder.find("grammars/sample_grammars/sem0.fcfg").is_ok() {
+        let loaded =
+            load_parser_with_finder(&finder, "grammars/sample_grammars/sem0.fcfg").unwrap();
+        let trees = loaded.parse_features(&["Cyril", "barks"]).unwrap();
+        assert_eq!(trees.len(), 1);
+        assert_eq!(
+            trees[0].label().get(&FeatKey::name("SEM")),
+            Some(&FeatValue::Expression(
+                Expression::from_string("bark(cyril)").unwrap()
+            ))
+        );
+    }
+
+    // 4. book_grammars/simple-sem.fcfg (quantifiers & transitive verbs)
+    if finder
+        .find("grammars/book_grammars/simple-sem.fcfg")
+        .is_ok()
+    {
+        let loaded =
+            load_parser_with_finder(&finder, "grammars/book_grammars/simple-sem.fcfg").unwrap();
+        let trees = loaded.parse_features(&["every", "dog", "barks"]).unwrap();
+        assert_eq!(trees.len(), 1);
+        assert_eq!(
+            trees[0].label().get(&FeatKey::name("SEM")),
+            Some(&FeatValue::Expression(
+                Expression::from_string("all x.(dog(x) -> bark(x))").unwrap()
+            ))
+        );
+    }
+}
+
+#[test]
+fn dependency_parsers_projective_nonprojective_and_transition_e2e() {
+    use nltk::parse::nonprojectivedependencyparser::{
+        DependencyScorerI, NaiveBayesDependencyScorer, NonprojectiveDependencyParser,
+        ProbabilisticNonprojectiveDependencyParser, ProbabilisticNonprojectiveParser,
+    };
+    use nltk::parse::projectivedependencyparser::{
+        DEFAULT_PROJECTIVE_MAX_TOKENS, ProbabilisticProjectiveDependencyParser,
+        ProjectiveDependencyParser,
+    };
+    use nltk::parse::transitionparser::{
+        Configuration, TransitionMode, TransitionOp, TransitionParser, TransitionScorer,
+    };
+
+    // 1. Projective rule-based & probabilistic parsers.
+    let dg = nltk::DependencyGrammar::from_string(
+        "'fell' -> 'price' | 'stock'\n'price' -> 'of' 'the'\n'of' -> 'stock'\n'stock' -> 'the'\n",
+    )
+    .unwrap();
+    let pdp = ProjectiveDependencyParser::new(dg);
+    assert_eq!(
+        pdp.parse(&["the", "price", "of", "the", "stock", "fell"])
+            .unwrap()
+            .len(),
+        3
+    );
+    let over: Vec<&str> = vec!["the"; DEFAULT_PROJECTIVE_MAX_TOKENS + 1];
+    assert!(matches!(
+        pdp.parse(&over),
+        Err(NltkError::InvalidArgument { .. })
+    ));
+
+    let conll = "\
+Cathy\tN\t2\tSUBJ
+zag\tV\t0\tROOT
+hen\tPron\t2\tOBJ
+wild\tAdj\t5\tMOD
+zwaaien\tV\t2\tVC
+.\tPunc\t5\tPUNC
+";
+    let train_graph = nltk::DependencyGraph::from_conll(conll).unwrap();
+    let mut ppdp = ProbabilisticProjectiveDependencyParser::new();
+    ppdp.train(std::slice::from_ref(&train_graph)).unwrap();
+    let scored = ppdp
+        .parse_with_scores(&["Cathy", "zag", "hen", "wild", "zwaaien", "."])
+        .unwrap();
+    assert_eq!(scored[0].0.to_string(), "(zag Cathy hen (zwaaien wild .))");
+
+    // 2. Non-projective rule-based & Chu-Liu/Edmonds + NaiveBayesDependencyScorer.
+    let ndp_g = nltk::DependencyGrammar::from_string(
+        "'taught' -> 'play' | 'man'\n'man' -> 'the'\n'play' -> 'golf' | 'dog' | 'to'\n'dog' -> 'his'\n",
+    )
+    .unwrap();
+    let ndp = NonprojectiveDependencyParser::new(ndp_g);
+    let np_graphs = ndp
+        .parse(&["the", "man", "taught", "his", "dog", "to", "play", "golf"])
+        .unwrap();
+    assert_eq!(np_graphs.len(), 1);
+    assert_eq!(
+        np_graphs[0].to_tree().unwrap().to_string(),
+        "(taught (man the) (play (dog his) to golf))"
+    );
+
+    let scorer = NaiveBayesDependencyScorer::train(std::slice::from_ref(&train_graph)).unwrap();
+    assert!(scorer.score(&train_graph).unwrap().len() == train_graph.len());
+    let mut npp: ProbabilisticNonprojectiveParser =
+        ProbabilisticNonprojectiveDependencyParser::new();
+    npp.train(&[train_graph]).unwrap();
+    let mst = npp
+        .parse(
+            &["Cathy", "zag", "hen", "zwaaien", "."],
+            &[Some("N"), Some("V"), Some("Pron"), Some("V"), Some("Punc")],
+        )
+        .unwrap();
+    assert_eq!(mst.len(), 1);
+    assert!(mst[0].contains_cycle().is_none());
+
+    // 3. TransitionParser: ArcStandard/ArcEager + custom TransitionScorer + non-pickle persistence.
+    let ud = nltk::DependencyGraph::from_conll(
+        "his\tPRP$\t2\tnmod:poss\ndog\tNN\t3\tnsubj\nbarks\tVBZ\t0\tROOT\n",
+    )
+    .unwrap();
+    let conf = Configuration::new(&ud).unwrap();
+    assert!(
+        conf.extract_features()
+            .iter()
+            .any(|f| f == "BUF_0_FORM_his")
+    );
+
+    let mut tp = TransitionParser::new(TransitionMode::ArcStandard);
+    assert_eq!(tp.train(std::slice::from_ref(&ud), 12, 7).unwrap(), 1);
+    let out = tp.parse(std::slice::from_ref(&ud)).unwrap();
+    assert_eq!(
+        out[0].get_by_address(1).unwrap().rel.as_deref(),
+        Some("nmod:poss")
+    );
+
+    // Custom TransitionScorer injection.
+    struct AlwaysShift;
+    impl TransitionScorer for AlwaysShift {
+        fn score_transitions(
+            &self,
+            _features: &[String],
+        ) -> nltk::Result<Vec<(TransitionOp, f64)>> {
+            Ok(vec![(TransitionOp::Shift, 1.0)])
+        }
+    }
+    let custom_tp = TransitionParser::with_scorer(
+        TransitionMode::ArcEager,
+        Box::new(AlwaysShift),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(custom_tp.parse(&[ud]).unwrap().len(), 1);
+}
+
+#[test]
+fn ccg_facade_derivation_semantics_and_security_e2e() {
+    use nltk::ccg::{
+        CCGChartParser, CCGLexicon, DefaultRuleSet, ccg_tree_to_string_tree, format_ccg_derivation,
+    };
+    use nltk::sem::logic::Expression;
+
+    let lex = CCGLexicon::from_string(
+        r#"
+        :- S, NP, N
+        She => NP {she}
+        has => (S\NP)/NP {\x y.have(y, x)}
+        a => NP/N {\P.exists z.P(z)}
+        book => N {book}
+        "#,
+        true,
+    )
+    .unwrap();
+    let parser = CCGChartParser::new(lex, DefaultRuleSet);
+    let parses = parser.parse(&["She", "has", "a", "book"]).unwrap();
+    assert_eq!(parses.len(), 7);
+    let expected = Expression::from_string("have(she,exists x.book(x))").unwrap();
+    for p in &parses {
+        assert_eq!(p.label().token.semantics(), Some(&expected));
+    }
+    let deriv = format_ccg_derivation(&parses[0]);
+    assert!(deriv.contains("have(she,exists x.book(x))"));
+    assert!(ccg_tree_to_string_tree(&parses[0]).label().contains("S"));
+
+    // CWE-1333 linear-time rejection on crafted `=` run.
+    let crafted = format!("tok{}", "=".repeat(150_000));
+    assert!(CCGLexicon::from_string(&crafted, false).is_err());
+}
+
+#[test]
+fn tgrep_facade_operators_macros_labels_and_security_e2e() {
+    use nltk::tgrep::{TgrepMatch, tgrep_compile, tgrep_nodes, tgrep_positions, tgrep_tokenize};
+    use nltk::tree::TreePosition;
+
+    let tree = Tree::from_string(
+        "(S (NP-SBJ (DT the) (JJ big) (NN dog)) (VP (VBD bit) (NP-OBJ (DT a) (NN cat))))",
+    )
+    .unwrap();
+    assert_eq!(
+        tgrep_tokenize("NP-SBJ < DT $.. VP").unwrap(),
+        vec!["NP-SBJ", "<", "DT", "$..", "VP"]
+    );
+
+    let compiled =
+        tgrep_compile("@ SBJ /SBJ/;\n@ OBJ /OBJ/;\nS < @SBJ=s < (VP=v < @OBJ) : =s .. =v").unwrap();
+    let trees = [tree];
+    let pos = tgrep_positions(&compiled, &trees, true).unwrap();
+    assert_eq!(pos, vec![vec![TreePosition::root()]]);
+
+    let matches = tgrep_nodes("DT $ JJ", &trees, true).unwrap();
+    assert_eq!(matches[0].len(), 1);
+    assert!(matches!(matches[0][0], TgrepMatch::Subtree(sub) if sub.label() == "DT"));
+
+    // CWE-674 nesting depth guard & BoundedRegex complexity SecurityViolation.
+    assert!(matches!(
+        tgrep_compile(&format!("{}NN{}", "(".repeat(55), ")".repeat(55))),
+        Err(NltkError::Domain {
+            module: "tgrep",
+            ..
+        })
+    ));
+    assert!(matches!(
+        tgrep_compile("/(a{1000}){1000}/"),
+        Err(NltkError::SecurityViolation {
+            kind: SecurityErrorKind::RegexComplexityExceeded,
+            ..
+        })
+    ));
+}

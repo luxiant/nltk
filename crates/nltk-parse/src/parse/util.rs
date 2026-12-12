@@ -2,7 +2,7 @@
 //! test-suite extraction (`extract_test_sentences`), and CoNLL sentence conversion
 //! (`taggedsent_to_conll`, `taggedsents_to_conll`).
 
-use nltk_core::grammar::{CfgDecoder, PcfgDecoder};
+use nltk_core::grammar::{CfgDecoder, FeatureGrammarDecoder, PcfgDecoder};
 use nltk_core::tree::Tree;
 use nltk_infra::data::DataFinder;
 use nltk_infra::{NltkError, Result, SecurityErrorKind};
@@ -10,6 +10,9 @@ use nltk_infra::{NltkError, Result, SecurityErrorKind};
 use crate::limits::ParseLimits;
 use crate::parse::api::{ParserI, ProbabilisticParserI};
 use crate::parse::chart::{ChartParser, ChartStrategy};
+use crate::parse::featurechart::{
+    FeatureEarleyChartParser, FeatureParserI, FeatureTree, feature_tree_to_string_tree,
+};
 use crate::parse::pchart::InsideChartParser;
 
 /// Default comment prefix characters recognized by [`extract_test_sentences`] (`"#%;"`).
@@ -19,9 +22,11 @@ fn parse_err(msg: impl Into<String>) -> NltkError {
     NltkError::domain("parse", msg)
 }
 
-// DD:DQ-16 — Mark extensible LoadedParser enum #[non_exhaustive] for parse-2 .fcfg expansion.
+// DD:DQ-16 — Mark extensible LoadedParser enum #[non_exhaustive].
 // DD:DQ-126 — Statically type load_parser return value across CFG and PCFG grammars.
-/// Parser loaded from a `.cfg` or `.pcfg` grammar resource via [`load_parser_with_finder`].
+// DD:DQ-131 — Extend LoadedParser with Fcfg(FeatureEarleyChartParser) for stateless .fcfg loading.
+/// Parser loaded from a `.cfg`, `.pcfg`, or `.fcfg` grammar resource via
+/// [`load_parser_with_finder`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum LoadedParser {
@@ -29,11 +34,16 @@ pub enum LoadedParser {
     Cfg(ChartParser),
     /// Probabilistic context-free grammar chart parser loaded from a `.pcfg` resource.
     Pcfg(InsideChartParser),
+    /// Feature-based grammar Earley chart parser loaded from a `.fcfg` resource.
+    Fcfg(FeatureEarleyChartParser),
 }
 
 impl LoadedParser {
-    /// Parse `tokens` with either the underlying [`ChartParser`] or [`InsideChartParser`],
-    /// returning unweighted [`Tree`]s.
+    /// Parse `tokens` with the underlying parser, returning unweighted string-labeled [`Tree`]s.
+    ///
+    /// For [`LoadedParser::Fcfg`], each [`FeatureTree`] is converted via
+    /// [`feature_tree_to_string_tree`]. Use [`LoadedParser::parse_features`] to preserve
+    /// [`nltk_core::featstruct::FeatStruct`] and `SEM` logic labels losslessly.
     pub fn parse(&self, tokens: &[&str]) -> Result<Vec<Tree<String, String>>> {
         match self {
             Self::Cfg(parser) => parser.parse(tokens),
@@ -42,6 +52,23 @@ impl LoadedParser {
                 .into_iter()
                 .map(|pt| pt.into_tree())
                 .collect()),
+            Self::Fcfg(parser) => Ok(parser
+                .parse(tokens)?
+                .iter()
+                .map(feature_tree_to_string_tree)
+                .collect()),
+        }
+    }
+
+    /// Parse `tokens` and return lossless [`FeatureTree`] derivations for [`LoadedParser::Fcfg`].
+    ///
+    /// Returns [`NltkError::Domain`] when invoked on a non-feature (`Cfg` or `Pcfg`) parser.
+    pub fn parse_features(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>> {
+        match self {
+            Self::Fcfg(parser) => parser.parse(tokens),
+            Self::Cfg(_) | Self::Pcfg(_) => Err(parse_err(
+                "parse_features requires a feature-grammar parser loaded from `.fcfg`",
+            )),
         }
     }
 }
@@ -86,10 +113,15 @@ pub fn load_parser_with_options(
             let parser = InsideChartParser::with_options(grammar, beam_size, limits)?;
             Ok(LoadedParser::Pcfg(parser))
         }
+        Some("fcfg") => {
+            let grammar = finder.load_with(resource_url, &FeatureGrammarDecoder::default())?;
+            let parser = FeatureEarleyChartParser::with_limits(grammar, limits)?;
+            Ok(LoadedParser::Fcfg(parser))
+        }
         Some(other) => Err(NltkError::invalid_argument(
             "resource_url",
             format!(
-                "unsupported grammar format `.{other}` in `{resource_url}`; expected `.cfg` or `.pcfg`"
+                "unsupported grammar format `.{other}` in `{resource_url}`; expected `.cfg`, `.pcfg`, or `.fcfg`"
             ),
         )),
         None => Err(NltkError::invalid_argument(
@@ -243,15 +275,26 @@ mod tests {
             "S -> NP VP [1.0]\nNP -> 'I' [1.0]\nVP -> 'run' [1.0]\n",
         )
         .unwrap();
+        fs::write(
+            dir.join("grammars/test.fcfg"),
+            "% start S\nS[SEM=<?vp(?subj)>] -> NP[SEM=?subj] VP[SEM=?vp]\nNP[SEM=<cyril>] -> 'Cyril'\nVP[SEM=<\\x.bark(x)>] -> 'barks'\n",
+        )
+        .unwrap();
 
         let finder = DataFinder::new(vec![dir.clone()]);
         let cfg_p = load_parser_with_finder(&finder, "grammars/test.cfg").unwrap();
         assert!(matches!(cfg_p, LoadedParser::Cfg(_)));
         assert_eq!(cfg_p.parse(&["I", "run"]).unwrap().len(), 1);
+        assert!(cfg_p.parse_features(&["I", "run"]).is_err());
 
         let pcfg_p = load_parser_with_finder(&finder, "grammars/test.pcfg").unwrap();
         assert!(matches!(pcfg_p, LoadedParser::Pcfg(_)));
         assert_eq!(pcfg_p.parse(&["I", "run"]).unwrap().len(), 1);
+
+        let fcfg_p = load_parser_with_finder(&finder, "grammars/test.fcfg").unwrap();
+        assert!(matches!(fcfg_p, LoadedParser::Fcfg(_)));
+        assert_eq!(fcfg_p.parse(&["Cyril", "barks"]).unwrap().len(), 1);
+        assert_eq!(fcfg_p.parse_features(&["Cyril", "barks"]).unwrap().len(), 1);
 
         let err = load_parser_with_finder(&finder, "grammars/bad.pickle").unwrap_err();
         assert!(matches!(

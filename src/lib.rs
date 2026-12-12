@@ -21,6 +21,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-110 — Explicitly re-export 22 primary nlp-2 tagger types and helpers at the crate root.
 // DD:DQ-119 — Explicitly re-export 17 primary nlp-3 text, sentiment, wsd, and translate symbols at the crate root.
 // DD:DQ-128 — Explicitly re-export 12 primary parse-1 chunk and parse convenience symbols at the crate root.
+// DD:DQ-136 — Explicitly re-export 8 primary parse-2 feature, dependency, and CCG symbols at the crate root.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -52,12 +53,14 @@ pub use nltk_nlp::translate::{
     StackDecoder,
 };
 pub use nltk_nlp::wsd::lesk;
+pub use nltk_parse::ccg::{CCGChartParser, CCGLexicon};
 pub use nltk_parse::chunk::{
     ChunkParserI, ChunkScore, NEChunkParser, RegexpParser, ne_chunk, ne_chunk_sents,
 };
 pub use nltk_parse::parse::{
-    ChartParser, EarleyChartParser, ParserI, RecursiveDescentParser, ShiftReduceParser,
-    ViterbiParser,
+    ChartParser, EarleyChartParser, FeatureChartParser, FeatureEarleyChartParser, FeatureParserI,
+    NonprojectiveDependencyParser, ParserI, ProjectiveDependencyParser, RecursiveDescentParser,
+    ShiftReduceParser, TransitionParser, ViterbiParser,
 };
 pub use nltk_text::collocations::{
     BigramCollocationFinder, QuadgramCollocationFinder, TrigramCollocationFinder,
@@ -173,33 +176,50 @@ pub mod tree {
     };
 }
 
-/// Syntactic parsers (`ParserI`, `ProbabilisticParserI`, recursive descent, shift-reduce,
-/// chart, Earley/incremental, Viterbi, `pchart`, stateless `load_parser`) and dependency graphs.
+/// Syntactic parsers (`ParserI`, `ProbabilisticParserI`, `FeatureParserI`, recursive descent,
+/// shift-reduce, chart, Earley/incremental, Viterbi, `pchart`, `featurechart`, projective /
+/// non-projective / transition dependency parsers, stateless `load_parser`) and dependency graphs.
 pub mod parse {
     // DD:F-1 — Maintain Python NLTK `nltk.parse.DependencyGraph` surface continuity over layer-1 storage.
     // DD:DQ-39 — Explicitly re-export dependency graph types under `nltk::parse` and `nltk::parse::dependencygraph`.
     // DD:DQ-128 — Explicitly re-export layer-5 parse-1 traits, parsers, limits, and submodules without wildcards.
+    // DD:DQ-136 — Extend nltk::parse with featurechart and projective/nonprojective/transition dependency parsers.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
     pub use nltk_core::dependency::{
         ConllParseConfig, ConllStyle, DependencyGraph, DependencyNode, DependencyTriple,
     };
     pub use nltk_parse::limits::{
-        DEFAULT_MAX_BEAM_SIZE, DEFAULT_MAX_CHUNK_LOOPS, DEFAULT_MAX_EDGES, DEFAULT_MAX_PARSE_DEPTH,
-        DEFAULT_MAX_PARSE_TREE_NODES, DEFAULT_MAX_PARSES, DEFAULT_MAX_STEPS, DEFAULT_MAX_TOKENS,
-        ParseLimits,
+        DEFAULT_MAX_BEAM_SIZE, DEFAULT_MAX_CCG_CAT_DEPTH, DEFAULT_MAX_CHUNK_LOOPS,
+        DEFAULT_MAX_EDGES, DEFAULT_MAX_PARSE_DEPTH, DEFAULT_MAX_PARSE_TREE_NODES,
+        DEFAULT_MAX_PARSES, DEFAULT_MAX_STEPS, DEFAULT_MAX_TGREP_DEPTH,
+        DEFAULT_MAX_TGREP_PATTERN_LEN, DEFAULT_MAX_TOKENS, DEFAULT_MAX_UNIFY_STEPS, ParseLimits,
     };
     pub use nltk_parse::parse::{
-        BeamSearchChartParser, BottomUpChartParser, BottomUpLeftCornerChartParser, Chart,
-        ChartParser, ChartRuleKind, ChartStrategy, DEFAULT_TEST_COMMENT_CHARS, EarleyChartParser,
-        Edge, ExpectedParseResult, IncrementalBottomUpChartParser,
+        AveragedPerceptronTransitionScorer, BeamSearchChartParser, BottomUpChartParser,
+        BottomUpLeftCornerChartParser, Chart, ChartParser, ChartRuleKind, ChartStrategy,
+        Configuration, DEFAULT_PROJECTIVE_MAX_TOKENS, DEFAULT_TEST_COMMENT_CHARS,
+        DEFAULT_TRANSITION_EPOCHS, DEFAULT_TRANSITION_SEED, DependencyScorerI, EarleyChartParser,
+        Edge, ExpectedParseResult, FeatureBottomUpChartParser,
+        FeatureBottomUpLeftCornerChartParser, FeatureChart, FeatureChartParser,
+        FeatureChartRuleKind, FeatureChartStrategy, FeatureEarleyChartParser, FeatureEdge,
+        FeatureIncrementalBottomUpChartParser, FeatureIncrementalBottomUpLeftCornerChartParser,
+        FeatureIncrementalChartParser, FeatureIncrementalTopDownChartParser,
+        FeatureLeftCornerChartParser, FeatureLeftCornerTable, FeatureParserI,
+        FeatureTopDownChartParser, FeatureTree, FeatureTreeEdge, IncrementalBottomUpChartParser,
         IncrementalBottomUpLeftCornerChartParser, IncrementalChartParser,
         IncrementalLeftCornerChartParser, IncrementalTopDownChartParser, InsideChartParser,
-        LeafEdge, LeftCornerChartParser, LeftCornerTable, LoadedParser, LongestChartParser,
-        ParserI, ProbabilisticParserI, RandomChartParser, RdStepOutcome, RecursiveDescentParser,
-        ShiftReduceParser, SrStepOutcome, SteppingChartParser, SteppingRecursiveDescentParser,
-        SteppingShiftReduceParser, TopDownChartParser, TreeEdge, UnsortedChartParser,
-        ViterbiParser, extract_test_sentences, load_parser, load_parser_with_finder,
-        load_parser_with_options, taggedsent_to_conll, taggedsents_to_conll,
+        InstantiateVarsChart, LeafEdge, LeftCornerChartParser, LeftCornerTable, LoadedParser,
+        LongestChartParser, NaiveBayesDependencyScorer, NonprojectiveDependencyParser,
+        OracleExample, ParserI, ProbabilisticNonprojectiveDependencyParser,
+        ProbabilisticNonprojectiveParser, ProbabilisticParserI,
+        ProbabilisticProjectiveDependencyParser, ProjectiveDependencyParser, RandomChartParser,
+        RdStepOutcome, RecursiveDescentParser, ShiftReduceParser, SrStepOutcome,
+        SteppingChartParser, SteppingRecursiveDescentParser, SteppingShiftReduceParser,
+        TopDownChartParser, TransitionMode, TransitionOp, TransitionParser, TransitionScorer,
+        TreeEdge, UnsortedChartParser, ViterbiParser, extract_test_sentences,
+        feature_tree_to_string_tree, is_feature_grammar_nonempty, load_parser,
+        load_parser_with_finder, load_parser_with_options, taggedsent_to_conll,
+        taggedsents_to_conll,
     };
 
     /// Core parser traits (`ParserI`, `ProbabilisticParserI`).
@@ -266,6 +286,46 @@ pub mod parse {
             DEFAULT_TEST_COMMENT_CHARS, ExpectedParseResult, LoadedParser, extract_test_sentences,
             load_parser, load_parser_with_finder, load_parser_with_options, taggedsent_to_conll,
             taggedsents_to_conll,
+        };
+    }
+
+    /// Feature-based chart and Earley parsers (`FeatureTree`, `FeatureParserI`, `FeatureChart`,
+    /// `InstantiateVarsChart`, and `Feature*ChartParser` strategies).
+    pub mod featurechart {
+        pub use nltk_parse::parse::featurechart::{
+            FeatureBottomUpChartParser, FeatureBottomUpLeftCornerChartParser, FeatureChart,
+            FeatureChartParser, FeatureChartRuleKind, FeatureChartStrategy,
+            FeatureEarleyChartParser, FeatureEdge, FeatureIncrementalBottomUpChartParser,
+            FeatureIncrementalBottomUpLeftCornerChartParser, FeatureIncrementalChartParser,
+            FeatureIncrementalTopDownChartParser, FeatureLeftCornerChartParser,
+            FeatureLeftCornerTable, FeatureParserI, FeatureTopDownChartParser, FeatureTree,
+            FeatureTreeEdge, InstantiateVarsChart, feature_tree_to_string_tree,
+            is_feature_grammar_nonempty,
+        };
+    }
+
+    /// Rule-based and probabilistic projective dependency parsers.
+    pub mod projectivedependencyparser {
+        pub use nltk_parse::parse::projectivedependencyparser::{
+            DEFAULT_PROJECTIVE_MAX_TOKENS, ProbabilisticProjectiveDependencyParser,
+            ProjectiveDependencyParser,
+        };
+    }
+
+    /// Rule-based and Chu-Liu/Edmonds probabilistic non-projective dependency parsers.
+    pub mod nonprojectivedependencyparser {
+        pub use nltk_parse::parse::nonprojectivedependencyparser::{
+            DependencyScorerI, NaiveBayesDependencyScorer, NonprojectiveDependencyParser,
+            ProbabilisticNonprojectiveDependencyParser, ProbabilisticNonprojectiveParser,
+        };
+    }
+
+    /// Pure safe Rust transition-based dependency parser (`ArcStandard`, `ArcEager`).
+    pub mod transitionparser {
+        pub use nltk_parse::parse::transitionparser::{
+            AveragedPerceptronTransitionScorer, Configuration, DEFAULT_TRANSITION_EPOCHS,
+            DEFAULT_TRANSITION_SEED, OracleExample, TransitionMode, TransitionOp, TransitionParser,
+            TransitionScorer,
         };
     }
 }
@@ -1117,4 +1177,61 @@ pub mod chunk {
             shape, simplify_pos,
         };
     }
+}
+
+/// Combinatory Categorial Grammar (`CcgCategory`, `Direction`, combinators, `CCGLexicon`,
+/// `CCGChartParser`, lambda-calculus semantic composition, and `format_ccg_derivation`).
+pub mod ccg {
+    // DD:DQ-136 — Explicitly re-export layer-5 ccg module and submodules without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_parse::ccg::{
+        ApplicationRuleSet, CCGChart, CCGChartParser, CCGEdge, CCGLeafEdge, CCGLexicon,
+        CcgCategory, CcgChartEdge, CcgRuleKind, CcgSubst, CcgTree, CcgTreeLabel,
+        CompositionRuleSet, DEFAULT_MAX_CCG_CAT_LEN, DefaultRuleSet, Direction,
+        SubstitutionRuleSet, Token, TypeRaiseRuleSet, ccg_tree_to_string_tree,
+        format_ccg_derivation, parse_category,
+    };
+    pub use nltk_parse::limits::{DEFAULT_MAX_CCG_CAT_DEPTH, ParseLimits};
+
+    /// CCG categories (`CcgCategory`, `Direction`, `CcgSubst`).
+    pub mod api {
+        pub use nltk_parse::ccg::api::{CcgCategory, CcgSubst, Direction};
+    }
+
+    /// CCG combinator rules (`CcgRuleKind`) and standard English rule-set presets.
+    pub mod combinator {
+        pub use nltk_parse::ccg::combinator::{
+            ApplicationRuleSet, CcgRuleKind, CompositionRuleSet, DefaultRuleSet,
+            SubstitutionRuleSet, TypeRaiseRuleSet,
+        };
+    }
+
+    /// Deterministic linear-time CCG lexicon parser (`CCGLexicon`, `Token`, `parse_category`).
+    pub mod lexicon {
+        pub use nltk_parse::ccg::lexicon::{
+            CCGLexicon, DEFAULT_MAX_CCG_CAT_LEN, Token, parse_category,
+        };
+    }
+
+    /// CYK CCG chart parser (`CCGChart`, `CCGChartParser`, `CcgTree`, `format_ccg_derivation`).
+    pub mod chart {
+        pub use nltk_parse::ccg::chart::{
+            CCGChart, CCGChartParser, CCGEdge, CCGLeafEdge, CcgChartEdge, CcgTree, CcgTreeLabel,
+            ccg_tree_to_string_tree, format_ccg_derivation,
+        };
+    }
+}
+
+/// Pure safe Rust TGrep2 tree-pattern search engine over `ParentedView` and `BoundedRegex`.
+pub mod tgrep {
+    // DD:DQ-136 — Explicitly re-export layer-5 tgrep module without wildcards.
+    // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
+    pub use nltk_parse::limits::{
+        DEFAULT_MAX_TGREP_DEPTH, DEFAULT_MAX_TGREP_PATTERN_LEN, ParseLimits,
+    };
+    pub use nltk_parse::tgrep::{
+        TgrepMatch, TgrepNode, TgrepPattern, tgrep_compile, tgrep_compile_with_limits, tgrep_nodes,
+        tgrep_nodes_with_limits, tgrep_positions, tgrep_positions_with_limits, tgrep_tokenize,
+        tgrep_tokenize_with_limits,
+    };
 }

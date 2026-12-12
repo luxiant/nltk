@@ -1851,6 +1851,103 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-130",
+      "title": "parse-2 신규 외부 크레이트 0건 정책, ParseLimits 확장 및 도메인 에러 매핑 규약",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "parse-2 구현에서도 DQ-16·DQ-122를 계승하여 신규 외부 크레이트를 0건으로 유지하고 #![deny(unsafe_code)] 순수 안전 Rust와 기존 0~5계층 크레이트만으로 완결한다. SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하며, crates/nltk-parse/src/limits.rs의 ParseLimits에 parse-2용 상한 필드(max_unify_steps, max_ccg_cat_depth, max_tgrep_pattern_len, max_tgrep_depth — 구체 기본 상수는 parse-2 STOP-0 실측 정합)를 빌더 메서드와 함께 확장한다. 비유한 부동소수점·잘못된 인자·호출 상한 초과는 NltkError::InvalidArgument로, BoundedRegex·DataFinder·SafeRoot 위반은 NltkError::SecurityViolation으로, 문법 미커버 어휘·단일화/차트/스텝 상한 초과·CCG 어휘/범주 오류·tgrep 패턴 구문 오류는 NltkError::Domain { module: \"parse\" | \"ccg\" | \"tgrep\", .. }로 반환한다.",
+      "rationale": "DQ-16 최소 의존성·구식화 내성 원칙과 F-3 안전성·멀티스레드 결정론을 parse 아크 전체에서 일관되게 관철하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/Cargo.toml",
+        "crates/nltk-parse/src/limits.rs",
+        "crates/nltk-parse/src/parse/",
+        "crates/nltk-parse/src/ccg/",
+        "crates/nltk-parse/src/tgrep.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-131",
+      "title": "nltk_parse::parse::featurechart FeatureTree·FeatureParserI 계약, 피처 차트·Earley 파서군 및 load_parser .fcfg 확장",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "nltk_parse::parse::featurechart에 비단말 FeatStruct와 의미 자질(SEM: logic::Expression)을 무손실 보존하는 pub type FeatureTree = Tree<FeatStruct, String>;와 스레드 안전 트레이트 pub trait FeatureParserI: Send + Sync(grammar(&self) -> &FeatureGrammar, parse(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>>, parse_one, parse_sents)를 정의하고, 문자열 트리 변환 브리지(FeatureTree -> Tree<String, String>)를 병행 제공한다. FeatureTreeEdge, #[non_exhaustive] pub enum FeatureEdge { Tree(FeatureTreeEdge), Leaf(LeafEdge) }, BTreeMap·BTreeSet 기반 결정론적 FeatureChart(nltk_core::featstruct::unify_with_config 소비 및 ParseLimits 강제), InstantiateVarsChart, 그리고 피처 파서군(FeatureChartParser, FeatureTopDownChartParser, FeatureBottomUpChartParser, FeatureBottomUpLeftCornerChartParser, FeatureLeftCornerChartParser, FeatureEarleyChartParser)을 구현한다. 아울러 parse::util::LoadedParser에 Fcfg(FeatureEarleyChartParser) 변형을 추가해 load_parser·load_parser_with_finder의 .fcfg 무전역 적재를 완성한다.",
+      "rationale": "후속 semantics 아크(Arc 7)가 재파싱 없이 FeatureTree의 SEM 논리식을 직접 소비할 수 있게 하면서 ParserI 호환성과 DQ-126 .fcfg 로더 확장을 함께 달성하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/parse/featurechart.rs",
+        "crates/nltk-parse/src/parse/util.rs",
+        "crates/nltk-parse/src/parse/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-132",
+      "title": "nltk_parse::parse 투영·비투영 의존 구문 분석기 4종 및 NaiveBayesDependencyScorer 계약",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "nltk_parse::parse::projectivedependencyparser에 DependencyGrammar 기반 ProjectiveDependencyParser와 FreqDist/ProbabilisticDependencyGrammar 기반 학습·파싱을 지원하는 ProbabilisticProjectiveDependencyParser를 구현한다. nltk_parse::parse::nonprojectivedependencyparser에 NonprojectiveDependencyParser, 스레드 안전 트레이트 pub trait DependencyScorerI: Send + Sync, nlp-1의 NaiveBayesClassifier를 단방향 재사용하는 NaiveBayesDependencyScorer, 그리고 Chu-Liu/Edmonds 최대 신장 유향 트리 기반 ProbabilisticNonprojectiveDependencyParser를 구현한다. 모든 의존 파서는 ParseLimits와 비유한 점수 거부, 동률 시 결정론적 노드·아크 순서를 강제한다.",
+      "rationale": "core-1의 DependencyGraph와 nlp-1의 NaiveBayesClassifier를 단방향으로 결합해 투영·비투영 의존 구문 분석기군 전량을 결정론적으로 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/parse/projectivedependencyparser.rs",
+        "crates/nltk-parse/src/parse/nonprojectivedependencyparser.rs",
+        "crates/nltk-parse/src/parse/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-133",
+      "title": "nltk_parse::parse::transitionparser 순수 안전 Rust 전이 기반 의존 구문 분석기(ArcStandard·ArcEager) 계약",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "nltk_parse::parse::transitionparser에 Configuration, #[non_exhaustive] pub enum TransitionMode { ArcStandard, ArcEager }, #[non_exhaustive] pub enum TransitionOp, 오라클 학습 인스턴스·특징 추출을 구현한다. 외부 scikit-learn/libsvm 및 .pickle 의존(O-2, rej:pickle-deserialization)을 배제하고, BTreeMap 기반 순수 안전 Rust 다중 클래스 평균화 퍼셉트론(Averaged Perceptron) 전이 분류기(Send + Sync, 명시적 seed: u64 기반 SplitMix64 결정론 셔플, 비피클 tabdata/jsontags 모델 저장·로드)를 기본 내장하며, 호출자가 임의의 분류기를 주입할 수 있는 pub trait TransitionScorer: Send + Sync를 병행 제공한다.",
+      "rationale": "O-2와 rej:pickle-deserialization 경계를 준수하면서도 외부 라이브러리 없이 즉시 학습·추론·비피클 직렬화가 가능한 순수 Rust 전이 기반 의존 구문 분석기를 제공하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/parse/transitionparser.rs",
+        "crates/nltk-parse/src/parse/mod.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-134",
+      "title": "nltk_parse::ccg 조합 범주 문법 범주·결합 규칙·CCGLexicon 및 CCGChartParser 계약",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "nltk_parse::ccg에 전역 가변 카운터(CCGVar._maxID)를 배제한 값 소유 범주 모델(#[non_exhaustive] pub enum Direction, #[non_exhaustive] pub enum CcgCategory { Primitive, Functional, Var }, Eq + Ord + Hash + Send + Sync, ParseLimits::max_ccg_cat_depth 강제), 결합 규칙(#[non_exhaustive] pub enum CcgRuleKind 및 프리셋 DefaultRuleSet·ApplicationRuleSet·CompositionRuleSet·SubstitutionRuleSet·TypeRaiseRuleSet), BTreeMap 기반 결정론적 CCGLexicon(Token { word, categ, semantics: Option<Expression> }), 그리고 CCGChartParser(nltk_core::logic::Expression::simplify_with_config 기반 의미 합성 및 콘솔 출력 부작용 없는 format_ccg_derivation)를 순수 안전 Rust로 구현한다.",
+      "rationale": "전역 상태 없는 멀티스레드 안전성과 core-2 논리식 베타 축약 DoS 방어를 유지하면서 Python NLTK nltk.ccg 표면 연속성을 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/ccg/",
+        "crates/nltk-parse/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-135",
+      "title": "nltk_parse::tgrep ParentedView·BoundedRegex 기반 순수 안전 Rust 트리 패턴 검색 엔진 계약",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "nltk_parse::tgrep에 core-1(DQ-34)의 TreePosition과 읽기 전용 ParentedView를 소비하는 순수 안전 Rust 트리 패턴 검색 엔진을 구현한다. tgrep_tokenize(ParseLimits::max_tgrep_pattern_len), TgrepNode·tgrep_compile·tgrep_compile_with_limits(ParseLimits::max_tgrep_depth, 정규식 노드 매처는 BoundedRegex 컴파일로 ReDoS 차단), tgrep_positions(전위 순회 결정론적 위치 목록), tgrep_nodes(TgrepMatch)를 제공하며, TGrep2 관계·논리·매크로·정규식·이스케이프·와일드카드 연산자 세칙은 parse-2 STOP-0에서 원본 tgrep.py·test_tgrep.py를 실측 정합한다.",
+      "rationale": "unsafe나 Rc<RefCell<...>> 없이 ParentedTree 기반의 원본 TGrep2 검색 의미론과 ReDoS 안전성을 스레드 안전하게 달성하기 위함이다.",
+      "affects": [
+        "crates/nltk-parse/src/tgrep.rs",
+        "crates/nltk-parse/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-136",
+      "title": "최상위 nltk 파사드 parse-2 2차 통합 명시적 pub use 및 docs/architecture.md parse 아크 공식 종결 갱신 계약",
+      "status": "active",
+      "phase": "parse-2",
+      "decision": "최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙(와일드카드 0건)을 유지한 채 기존 pub mod parse에 featurechart, projectivedependencyparser, nonprojectivedependencyparser, transitionparser 하위 모듈과 핵심 기호를 확장 통합하고, 신규 pub mod ccg 및 pub mod tgrep을 명시적 pub use로 개설한다. 루트(nltk::*)에는 기존 123종과 이름 충돌이 없는 대표 편의 기호 8종(FeatureParserI, FeatureChartParser, FeatureEarleyChartParser, ProjectiveDependencyParser, NonprojectiveDependencyParser, TransitionParser, CCGChartParser, CCGLexicon)을 추가한다(누계 131종; 최종 이름 충돌 0건 여부는 STOP-0 실측 검증). 아울러 docs/architecture.md를 5계층 crates/nltk-parse 4개 모듈군(chunk, parse, ccg, tgrep) 완성, 순환 군집 1 구문 분석 축 및 순환 군집 3 완전 해체 실증, 그리고 parse 아크 공식 종결 상태로 일괄 갱신한다.",
+      "rationale": "와일드카드 네임스페이스 가림 없이 parse 아크 전체 공개 표면을 최상위 파사드로 통합하고 아키텍처 정본 문서를 parse 아크 공식 종결 상태로 완성하기 위함이다.",
+      "affects": [
+        "src/lib.rs",
+        "tests/parse_facade.rs",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
     }
   ]
 }

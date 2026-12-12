@@ -28,6 +28,19 @@ pub const DEFAULT_MAX_BEAM_SIZE: usize = 100_000;
 /// aligned with upstream `MAX_PARSE_TREES` for CVE-2026-12886).
 pub const DEFAULT_MAX_PARSE_TREE_NODES: usize = 1_000_000;
 
+// DD:DQ-130 — Define default resource bounds for parse-2 unification, CCG categories, and tgrep.
+/// Default maximum unification step budget per feature-chart unification call (`100_000`).
+pub const DEFAULT_MAX_UNIFY_STEPS: usize = 100_000;
+
+/// Default maximum nesting depth accepted for CCG categories (`256`).
+pub const DEFAULT_MAX_CCG_CAT_DEPTH: usize = 256;
+
+/// Default maximum byte length accepted for a TGrep pattern string (`100_000`).
+pub const DEFAULT_MAX_TGREP_PATTERN_LEN: usize = 100_000;
+
+/// Default maximum bracket/parenthesis nesting depth accepted in a TGrep pattern (`50`).
+pub const DEFAULT_MAX_TGREP_DEPTH: usize = 50;
+
 // DD:DQ-16 — Provide Default and builder methods on ParseLimits.
 // DD:DQ-122 — Bound token count, chart edges, parse count, search depth, steps, loops, and beam size.
 /// Configurable resource limits enforced across `nltk_parse::chunk` and `nltk_parse::parse`.
@@ -49,6 +62,14 @@ pub struct ParseLimits {
     pub max_beam_size: usize,
     /// Maximum number of parse-tree nodes constructed during chart tree extraction.
     pub max_parse_tree_nodes: usize,
+    /// Maximum unification step budget per feature-chart unification call.
+    pub max_unify_steps: usize,
+    /// Maximum category nesting depth accepted by CCG lexicon parsing and combinators.
+    pub max_ccg_cat_depth: usize,
+    /// Maximum byte length accepted for a TGrep search pattern.
+    pub max_tgrep_pattern_len: usize,
+    /// Maximum `(`/`[` nesting depth accepted for a TGrep search pattern.
+    pub max_tgrep_depth: usize,
 }
 
 impl Default for ParseLimits {
@@ -62,6 +83,10 @@ impl Default for ParseLimits {
             max_chunk_loops: DEFAULT_MAX_CHUNK_LOOPS,
             max_beam_size: DEFAULT_MAX_BEAM_SIZE,
             max_parse_tree_nodes: DEFAULT_MAX_PARSE_TREE_NODES,
+            max_unify_steps: DEFAULT_MAX_UNIFY_STEPS,
+            max_ccg_cat_depth: DEFAULT_MAX_CCG_CAT_DEPTH,
+            max_tgrep_pattern_len: DEFAULT_MAX_TGREP_PATTERN_LEN,
+            max_tgrep_depth: DEFAULT_MAX_TGREP_DEPTH,
         }
     }
 }
@@ -115,6 +140,30 @@ impl ParseLimits {
         self
     }
 
+    /// Set the maximum unification step budget per feature-chart unification call.
+    pub fn with_max_unify_steps(mut self, max_unify_steps: usize) -> Self {
+        self.max_unify_steps = max_unify_steps;
+        self
+    }
+
+    /// Set the maximum nesting depth accepted for CCG categories.
+    pub fn with_max_ccg_cat_depth(mut self, max_ccg_cat_depth: usize) -> Self {
+        self.max_ccg_cat_depth = max_ccg_cat_depth;
+        self
+    }
+
+    /// Set the maximum byte length accepted for a TGrep pattern string.
+    pub fn with_max_tgrep_pattern_len(mut self, max_tgrep_pattern_len: usize) -> Self {
+        self.max_tgrep_pattern_len = max_tgrep_pattern_len;
+        self
+    }
+
+    /// Set the maximum nesting depth accepted for a TGrep pattern string.
+    pub fn with_max_tgrep_depth(mut self, max_tgrep_depth: usize) -> Self {
+        self.max_tgrep_depth = max_tgrep_depth;
+        self
+    }
+
     /// Validate that every configured limit is strictly positive (`>= 1`).
     pub fn validate(&self) -> Result<()> {
         let checks = [
@@ -126,6 +175,10 @@ impl ParseLimits {
             ("max_chunk_loops", self.max_chunk_loops),
             ("max_beam_size", self.max_beam_size),
             ("max_parse_tree_nodes", self.max_parse_tree_nodes),
+            ("max_unify_steps", self.max_unify_steps),
+            ("max_ccg_cat_depth", self.max_ccg_cat_depth),
+            ("max_tgrep_pattern_len", self.max_tgrep_pattern_len),
+            ("max_tgrep_depth", self.max_tgrep_depth),
         ];
         for (name, value) in checks {
             if value == 0 {
@@ -169,6 +222,10 @@ mod tests {
         assert_eq!(limits.max_chunk_loops, DEFAULT_MAX_CHUNK_LOOPS);
         assert_eq!(limits.max_beam_size, DEFAULT_MAX_BEAM_SIZE);
         assert_eq!(limits.max_parse_tree_nodes, DEFAULT_MAX_PARSE_TREE_NODES);
+        assert_eq!(limits.max_unify_steps, DEFAULT_MAX_UNIFY_STEPS);
+        assert_eq!(limits.max_ccg_cat_depth, DEFAULT_MAX_CCG_CAT_DEPTH);
+        assert_eq!(limits.max_tgrep_pattern_len, DEFAULT_MAX_TGREP_PATTERN_LEN);
+        assert_eq!(limits.max_tgrep_depth, DEFAULT_MAX_TGREP_DEPTH);
         assert!(limits.validate().is_ok());
 
         let custom = limits
@@ -179,8 +236,16 @@ mod tests {
             .with_max_steps(1_000)
             .with_max_chunk_loops(8)
             .with_max_beam_size(16)
-            .with_max_parse_tree_nodes(2_000);
+            .with_max_parse_tree_nodes(2_000)
+            .with_max_unify_steps(5_000)
+            .with_max_ccg_cat_depth(32)
+            .with_max_tgrep_pattern_len(4_096)
+            .with_max_tgrep_depth(16);
         assert!(custom.validate().is_ok());
+        assert_eq!(custom.max_unify_steps, 5_000);
+        assert_eq!(custom.max_ccg_cat_depth, 32);
+        assert_eq!(custom.max_tgrep_pattern_len, 4_096);
+        assert_eq!(custom.max_tgrep_depth, 16);
         assert!(custom.check_token_count(50).is_ok());
         assert!(matches!(
             custom.check_token_count(51),
@@ -190,6 +255,14 @@ mod tests {
         assert!(matches!(
             ParseLimits::default().with_max_edges(0).validate(),
             Err(NltkError::InvalidArgument { parameter, .. }) if parameter == "max_edges"
+        ));
+        assert!(matches!(
+            ParseLimits::default().with_max_unify_steps(0).validate(),
+            Err(NltkError::InvalidArgument { parameter, .. }) if parameter == "max_unify_steps"
+        ));
+        assert!(matches!(
+            ParseLimits::default().with_max_tgrep_depth(0).validate(),
+            Err(NltkError::InvalidArgument { parameter, .. }) if parameter == "max_tgrep_depth"
         ));
     }
 }
