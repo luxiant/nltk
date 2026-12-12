@@ -2242,6 +2242,29 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-157",
+      "title": "semantics-2 STOP-0·STOP-1 실측 세부 분기 6건 보강 및 프로젝트 공식 종결",
+      "status": "active",
+      "phase": "semantics-2",
+      "decision": "semantics-2 STOP-0·STOP-1에서 빌드 환경, ureq 최소 피처, 원본 CLI, xtask 검사 범위를 실측한 결과에 따라 다음 6개 세부 사항을 확정한다. (1) 루트 Cargo.toml [workspace.dependencies]에 ureq = { version = \"3\", default-features = false, features = [\"rustls\"] }를 5번째 승인 외부 크레이트로 확정한다(실측 3.6.0, MSRV 1.85, 비동기 런타임 0건, rustls + webpki-roots + aws-lc-rs, 기본 gzip 등 불필요 피처 비활성화). (2) HttpTransportConfig 기본 상수를 DEFAULT_CONNECT_TIMEOUT = Duration::from_secs(30), DEFAULT_READ_TIMEOUT = Duration::from_secs(120), DEFAULT_MAX_REDIRECTS = 5, DEFAULT_USER_AGENT = concat!(\"nltk-rust/\", env!(\"CARGO_PKG_VERSION\")), allow_http = false로 확정한다. crates/nltk-infra/src/http.rs 내부에서 ureq의 max_redirects(0)·http_status_as_error(false) 기반 수동 리다이렉트 루프를 구동하여 HTTPS->HTTP 다운그레이드 차단(allow_http == true여도 HTTPS 기점 요청 다운그레이드 차단), 비네트워크 스킴 차단, max_redirects 초과 차단, Read::take((max_bytes as u64).saturating_add(1)) 스트리밍 판독 상한, 외부 타입 비노출 에러 변환을 강제한다. (3) crates/nltk-cli에 전역 -h/--help·-V/--version, nltk download(-d/--dir, -u/--url, -q/--quiet, -f/--force, -e/--exit-on-error/--halt-on-error, --list, --status [ID...], --allow-http; ID·조회 플래그 모두 미지정 시 사용법 안내와 UsageError = 2 반환), nltk tokenize(-l/--language [기본 \"english\", \"en\" -> \"english\" 정규화], -t/--tokenizer [word, sent, whitespace, wordpunct, treebank], -p/--preserve-line [기본 true, --no-preserve-line 병행], -d/--delimiter [기본 \" \"], --data-dir <DIR>, 파일/stdin 줄 단위 엄격 UTF-8 처리), 그리고 CliExitCode { Success = 0, RuntimeError = 1, UsageError = 2 }를 확정한다. 또한 crates/nltk-cli/Cargo.toml의 [[bin]] name = \"nltk\"에 doc = false를 지정해 루트 nltk 라이브러리와의 rustdoc 출력 충돌 경고를 방지한다. (4) 최상위 nltk 파사드(src/lib.rs)의 #[cfg(feature = \"http\")] 공개 시그니처를 pub fn download(id_or_collection: &str) -> Result<Vec<String>> 및 pub fn download_to(id_or_collection: &str, download_dir: &SafeRoot, config: &DownloadConfig, transport_config: &HttpTransportConfig, force: bool) -> Result<Vec<String>>로 확정한다(루트 편의 기호 기본 145종 / http 활성 시 147종, 충돌·와일드카드 0건). (5) 기존 Downloader::download_package·download_collection 시그니처는 하위 호환을 위해 유지하고, 공용 Downloader::download(&self, index: &DownloadIndex, id: &str, download_dir: &SafeRoot, force: bool) -> Result<Vec<String>> 및 default_download_dir()를 추가해 nltk::download*와 crates/nltk-cli가 단일 보안·설치 상태 경로를 공유하게 한다. (6) xtask/src/main.rs의 check_crate_roots_and_facade가 존재하는 crates/*/src/main.rs의 #![deny(unsafe_code)]도 검증하도록 보강(+단위 테스트 1건)하고, run_ci의 [2/5] clippy·[3/5] test·[4/5] doc에서 각각 기본 무의존성(-p nltk-infra -p nltk, http 꺼짐)과 전체 워크스페이스(--workspace, http 켜짐) 양방향 검증을 연속 실행하도록 보강하며 docs/decisions/SPEC.md §4.1·§4.2를 정합 갱신한다.",
+      "rationale": "semantics-2 STOP-0·STOP-1 실측에서 확정된 ureq 3 최소 순수 Rust TLS 피처, 수동 리다이렉트 보안 루프, 순수 Rust CLI 플래그·종료 코드 및 rustdoc 충돌 방지, nltk::download*·Downloader::download 시그니처, 그리고 xtask main.rs·양방향 피처 CI 계약을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 semantics-2, semantics 아크, 그리고 Arc 1~7 순수 Rust NLTK 코어 프로젝트를 공식 종결·동결하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/http.rs",
+        "crates/nltk-infra/src/downloader.rs",
+        "crates/nltk-cli/Cargo.toml",
+        "crates/nltk-cli/src/lib.rs",
+        "crates/nltk-cli/src/main.rs",
+        "src/lib.rs",
+        "xtask/src/main.rs",
+        "docs/decisions/SPEC.md",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
