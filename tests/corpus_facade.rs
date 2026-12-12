@@ -142,3 +142,192 @@ fn facade_e2e_loads_real_zip_corpora_transparently_when_available() {
     let first = knbc.fileids()[0].clone();
     assert_eq!(knbc.sents(Some(&[first.as_str()])).unwrap()[0].len(), 9);
 }
+
+#[test]
+fn facade_e2e_wordnet_lemmatizer_and_structured_lexical_readers() {
+    use nltk::WordNetLemmatizer;
+    use nltk::corpus::reader::{
+        FrameNetCorpusReader, PropBankCorpusReader, SemcorCorpusReader, SemcorTagMode,
+        SentiWordNetCorpusReader, VerbNetCorpusReader,
+    };
+    use nltk::corpus::wordnet::{NOUN, WordNetCorpusReader, WordNetICCorpusReader};
+    use nltk::stem::WordNetLemmatizer as StemWordNetLemmatizer;
+
+    let base = temp_dir("corpus2_facade");
+
+    // 1. Mini WordNet + WordNetLemmatizer via both nltk::WordNetLemmatizer and nltk::stem::WordNetLemmatizer.
+    let wn_dir = base.join("corpora/wordnet");
+    fs::create_dir_all(&wn_dir).unwrap();
+    fs::write(
+        wn_dir.join("lexnames"),
+        "00 noun.Tops 1\n01 noun.animal 1\n",
+    )
+    .unwrap();
+    fs::write(
+        wn_dir.join("data.noun"),
+        concat!(
+            "  WordNet 3.0 Copyright\n",
+            "00001000 00 n 01 entity 0 001 ~ 00002000 n 0000 | root\n",
+            "00002000 01 n 01 dog 0 001 @ 00001000 n 0000 | canine\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        wn_dir.join("index.noun"),
+        "  WordNet 3.0 Copyright\nentity n 1 1 ~ 1 1 00001000\ndog n 1 1 @ 1 1 00002000\n",
+    )
+    .unwrap();
+    fs::write(wn_dir.join("noun.exc"), "dogs dog\n").unwrap();
+
+    let finder = DataFinder::new(vec![base.clone()]);
+    let wn: WordNetCorpusReader = corpus::wordnet_with_finder(&finder).unwrap();
+    assert_eq!(wn.synset("dog.n.01").unwrap().definition(), "canine");
+
+    let wnl_root = WordNetLemmatizer::load(&finder).unwrap();
+    let wnl_stem = StemWordNetLemmatizer::new(wn.clone());
+    assert_eq!(wnl_root.lemmatize("dogs", NOUN).unwrap(), "dog");
+    assert_eq!(wnl_stem.lemmatize_default("dogs").unwrap(), "dog");
+
+    // 2. WordNetIC + SentiWordNet.
+    let ic_dir = base.join("corpora/wordnet_ic");
+    fs::create_dir_all(&ic_dir).unwrap();
+    fs::write(
+        ic_dir.join("ic-demo.dat"),
+        "wnver::demo\n1000n 20 ROOT\n2000n 5\n",
+    )
+    .unwrap();
+    let wnic: WordNetICCorpusReader = corpus::wordnet_ic_with_finder(&finder).unwrap();
+    let ic = wnic.ic("ic-demo.dat").unwrap();
+    let dog = wn.synset("dog.n.01").unwrap();
+    let entity = wn.synset("entity.n.01").unwrap();
+    assert_eq!(dog.res_similarity(&entity, &ic).unwrap(), 0.0);
+
+    let swn_dir = base.join("corpora/sentiwordnet");
+    fs::create_dir_all(&swn_dir).unwrap();
+    fs::write(
+        swn_dir.join("SentiWordNet_3.0.0.txt"),
+        "n\t00002000\t0.5\t0.0\tdog#1\tgood boy\n",
+    )
+    .unwrap();
+    let swn: SentiWordNetCorpusReader = corpus::sentiwordnet_with_finder(&finder).unwrap();
+    assert!((swn.senti_synset("dog.n.01").unwrap().unwrap().pos_score() - 0.5).abs() < 1e-12);
+
+    // 3. PropBank, VerbNet, FrameNet, SemCor via facade readers + XXE safety check.
+    let pb_dir = base.join("pb");
+    fs::create_dir_all(pb_dir.join("frames")).unwrap();
+    fs::write(
+        pb_dir.join("prop.txt"),
+        "wsj/00/wsj_0001.mrg 0 0 gold bark.01 vp--a 0:0-rel\n",
+    )
+    .unwrap();
+    fs::write(
+        pb_dir.join("frames/bark.xml"),
+        "<!DOCTYPE frameset SYSTEM \"frameset.dtd\"><frameset><predicate lemma=\"bark\"><roleset id=\"bark.01\"><roles><role n=\"0\" descr=\"barker\"/></roles></roleset></predicate></frameset>",
+    )
+    .unwrap();
+    let pb = PropBankCorpusReader::new(
+        CorpusRoot::from_dir(&pb_dir).unwrap(),
+        "prop.txt",
+        FileIdSpec::pattern(r"frames/.*\.xml"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(pb.roleset("bark.01").unwrap().id, "bark.01");
+
+    let vn_dir = base.join("vn");
+    fs::create_dir_all(&vn_dir).unwrap();
+    fs::write(
+        vn_dir.join("bark-38.xml"),
+        r#"<!DOCTYPE VNCLASS SYSTEM "vn_class-3.dtd"><VNCLASS ID="bark-38"><MEMBERS><MEMBER name="bark" wn=""/></MEMBERS><THEMROLES/><FRAMES/><SUBCLASSES/></VNCLASS>"#,
+    )
+    .unwrap();
+    let vn = VerbNetCorpusReader::new(
+        CorpusRoot::from_dir(&vn_dir).unwrap(),
+        FileIdSpec::pattern(r".*\.xml"),
+    )
+    .unwrap();
+    assert_eq!(vn.longid("38").unwrap(), "bark-38");
+
+    let fn_dir = base.join("fn");
+    fs::create_dir_all(fn_dir.join("frame")).unwrap();
+    fs::write(
+        fn_dir.join("frameIndex.xml"),
+        r#"<?xml version="1.0"?><frameIndex><frame ID="1" name="Noise"/></frameIndex>"#,
+    )
+    .unwrap();
+    fs::write(
+        fn_dir.join("frame/Noise.xml"),
+        r#"<?xml version="1.0"?><frame ID="1" name="Noise"><definition>Sound.</definition></frame>"#,
+    )
+    .unwrap();
+    let fn_r = FrameNetCorpusReader::new(CorpusRoot::from_dir(&fn_dir).unwrap()).unwrap();
+    assert_eq!(fn_r.frame("Noise").unwrap().id, 1);
+
+    let sc_dir = base.join("sc");
+    fs::create_dir_all(&sc_dir).unwrap();
+    fs::write(
+        sc_dir.join("s.xml"),
+        r#"<contextfile><context><p><s snum="1"><wf pos="NN">dog</wf></s></p></context></contextfile>"#,
+    )
+    .unwrap();
+    let sc = SemcorCorpusReader::new(
+        CorpusRoot::from_dir(&sc_dir).unwrap(),
+        FileIdSpec::list(["s.xml"]),
+    )
+    .unwrap();
+    assert_eq!(
+        sc.tagged_chunks(None, SemcorTagMode::Pos).unwrap()[0].label(),
+        "NN"
+    );
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn facade_e2e_loads_real_corpus2_zip_packages_when_available() {
+    use nltk::corpus::wordnet::NOUN;
+    use nltk::stem::WordNetLemmatizer;
+
+    let packages_root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
+    if !packages_root.join("corpora/wordnet.zip").is_file() {
+        return;
+    }
+
+    let finder = DataFinder::new(vec![packages_root]);
+
+    let wn = corpus::wordnet_with_finder(&finder).unwrap();
+    let dog = wn.synset("dog.n.01").unwrap();
+    let cat = wn.synset("cat.n.01").unwrap();
+    assert!((dog.path_similarity(&cat, true).unwrap().unwrap() - 0.2).abs() < 1e-6);
+
+    let wnl = WordNetLemmatizer::load(&finder).unwrap();
+    assert_eq!(wnl.lemmatize("dogs", NOUN).unwrap(), "dog");
+    assert_eq!(wnl.lemmatize("us", NOUN).unwrap(), "u");
+
+    let swn = corpus::sentiwordnet_with_finder(&finder).unwrap();
+    assert!(
+        (swn.senti_synset("breakdown.n.03")
+            .unwrap()
+            .unwrap()
+            .neg_score()
+            - 0.25)
+            .abs()
+            < 1e-12
+    );
+
+    let pb = corpus::propbank_with_finder(&finder).unwrap();
+    assert_eq!(pb.roleset("turn.01").unwrap().roles.len(), 3);
+
+    let vn = corpus::verbnet_with_finder(&finder).unwrap();
+    assert_eq!(vn.longid("37.10").unwrap(), "confess-37.10");
+
+    let fn17 = corpus::framenet_with_finder(&finder).unwrap();
+    assert_eq!(fn17.frame_by_id(202).unwrap().name, "Arrest");
+
+    let nb = corpus::nombank_with_finder(&finder).unwrap();
+    assert_eq!(nb.roleset("perc-sign.01").unwrap().id, "perc-sign.01");
+
+    let sc = corpus::semcor_with_finder(&finder).unwrap();
+    assert_eq!(sc.fileids().len(), 352);
+}

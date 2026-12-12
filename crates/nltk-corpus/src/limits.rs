@@ -22,6 +22,64 @@ pub const DEFAULT_CORPUS_MAX_XML_BYTES: usize = DEFAULT_MAX_XML_BYTES;
 /// Default maximum XML element nesting depth for XML corpora.
 pub const DEFAULT_CORPUS_MAX_XML_DEPTH: usize = DEFAULT_MAX_XML_DEPTH;
 
+// DD:DQ-83 — Define explicit default graph traversal and morphology ceilings for WordNet.
+/// Default maximum relation closure / hypernym walk depth for WordNet graph traversals.
+pub const DEFAULT_MAX_WORDNET_CLOSURE_DEPTH: usize = 256;
+
+/// Default maximum number of hypernym paths enumerated for a single WordNet synset.
+pub const DEFAULT_MAX_WORDNET_PATHS: usize = 10_000;
+
+/// Default maximum input word length (in Unicode scalar values) accepted by WordNet `morphy`.
+pub const DEFAULT_MAX_MORPHY_WORD_LEN: usize = 256;
+
+// DD:DQ-16 — Provide Default and builder-style setters on public configuration types.
+// DD:DQ-83 — Bound WordNet graph depth, path explosion, and morphology input length.
+/// Safety limits governing WordNet graph traversals and morphological analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WordNetLimits {
+    /// Maximum depth allowed for recursive or iterative hypernym/relation graph walks.
+    pub max_closure_depth: usize,
+    /// Maximum number of paths produced by `hypernym_paths` before aborting with a domain error.
+    pub max_paths: usize,
+    /// Maximum word length (in characters) accepted by `morphy`.
+    pub max_morphy_word_len: usize,
+}
+
+impl Default for WordNetLimits {
+    fn default() -> Self {
+        Self {
+            max_closure_depth: DEFAULT_MAX_WORDNET_CLOSURE_DEPTH,
+            max_paths: DEFAULT_MAX_WORDNET_PATHS,
+            max_morphy_word_len: DEFAULT_MAX_MORPHY_WORD_LEN,
+        }
+    }
+}
+
+impl WordNetLimits {
+    /// Construct [`WordNetLimits`] with default safety bounds.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Override the maximum WordNet relation traversal depth.
+    pub fn with_max_closure_depth(mut self, max_closure_depth: usize) -> Self {
+        self.max_closure_depth = max_closure_depth;
+        self
+    }
+
+    /// Override the maximum number of enumerated hypernym paths.
+    pub fn with_max_paths(mut self, max_paths: usize) -> Self {
+        self.max_paths = max_paths;
+        self
+    }
+
+    /// Override the maximum input word length accepted by `morphy`.
+    pub fn with_max_morphy_word_len(mut self, max_morphy_word_len: usize) -> Self {
+        self.max_morphy_word_len = max_morphy_word_len;
+        self
+    }
+}
+
 // DD:DQ-16 — Provide Default and builder-style setters on public configuration types.
 // DD:DQ-73 — Centralize all file, archive, regex, XML, tree, and dependency ceilings in CorpusLimits.
 /// Unified resource limits applied by corpus roots and readers.
@@ -45,6 +103,8 @@ pub struct CorpusLimits {
     pub tree_config: TreeParseConfig,
     /// CoNLL dependency parser safety limits for dependency corpora.
     pub depgraph_config: ConllParseConfig,
+    /// Graph traversal and morphology limits for WordNet readers.
+    pub wordnet_limits: WordNetLimits,
 }
 
 impl Default for CorpusLimits {
@@ -59,6 +119,7 @@ impl Default for CorpusLimits {
             redos_limits: RedosLimits::default(),
             tree_config: TreeParseConfig::default().with_remove_empty_top_bracketing(true),
             depgraph_config: ConllParseConfig::default(),
+            wordnet_limits: WordNetLimits::default(),
         }
     }
 }
@@ -123,10 +184,22 @@ impl CorpusLimits {
         self
     }
 
+    /// Override the [`WordNetLimits`] applied by WordNet readers.
+    pub fn with_wordnet_limits(mut self, wordnet_limits: WordNetLimits) -> Self {
+        self.wordnet_limits = wordnet_limits;
+        self
+    }
+
     /// Derive an [`XmlParseConfig`] from `max_xml_bytes` and `max_xml_depth`.
     pub fn xml_parse_config(&self) -> XmlParseConfig {
         XmlParseConfig::new()
             .with_max_bytes(self.max_xml_bytes)
             .with_max_depth(self.max_xml_depth)
+    }
+
+    /// Derive an [`XmlParseConfig`] opting in to subset-free external DOCTYPE headers
+    /// for PropBank, VerbNet, and NomBank XML files.
+    pub fn xml_parse_config_with_external_doctype(&self) -> XmlParseConfig {
+        self.xml_parse_config().with_allow_external_doctype(true)
     }
 }

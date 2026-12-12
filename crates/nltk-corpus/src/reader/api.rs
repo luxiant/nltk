@@ -138,6 +138,40 @@ impl CorpusRoot {
         }
     }
 
+    /// Return `Ok(true)` if a relative regular file `fileid` exists under this root,
+    /// `Ok(false)` if absent, or an error on security violations (such as traversal or symlink escape).
+    pub fn exists(&self, fileid: &str, limits: &CorpusLimits) -> Result<bool> {
+        validate_relative_fileid(fileid)?;
+        match self {
+            Self::Directory(root) => {
+                let safe_path = root.resolve(fileid)?;
+                Ok(safe_path.as_path().is_file())
+            }
+            Self::Zip(ptr) => {
+                let joined = ptr.join(fileid)?;
+                match joined.read_bytes(&limits.archive_limits) {
+                    Ok(_) => Ok(true),
+                    Err(NltkError::Lookup { .. }) => Ok(false),
+                    Err(err) => Err(err),
+                }
+            }
+        }
+    }
+
+    /// Read raw bytes of a relative `fileid` under this root, returning `Ok(None)` when absent
+    /// while strictly propagating security violations and limit errors.
+    pub fn read_bytes_optional(
+        &self,
+        fileid: &str,
+        limits: &CorpusLimits,
+    ) -> Result<Option<Vec<u8>>> {
+        match self.read_bytes(fileid, limits) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(NltkError::Lookup { .. }) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
     /// Read raw bytes of a relative `fileid` under this root while enforcing path containment and
     /// `limits.max_file_bytes`.
     pub fn read_bytes(&self, fileid: &str, limits: &CorpusLimits) -> Result<Vec<u8>> {

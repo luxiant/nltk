@@ -15,14 +15,18 @@ pub const DEFAULT_MAX_XML_BYTES: usize = 8 * 1024 * 1024;
 pub const DEFAULT_MAX_XML_DEPTH: usize = 32;
 
 // DD:DQ-16 — Provide Default and builder-style setters on public configuration types.
-// DD:DQ-72 — Configure byte and nesting depth ceilings via XmlParseConfig.
-/// Configuration governing resource ceilings for [`parse_xml_with_config`].
+// DD:DQ-72 — Configure byte, depth, and opt-in external DOCTYPE policy via XmlParseConfig.
+/// Configuration governing resource ceilings and DOCTYPE policy for [`parse_xml_with_config`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct XmlParseConfig {
     /// Maximum XML document byte length permitted.
     pub max_bytes: usize,
     /// Maximum element nesting depth permitted.
     pub max_depth: usize,
+    /// When `true`, safely skip prolog `<!DOCTYPE Name SYSTEM "...">` / `PUBLIC "..." "..."`
+    /// declarations that carry no internal subset (`[...]`) without performing any external I/O.
+    /// Defaults to `false`, rejecting all `<!DOCTYPE` declarations with [`SecurityErrorKind::UnsafeXml`].
+    pub allow_external_doctype: bool,
 }
 
 impl Default for XmlParseConfig {
@@ -30,6 +34,7 @@ impl Default for XmlParseConfig {
         Self {
             max_bytes: DEFAULT_MAX_XML_BYTES,
             max_depth: DEFAULT_MAX_XML_DEPTH,
+            allow_external_doctype: false,
         }
     }
 }
@@ -49,6 +54,12 @@ impl XmlParseConfig {
     /// Override the maximum accepted element nesting depth.
     pub fn with_max_depth(mut self, max_depth: usize) -> Self {
         self.max_depth = max_depth;
+        self
+    }
+
+    /// Opt in to skipping subset-free external `<!DOCTYPE ...>` declarations without fetching DTDs.
+    pub fn with_allow_external_doctype(mut self, allow: bool) -> Self {
+        self.allow_external_doctype = allow;
         self
     }
 }
@@ -170,6 +181,7 @@ pub fn parse_xml(input: &str, max_bytes: usize, max_depth: usize) -> Result<XmlE
         &XmlParseConfig {
             max_bytes,
             max_depth,
+            allow_external_doctype: false,
         },
     )
 }
@@ -206,9 +218,11 @@ pub fn parse_xml_with_config(input: &str, config: &XmlParseConfig) -> Result<Xml
         src: trimmed,
         pos: 0,
         max_depth: config.max_depth,
+        allow_external_doctype: config.allow_external_doctype,
+        seen_doctype: false,
     };
 
-    parser.skip_prolog()?;
+    parser.skip_prolog(true)?;
 
     if parser.is_eof() {
         return Err(NltkError::serialization(
@@ -218,7 +232,7 @@ pub fn parse_xml_with_config(input: &str, config: &XmlParseConfig) -> Result<Xml
     }
 
     let root = parser.parse_element(1)?;
-    parser.skip_prolog()?;
+    parser.skip_prolog(false)?;
 
     if !parser.is_eof() {
         return Err(NltkError::serialization(
@@ -234,6 +248,8 @@ struct XmlParser<'a> {
     src: &'a str,
     pos: usize,
     max_depth: usize,
+    allow_external_doctype: bool,
+    seen_doctype: bool,
 }
 
 impl<'a> XmlParser<'a> {
@@ -255,19 +271,160 @@ impl<'a> XmlParser<'a> {
         }
     }
 
-    fn skip_prolog(&mut self) -> Result<()> {
+    fn skip_prolog(&mut self, allow_doctype_here: bool) -> Result<()> {
         loop {
             self.skip_whitespace();
             if self.rest().starts_with("<!--") {
                 self.skip_comment()?;
             } else if self.rest().starts_with("<?") {
                 self.skip_processing_instruction()?;
+            } else if allow_doctype_here
+                && self.allow_external_doctype
+                && !self.seen_doctype
+                && self.starts_with_doctype()
+            {
+                self.skip_external_doctype()?;
+                self.seen_doctype = true;
             } else if self.rest().starts_with("<!") {
                 return Err(self.reject_forbidden_declaration());
             } else {
                 break;
             }
         }
+        Ok(())
+    }
+
+    fn starts_with_doctype(&self) -> bool {
+        let rest = self.rest();
+        if rest.len() < "<!DOCTYPE".len() {
+            return false;
+        }
+        let Some(prefix) = rest.get(.."<!DOCTYPE".len()) else {
+            return false;
+        };
+        if !prefix.eq_ignore_ascii_case("<!DOCTYPE") {
+            return false;
+        }
+        matches!(
+            rest["<!DOCTYPE".len()..].chars().next(),
+            Some(' ' | '\t' | '\n' | '\r')
+        )
+    }
+
+    // DD:DQ-22 — Reject any internal DTD subset or entity declaration even under opt-in external DOCTYPE skipping.
+    // DD:DQ-88 — Skip subset-free external DOCTYPE headers used by PropBank, VerbNet, and NomBank without external I/O.
+    fn skip_external_doctype(&mut self) -> Result<()> {
+        self.pos += "<!DOCTYPE".len();
+        let before_ws = self.pos;
+        self.skip_whitespace();
+        if self.pos == before_ws {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "malformed XML DOCTYPE declaration",
+            ));
+        }
+
+        let _root_name = self.parse_name().map_err(|_| {
+            NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "invalid root name in XML DOCTYPE declaration",
+            )
+        })?;
+        self.skip_whitespace();
+
+        if self.rest().starts_with('>') {
+            self.pos += 1;
+            return Ok(());
+        }
+
+        if self.rest().starts_with('[') {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "internal DTD subset `[...]` in XML DOCTYPE is forbidden",
+            ));
+        }
+
+        if self.consume_ascii_keyword("SYSTEM") {
+            let ws_before = self.pos;
+            self.skip_whitespace();
+            if self.pos == ws_before {
+                return Err(NltkError::security_violation(
+                    SecurityErrorKind::UnsafeXml,
+                    "malformed SYSTEM literal in XML DOCTYPE declaration",
+                ));
+            }
+            self.skip_doctype_quoted_literal()?;
+        } else if self.consume_ascii_keyword("PUBLIC") {
+            let ws_before = self.pos;
+            self.skip_whitespace();
+            if self.pos == ws_before {
+                return Err(NltkError::security_violation(
+                    SecurityErrorKind::UnsafeXml,
+                    "malformed PUBLIC literal in XML DOCTYPE declaration",
+                ));
+            }
+            self.skip_doctype_quoted_literal()?;
+            let ws_mid = self.pos;
+            self.skip_whitespace();
+            if self.pos == ws_mid {
+                return Err(NltkError::security_violation(
+                    SecurityErrorKind::UnsafeXml,
+                    "missing SYSTEM literal after PUBLIC in XML DOCTYPE declaration",
+                ));
+            }
+            self.skip_doctype_quoted_literal()?;
+        } else {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "unsupported token in XML DOCTYPE declaration",
+            ));
+        }
+
+        self.skip_whitespace();
+        if self.rest().starts_with('>') {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "internal DTD subset or trailing markup in XML DOCTYPE is forbidden",
+            ))
+        }
+    }
+
+    fn consume_ascii_keyword(&mut self, keyword: &str) -> bool {
+        let Some(slice) = self.rest().get(..keyword.len()) else {
+            return false;
+        };
+        if slice == keyword {
+            self.pos += keyword.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn skip_doctype_quoted_literal(&mut self) -> Result<()> {
+        let Some(quote) = self.rest().chars().next() else {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "unterminated XML DOCTYPE literal",
+            ));
+        };
+        if quote != '"' && quote != '\'' {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "XML DOCTYPE external identifier must be quoted",
+            ));
+        }
+        self.pos += 1;
+        let Some(end) = self.rest().find(quote) else {
+            return Err(NltkError::security_violation(
+                SecurityErrorKind::UnsafeXml,
+                "unterminated XML DOCTYPE literal",
+            ));
+        };
+        self.pos += end + 1;
         Ok(())
     }
 
@@ -735,5 +892,52 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn opt_in_external_doctype_skips_subset_free_header_and_blocks_internal_subset() {
+        let doc = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE frameset SYSTEM "frameset.dtd">
+<frameset><predicate lemma="turn"><roleset id="turn.01"/></predicate></frameset>"#;
+
+        // Default config continues to reject all DOCTYPE declarations.
+        let default_err = parse_xml_with_config(doc, &XmlParseConfig::default()).unwrap_err();
+        assert!(matches!(
+            default_err,
+            NltkError::SecurityViolation {
+                kind: SecurityErrorKind::UnsafeXml,
+                ..
+            }
+        ));
+
+        // Opt-in config skips subset-free external DOCTYPE without external I/O.
+        let opt_in = XmlParseConfig::default().with_allow_external_doctype(true);
+        let root = parse_xml_with_config(doc, &opt_in).unwrap();
+        assert_eq!(root.name, "frameset");
+        assert_eq!(
+            root.find("predicate/roleset").and_then(|e| e.attr("id")),
+            Some("turn.01")
+        );
+
+        // Even with opt-in enabled, internal subsets, ENTITY declarations, and custom entities remain blocked.
+        let still_forbidden = [
+            r#"<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root>&xxe;</root>"#,
+            r#"<!DOCTYPE foo SYSTEM "foo.dtd" [<!ENTITY a "b">]><root/>"#,
+            r#"<!DOCTYPE foo SYSTEM "foo.dtd"><root>&custom;</root>"#,
+            r#"<!DOCTYPE foo SYSTEM "foo.dtd"><root><!ENTITY a "b"/></root>"#,
+        ];
+        for bad in still_forbidden {
+            let err = parse_xml_with_config(bad, &opt_in).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    NltkError::SecurityViolation {
+                        kind: SecurityErrorKind::UnsafeXml,
+                        ..
+                    }
+                ),
+                "expected UnsafeXml under opt-in for `{bad}`, got {err:?}"
+            );
+        }
     }
 }

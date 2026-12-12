@@ -211,6 +211,22 @@ fn has_drive_prefix(segment: &str) -> bool {
 /// backslashes, drive prefixes, leading slashes, `..` components, segments ending with `.` or
 /// ASCII space, and Windows reserved device names with [`SecurityErrorKind::InvalidArchiveEntry`].
 pub fn validate_archive_member_path(member: &str) -> Result<PathBuf> {
+    validate_archive_member_path_impl(member, true)
+}
+
+// DD:DQ-72 — Allow English lexical filenames (e.g. `propbank/frames/con.xml`) during in-memory read-only ZIP reads without relaxing disk extraction guards.
+/// Validate an archive member path for read-only in-memory ZIP inspection/reads.
+///
+/// Enforces every traversal, control-character, separator, drive-prefix, and trailing-dot/space
+/// rule, omitting only the Windows filesystem device-name block since no file is written to disk.
+pub(crate) fn validate_archive_member_path_readonly(member: &str) -> Result<PathBuf> {
+    validate_archive_member_path_impl(member, false)
+}
+
+fn validate_archive_member_path_impl(
+    member: &str,
+    reject_windows_reserved_devices: bool,
+) -> Result<PathBuf> {
     if member.is_empty() || member.trim().is_empty() {
         return Err(NltkError::security_violation(
             SecurityErrorKind::InvalidArchiveEntry,
@@ -275,7 +291,7 @@ pub fn validate_archive_member_path(member: &str) -> Result<PathBuf> {
                 ),
             ));
         }
-        if is_windows_reserved_device_name(segment) {
+        if reject_windows_reserved_devices && is_windows_reserved_device_name(segment) {
             return Err(NltkError::security_violation(
                 SecurityErrorKind::InvalidArchiveEntry,
                 format!("archive member `{member}` uses reserved Windows device name `{segment}`"),

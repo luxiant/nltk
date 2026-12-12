@@ -8,7 +8,9 @@ use std::path::{Component, Path, PathBuf};
 use zip::ZipArchive;
 
 use crate::error::{NltkError, Result, SecurityErrorKind};
-use crate::pathsec::{SafePath, SafeRoot, validate_archive_member_path};
+use crate::pathsec::{
+    SafePath, SafeRoot, validate_archive_member_path, validate_archive_member_path_readonly,
+};
 
 // DD:DQ-21 — Define explicit default archive resource ceilings to prevent zip bombs.
 /// Default maximum number of entries permitted in a single ZIP archive.
@@ -229,7 +231,7 @@ pub(crate) fn list_files_under_prefix(
     let prefix_path = if trimmed_prefix.is_empty() {
         None
     } else {
-        Some(validate_archive_member_path(trimmed_prefix)?)
+        Some(validate_archive_member_path_readonly(trimmed_prefix)?)
     };
 
     let mut archive = open_zip_file(zip_path)?;
@@ -241,7 +243,7 @@ pub(crate) fn list_files_under_prefix(
             NltkError::serialization("zip", format!("reading zip entry {idx}: {err}"))
         })?;
         let raw_name = entry_name(&entry, idx)?;
-        let validated = validate_archive_member_path(&raw_name)?;
+        let validated = validate_archive_member_path_readonly(&raw_name)?;
         if entry.is_symlink() {
             return Err(NltkError::security_violation(
                 SecurityErrorKind::InvalidArchiveEntry,
@@ -302,7 +304,7 @@ pub(crate) fn contains_entry_or_dir(
     if trimmed.is_empty() {
         return Ok(true);
     }
-    let target = validate_archive_member_path(trimmed)?;
+    let target = validate_archive_member_path_readonly(trimmed)?;
 
     let mut archive = open_zip_file(zip_path)?;
     check_entry_count(archive.len(), limits)?;
@@ -312,7 +314,7 @@ pub(crate) fn contains_entry_or_dir(
             NltkError::serialization("zip", format!("reading zip entry {idx}: {err}"))
         })?;
         let raw_name = entry_name(&entry, idx)?;
-        let validated = validate_archive_member_path(&raw_name)?;
+        let validated = validate_archive_member_path_readonly(&raw_name)?;
         if want_dir {
             if validated == target || validated.starts_with(&target) {
                 return Ok(true);
@@ -332,7 +334,7 @@ pub(crate) fn read_entry_bytes(
     member: &str,
     limits: &ArchiveLimits,
 ) -> Result<Vec<u8>> {
-    let target = validate_archive_member_path(member)?;
+    let target = validate_archive_member_path_readonly(member)?;
     let mut archive = open_zip_file(zip_path)?;
     check_entry_count(archive.len(), limits)?;
 
@@ -341,7 +343,7 @@ pub(crate) fn read_entry_bytes(
             NltkError::serialization("zip", format!("reading zip entry {idx}: {err}"))
         })?;
         let raw_name = entry_name(&entry, idx)?;
-        let validated = validate_archive_member_path(&raw_name)?;
+        let validated = validate_archive_member_path_readonly(&raw_name)?;
         if validated != target {
             continue;
         }
@@ -660,6 +662,35 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             count_err,
+            NltkError::SecurityViolation {
+                kind: SecurityErrorKind::InvalidArchiveEntry,
+                ..
+            }
+        ));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn readonly_zip_allows_lexical_con_filename_while_extraction_still_blocks_it() {
+        let base = temp_dir("readonly_con");
+        let zip_path = base.join("propbank.zip");
+        let zip_bytes = build_test_zip(&[("propbank/frames/con.xml", b"<frameset/>")]);
+        fs::write(&zip_path, &zip_bytes).unwrap();
+
+        let limits = ArchiveLimits::default();
+        let files = list_files_under_prefix(&zip_path, "propbank", &limits, 100).unwrap();
+        assert_eq!(files, vec!["frames/con.xml"]);
+        let bytes = read_entry_bytes(&zip_path, "propbank/frames/con.xml", &limits).unwrap();
+        assert_eq!(bytes, b"<frameset/>");
+
+        // Disk extraction still rejects Windows reserved device names.
+        let extract_dir = base.join("out");
+        fs::create_dir_all(&extract_dir).unwrap();
+        let root = SafeRoot::new(&extract_dir).unwrap();
+        let err = extract_to_safe_root(&zip_bytes, &root, Some("propbank"), &limits).unwrap_err();
+        assert!(matches!(
+            err,
             NltkError::SecurityViolation {
                 kind: SecurityErrorKind::InvalidArchiveEntry,
                 ..

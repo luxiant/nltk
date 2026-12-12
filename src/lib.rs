@@ -16,6 +16,7 @@ pub use nltk_infra::{NltkError, Result, SecurityErrorKind};
 // DD:DQ-48 — Explicitly re-export core-2 convenience grammar and feature-structure types at the crate root.
 // DD:DQ-58 — Explicitly re-export 10 primary text-1 tokenizer types and helpers at the crate root.
 // DD:DQ-68 — Explicitly re-export 22 primary text-2 stem, metrics, and collocations symbols at the crate root.
+// DD:DQ-90 — Explicitly re-export WordNetLemmatizer at the crate root without wildcard imports.
 // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
 pub use nltk_core::dependency::DependencyGraph;
 pub use nltk_core::featstruct::{FeatDict, FeatList, FeatStruct};
@@ -25,6 +26,7 @@ pub use nltk_core::grammar::{
 };
 pub use nltk_core::probability::{ConditionalFreqDist, FreqDist};
 pub use nltk_core::tree::{ImmutableTree, ProbabilisticTree, Tree};
+pub use nltk_corpus::lemmatizer::WordNetLemmatizer;
 pub use nltk_infra::util::{
     bigrams, everygrams, ngrams, pad_sequence, pairwise, skipgrams, trigrams,
 };
@@ -226,9 +228,13 @@ pub mod tokenize {
 }
 
 /// Pure-Rust stemming algorithms (`Porter`, `Snowball` 16 languages, `Lancaster`, `Regexp`,
-/// `ISRI`, `RSLP`, `Cistem`, `ARLSTem`, `ARLSTem2`) and the thread-safe `StemmerI` trait.
+/// `ISRI`, `RSLP`, `Cistem`, `ARLSTem`, `ARLSTem2`), the thread-safe `StemmerI` trait,
+/// and the stateless WordNet lemmatizer (`WordNetLemmatizer`).
 pub mod stem {
     // DD:DQ-68 — Explicitly re-export layer-2 pure stemmers without wildcard re-exports.
+    // DD:DQ-87 — Re-export layer-3 WordNetLemmatizer under nltk::stem for Python NLTK path continuity.
+    // DD:DQ-90 — Integrate WordNetLemmatizer into the top-level nltk::stem facade explicitly.
+    pub use nltk_corpus::lemmatizer::WordNetLemmatizer;
     pub use nltk_text::stem::{
         ARLSTem, ARLSTem2, Cistem, DEFAULT_LANCASTER_MAX_ITERATIONS,
         DEFAULT_LANCASTER_MAX_WORD_LEN, DEFAULT_MAX_STEM_TOKEN_LEN, ISRIStemmer, LancasterStemmer,
@@ -326,49 +332,86 @@ pub mod collocations {
     };
 }
 
-/// Safe thread-safe corpus readers, pure-Rust encodings, lazy views, and stateless corpus loaders.
+/// Safe thread-safe corpus readers, pure-Rust encodings, lazy views, WordNet lexical engine,
+/// structured semantic-role readers, and stateless 2-tier corpus loaders.
 pub mod corpus {
     // DD:DQ-81 — Explicitly re-export 2-tier stateless corpus loaders without wildcard re-exports.
+    // DD:DQ-90 — Explicitly re-export corpus-2 lexical and semantic-role loaders under nltk::corpus.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
     pub use nltk_corpus::{
         brown, brown_with_finder, cmudict, cmudict_with_finder, conll2000, conll2000_with_finder,
         conll2002, conll2002_with_finder, dependency_treebank, dependency_treebank_with_finder,
-        gutenberg, gutenberg_with_finder, knbc, knbc_with_finder, movie_reviews,
-        movie_reviews_with_finder, names, names_with_finder, opinion_lexicon,
-        opinion_lexicon_with_finder, qc, qc_with_finder, reuters, reuters_with_finder,
-        sentence_polarity, sentence_polarity_with_finder, shakespeare, shakespeare_with_finder,
-        stopwords, stopwords_with_finder, subjectivity, subjectivity_with_finder, swadesh,
+        framenet, framenet_with_finder, gutenberg, gutenberg_with_finder, knbc, knbc_with_finder,
+        movie_reviews, movie_reviews_with_finder, names, names_with_finder, nombank,
+        nombank_with_finder, opinion_lexicon, opinion_lexicon_with_finder, propbank,
+        propbank_with_finder, qc, qc_with_finder, reuters, reuters_with_finder, semcor,
+        semcor_with_finder, sentence_polarity, sentence_polarity_with_finder, sentiwordnet,
+        sentiwordnet_with_finder, shakespeare, shakespeare_with_finder, stopwords,
+        stopwords_with_finder, subjectivity, subjectivity_with_finder, swadesh,
         swadesh_with_finder, treebank, treebank_chunk, treebank_chunk_with_finder, treebank_raw,
         treebank_raw_with_finder, treebank_with_finder, twitter_samples,
-        twitter_samples_with_finder, words, words_with_finder,
+        twitter_samples_with_finder, verbnet, verbnet_with_finder, verbnet3, verbnet3_with_finder,
+        wordnet, wordnet_ic, wordnet_ic_with_finder, wordnet_with_finder, wordnet31,
+        wordnet31_with_finder, words, words_with_finder,
     };
+
+    /// WordNet 3.0/3.1 lexical database, OMW-1.4 multilingual lookups, `morphy`, and similarity metrics.
+    pub mod wordnet {
+        // DD:DQ-90 — Explicitly re-export WordNet types, POS constants, limits, and loaders under nltk::corpus::wordnet.
+        pub use nltk_corpus::limits::{
+            DEFAULT_MAX_MORPHY_WORD_LEN, DEFAULT_MAX_WORDNET_CLOSURE_DEPTH,
+            DEFAULT_MAX_WORDNET_PATHS, WordNetLimits,
+        };
+        pub use nltk_corpus::loaders::{
+            wordnet, wordnet_ic, wordnet_ic_with_finder, wordnet_with_finder, wordnet31,
+            wordnet31_with_finder,
+        };
+        pub use nltk_corpus::reader::wordnet::{
+            ADJ, ADJ_SAT, ADV, Lemma, LemmaKey, NOUN, POS_LIST, Synset, SynsetId, VERB,
+            VERB_FRAME_STRINGS, WORDNET_INF, WordNetCorpusReader, WordNetICCorpusReader, WordNetIc,
+            WordNetPos, information_content, parse_wordnet_ic_str,
+        };
+    }
 
     /// Standard corpus reader traits, block utilities, encodings, limits, and concrete readers.
     pub mod reader {
         // DD:DQ-81 — Explicitly re-export corpus-1 common types and confirmed readers under nltk::corpus::reader.
+        // DD:DQ-90 — Explicitly re-export corpus-2 lexical and semantic-role readers under nltk::corpus::reader.
         pub use nltk_corpus::encoding::{CorpusEncoding, EncodingSpec};
         pub use nltk_corpus::limits::{
             CorpusLimits, DEFAULT_CORPUS_MAX_FILE_BYTES, DEFAULT_CORPUS_MAX_FILES,
             DEFAULT_CORPUS_MAX_LINE_BYTES, DEFAULT_CORPUS_MAX_XML_BYTES,
-            DEFAULT_CORPUS_MAX_XML_DEPTH,
+            DEFAULT_CORPUS_MAX_XML_DEPTH, DEFAULT_MAX_MORPHY_WORD_LEN,
+            DEFAULT_MAX_WORDNET_CLOSURE_DEPTH, DEFAULT_MAX_WORDNET_PATHS, WordNetLimits,
         };
         pub use nltk_corpus::reader::{
-            BracketParseCorpusReader, BracketParseOptions, CMUDictCorpusReader,
-            CategorizedBracketParseCorpusReader, CategorizedCorpusReader,
-            CategorizedPlaintextCorpusReader, CategorizedSentencesCorpusReader,
-            CategorizedTaggedCorpusReader, CategoryMap, CategorySource, ChunkNode, ChunkTree,
-            ChunkedCorpusReader, ChunkedOptions, ChunkedParaSplit, ChunkedSentSplit,
-            ConllChunkCorpusReader, ConllChunkNode, ConllChunkTree, ConllColumn, ConllCorpusReader,
-            ConllOptions, CorpusBase, CorpusBlockIter, CorpusFilter, CorpusReader, CorpusRoot,
-            CorpusView, DependencyCorpusReader, DetectBlocks, FileIdSpec, IobToken,
-            KNBCorpusReader, KnbMorph, OpinionLexiconCorpusReader, PlaintextCorpusReader,
-            PlaintextOptions, SrlSpan, StopwordsCorpusReader, StringCategoryCorpusReader,
-            SwadeshCorpusReader, TaggedCorpusReader, TaggedOptions, TaggedWord,
-            TwitterCorpusReader, WordListCorpusReader, XMLCorpusReader, curly_variants,
-            default_knbc_morphs2str, read_blankline_block, read_blankline_block_with_limit,
-            read_line_block, read_line_block_with_limit, read_regexp_block, read_sexpr_block,
-            read_whitespace_block, read_wordpunct_block, str2tuple,
-            tagged_treebank_para_block_reader, tagstr2tree, tuple2str,
+            ADJ, ADJ_SAT, ADV, AnnotationLabel, AnnotationSet, BracketParseCorpusReader,
+            BracketParseOptions, CMUDictCorpusReader, CategorizedBracketParseCorpusReader,
+            CategorizedCorpusReader, CategorizedPlaintextCorpusReader,
+            CategorizedSentencesCorpusReader, CategorizedTaggedCorpusReader, CategoryMap,
+            CategorySource, ChunkNode, ChunkTree, ChunkedCorpusReader, ChunkedOptions,
+            ChunkedParaSplit, ChunkedSentSplit, ConllChunkCorpusReader, ConllChunkNode,
+            ConllChunkTree, ConllColumn, ConllCorpusReader, ConllOptions, CorpusBase,
+            CorpusBlockIter, CorpusFilter, CorpusReader, CorpusRoot, CorpusView,
+            DependencyCorpusReader, DetectBlocks, FeRelation, FileIdSpec, Frame, FrameElement,
+            FrameIndexEntry, FrameNetCorpusReader, FrameRelation, FrameRelationType, FulltextDoc,
+            FulltextDocIndexEntry, FulltextSentence, IobToken, KNBCorpusReader, KnbMorph, Lemma,
+            LemmaKey, Lexeme, LexicalUnit, LexicalUnitIndexEntry, NOUN, NomBankCorpusReader,
+            NombankInstance, OpinionLexiconCorpusReader, POS_LIST, PlaintextCorpusReader,
+            PlaintextOptions, PropBankCorpusReader, PropbankInflection, PropbankInstance,
+            PropbankPointer, PropbankRole, PropbankRoleset, SUPPORTED_VERBNET_VERSIONS, SemType,
+            SemcorCorpusReader, SemcorTagMode, SentiSynset, SentiWordNetCorpusReader, SrlSpan,
+            StopwordsCorpusReader, StringCategoryCorpusReader, SwadeshCorpusReader, Synset,
+            SynsetId, TaggedCorpusReader, TaggedOptions, TaggedWord, TwitterCorpusReader, VERB,
+            VERB_FRAME_STRINGS, VerbNetClass, VerbNetCorpusReader, VerbNetFrame, VerbNetMember,
+            VerbNetRestriction, VerbNetSemanticArg, VerbNetSemanticPred, VerbNetSyntaxElement,
+            VerbNetThemRole, WORDNET_INF, WordListCorpusReader, WordNetCorpusReader,
+            WordNetICCorpusReader, WordNetIc, WordNetPos, XMLCorpusReader, curly_variants,
+            default_knbc_morphs2str, information_content, parse_wordnet_ic_str,
+            read_blankline_block, read_blankline_block_with_limit, read_line_block,
+            read_line_block_with_limit, read_regexp_block, read_sexpr_block, read_whitespace_block,
+            read_wordpunct_block, str2tuple, strip_wsj_prefix, tagged_treebank_para_block_reader,
+            tagstr2tree, tuple2str,
         };
     }
 }

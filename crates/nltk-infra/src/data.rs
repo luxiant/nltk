@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::archive;
 use crate::error::{NltkError, Result, SecurityErrorKind};
-use crate::pathsec::{SafePath, SafeRoot, validate_archive_member_path};
+use crate::pathsec::{SafePath, SafeRoot, validate_archive_member_path_readonly};
 
 // DD:DQ-21 — Re-export ArchiveLimits and default bounds without exposing external zip crate types.
 pub use crate::archive::{
@@ -151,7 +151,7 @@ impl ZipFilePathPointer {
         let normalized = if trimmed.is_empty() {
             String::new()
         } else {
-            let validated = validate_archive_member_path(trimmed)?;
+            let validated = validate_archive_member_path_readonly(trimmed)?;
             let mut parts = Vec::new();
             for comp in validated.components() {
                 if let Component::Normal(os) = comp {
@@ -205,7 +205,7 @@ impl ZipFilePathPointer {
     // DD:DQ-72 — Join a validated relative member path under this ZIP directory pointer.
     /// Join a validated relative member path onto this ZIP pointer.
     pub fn join(&self, relative: &str) -> Result<Self> {
-        let validated = validate_archive_member_path(relative)?;
+        let validated = validate_archive_member_path_readonly(relative)?;
         let mut parts = Vec::new();
         for comp in validated.components() {
             if let Component::Normal(os) = comp {

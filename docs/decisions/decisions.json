@@ -1154,6 +1154,111 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-83",
+      "title": "corpus-2 신규 외부 크레이트 0건 정책 및 어휘 그래프 탐색·보안 상한·에러 매핑 규약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "corpus-2 구현에서도 신규 외부 크레이트를 0건으로 유지하고, 기존 0~3계층(nltk-infra, nltk-core, nltk-text, nltk-corpus)과 순수 안전 Rust(#![deny(unsafe_code)])만으로 완결한다. SecurityErrorKind는 기존 시스템 보안 경계 7종 전용으로 유지하며, WordNet과 구조화 어휘 자원 로딩·그래프 탐색에 CorpusLimits와 더불어 그래프 순회·경로 탐색·형태소 길이 상한(DEFAULT_MAX_WORDNET_CLOSURE_DEPTH, DEFAULT_MAX_WORDNET_PATHS, DEFAULT_MAX_MORPHY_WORD_LEN — 기본값은 STOP-0 실측 정합)을 적용해 순환 관계·경로 폭증은 NltkError::Domain { module: \"wordnet\" | \"corpus\", .. } 또는 NltkError::InvalidArgument로 차단한다.",
+      "rationale": "DQ-16 최소 의존성·구식화 내성 원칙과 DQ-73 에러 경계 분류를 corpus 아크 전체에서 일관되게 관철하고, 어휘 관계 그래프 순환·폭발 DoS를 패닉 없이 방어하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/Cargo.toml",
+        "crates/nltk-corpus/src/limits.rs",
+        "crates/nltk-corpus/src/reader/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-84",
+      "title": "WordNet Arc<WordNetStore> 단방향 공유 핸들(Synset·Lemma) 모델 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "WordNetCorpusReader는 파싱·색인이 완료된 불변 내부 저장소 Arc<WordNetStore>(BTreeMap 기반 오프셋·레마·다국어 OMW 인덱스, Send + Sync)를 보유하고, Synset과 Lemma는 경량 식별자(SynsetId { pos: WordNetPos, offset: u32 } / LemmaKey)와 Arc<WordNetStore>를 소유하는 저비용 Clone + Send + Sync 단방향 공유 핸들로 설계한다. WordNetStore 내부에는 순수 값 레코드와 원시 식별자만 보관하여 참조 순환을 원천 차단하며, PartialEq/Eq/PartialOrd/Ord/Hash는 식별자 기준으로 결정론적으로 구현한다.",
+      "rationale": "unsafe나 참조 순환 없이 멀티스레드 안전성(Send + Sync)을 확보하면서도 synset.hypernyms(), synset.path_similarity(&other), lemma.antonyms() 같은 Python NLTK API 표면 연속성(F-1)을 유지하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/wordnet/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-85",
+      "title": "WordNetCorpusReader, WordNetPos, 관계 그래프 탐색, morphy 및 omw-1.4 다국어 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "#[non_exhaustive] pub enum WordNetPos { Noun, Verb, Adjective, AdjectiveSatellite, Adverb }와 함께 WordNetCorpusReader를 구현하여 CorpusRoot 기반 디렉토리·.zip 투명 폴백으로 WordNet 3.0/3.1 데이터 파일(index.<pos>, data.<pos>, <pos>.exc, lexnames, cntlist.rev)과 선택적 다국어 Open Multilingual Wordnet(omw-1.4 wn-data-<lang>.tab)을 적재한다. 결정론적 조회 API(synset, synset_from_pos_and_offset, synsets, lemmas, lemma, all_synsets, all_lemma_names, langs, synsets_in_lang), 방문 집합 순환 방어 기반 관계 그래프 탐색(hypernyms, instance_hypernyms, hyponyms, instance_hyponyms, *_holonyms, *_meronyms, *_domains, entailments, causes, also_sees, verb_groups, similar_tos, attributes, antonyms, derivationally_related_forms, pertainyms, closure, hypernym_paths, root_hypernyms, min_depth, max_depth, lowest_common_hypernyms, common_hypernyms, shortest_path_distance), 그리고 예외 사전·형태소 치환 규칙 기반 morphy 원형 복원을 순수 Rust로 구현한다.",
+      "rationale": "외부 바인딩 없이 WordNet 어휘 관계 그래프와 다국어 OMW 매핑, 형태소 원형 복원의 결정론적 패리티를 완결하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/wordnet/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-86",
+      "title": "WordNet 경로·정보량(IC) 유사도 6종 및 WordNetICCorpusReader 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "Synset에 경로 기반 유사도 3종(path_similarity, lch_similarity, wup_similarity)과 정보량(IC) 기반 유사도 3종(res_similarity, jcn_similarity, lin_similarity)을 구현한다. corpora/wordnet_ic의 정보량 파일을 파싱해 품사별 오프셋 빈도 테이블 WordNetIc(BTreeMap<WordNetPos, BTreeMap<u32, f64>>, Send + Sync)을 생성하는 WordNetICCorpusReader와, 코퍼스·토큰 스트림으로부터 스무딩을 적용해 WordNetIc를 직접 산출하는 WordNetCorpusReader::ic를 함께 제공한다. 품사 불일치·경로 미존재·0 분모(jcn_similarity)·simulate_root 및 루트 깊이 세칙은 corpus-2 STOP-0에서 원본 wordnet.py와 doctest를 실측 대조해 확정한다.",
+      "rationale": "향후 nlp 아크(wsd::lesk, translate::meteor)와 사용자 의미 유사도 파이프라인이 수치 안정성과 결정론을 갖춘 WordNet 유사도 엔진을 직접 소비할 수 있게 하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/wordnet/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-87",
+      "title": "WordNetLemmatizer nltk-corpus 무전역 구현 및 최상위 nltk::stem 재노출 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "WordNetLemmatizer를 crates/nltk-corpus/src/lemmatizer.rs(nltk_corpus::lemmatizer)에 스레드 안전(Send + Sync) 무전역 구조로 구현하여 WordNetCorpusReader 명시 주입(new), DataFinder 주입(load), DataFinder::from_env() 편의 진입점(from_env) 3계층 생성자와 lemmatize(&self, word: &str, pos: WordNetPos) -> Result<String>·lemmatize_default(&self, word: &str) -> Result<String>를 제공한다. 내부 구현은 nltk-corpus에 두되 최상위 nltk 파사드에서 nltk::stem::WordNetLemmatizer 경로로 재노출하여 corpus ↔ stem 순환을 차단하고 Python NLTK 경로 연속성(F-1)을 유지한다.",
+      "rationale": "DQ-62에서 예고한 WordNetLemmatizer의 계층 분리를 완결하여 단방향 DAG 불변식과 사용자 임포트 경로 연속성을 동시에 달성하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/lemmatizer.rs",
+        "crates/nltk-corpus/src/lib.rs",
+        "src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-88",
+      "title": "구조화 어휘·의미역 자원 핵심 4종 리더(SentiWordNet, PropBank, VerbNet, FrameNet) 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "CorpusRoot·CorpusLimits·nltk_infra::xml 안전 XML 파서(SecurityErrorKind::UnsafeXml XXE 차단)와 BTreeMap/BTreeSet 결정론 기반의 스레드 안전(Send + Sync) 구조화 어휘·의미역 자원 핵심 4종 리더를 순수 안전 Rust로 구현한다: (1) SentiWordNetCorpusReader(SentiSynset, 비유한·[0.0, 1.0] 이탈 점수 Domain 거부, 선택적 WordNet 연결 및 단독 조회 지원), (2) PropBankCorpusReader(PropbankInstance, #[non_exhaustive] PropbankPointer::{Tree, Chain, Split}, PropbankRoleset, 전역 상태 없는 주입형 BracketParseCorpusReader 연동), (3) VerbNetCorpusReader(classids, lemmas, wordnetids, longid, shortid, vnclass_xml, VerbNetClass, pprint), (4) FrameNetCorpusReader(인덱스 XML 선적재 + 개별 frame/*.xml·lu/*.xml·fulltext/*.xml 무전역 온디맨드 안전 파싱, BoundedRegex 필터 기반 frame, frame_by_id, frame_by_name, frames, frames_by_lemma, lu, lus, fes, frame_relations, semtypes, docs, sents).",
+      "rationale": "nltk_infra::xml XXE 방어와 온디맨드 로딩을 결합해 대규모 어휘·의미역 자원을 메모리 안전하고 결정론적으로 제공하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/sentiwordnet.rs",
+        "crates/nltk-corpus/src/reader/propbank.rs",
+        "crates/nltk-corpus/src/reader/verbnet.rs",
+        "crates/nltk-corpus/src/reader/framenet.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-89",
+      "title": "구조화 어휘 자원 추가 후보(nombank, semcor) STOP-0 선별 판정 및 panlex 제외 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "corpus-2의 구조화 어휘 자원 필수 범위는 핵심 4종(SentiWordNet, PropBank, VerbNet, FrameNet)으로 고정한다. 추가 후보 중 NomBankCorpusReader(nombank)와 SemcorCorpusReader(semcor)는 corpus-2 STOP-0에서 실물 nltk_data 패키지 구성·XML 헤더·코드 규모를 실측한 뒤 선별 판정으로 포함 여부를 확정하며, 특수 다국어 어휘 데이터베이스인 panlex_lite와 panlex_swadesh는 제외한다.",
+      "rationale": "핵심 의미역·어휘 자원의 품질을 우선 보장하되, 실물 데이터와 구조 유사도가 높은 후보 2종의 포함 여부는 추측 없이 실측 근거로 결정하기 위함이다.",
+      "affects": [
+        "crates/nltk-corpus/src/reader/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-90",
+      "title": "최상위 nltk 파사드 corpus-2 2차 통합 명시적 pub use 및 docs/architecture.md corpus 아크 공식 종결 갱신 계약",
+      "status": "active",
+      "phase": "corpus-2",
+      "decision": "최상위 파사드 src/lib.rs에 rej:wildcard-reexport 원칙을 준수하여 corpus-2 산출물을 명시적 pub use로 2차 통합한다. pub mod stem에 nltk_corpus::lemmatizer::WordNetLemmatizer를 추가하고 루트(nltk::*)에도 WordNetLemmatizer 1종을 명시적 재노출한다(이름 충돌 0건은 STOP-0 실측 검증). pub mod corpus에는 pub mod wordnet(핵심 타입·품사 상수 NOUN/VERB/ADJ/ADJ_SAT/ADV·로더)을 개설하고, pub mod reader에 corpus-2 확정 리더·데이터 타입을, nltk::corpus 직하에 무전역 2계층 로더(wordnet, wordnet_ic, sentiwordnet, propbank, verbnet, framenet 및 STOP-0 확정 로더)를 명시적 재노출한다. 아울러 docs/architecture.md를 3계층 nltk-corpus 완성, 순환 군집 2(corpus ↔ tokenize / parse / tree / stem) 해체 실증, 그리고 corpus 아크 공식 종결 상태로 갱신한다.",
+      "rationale": "와일드카드 가림 없이 Python NLTK의 nltk.stem.WordNetLemmatizer·nltk.corpus.wordnet 표면 연속성을 완성하고 corpus 아크 아키텍처를 정본 문서에 고정하기 위함이다.",
+      "affects": [
+        "src/lib.rs",
+        "tests/corpus_facade.rs",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
     }
   ]
 }

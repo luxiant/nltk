@@ -21,15 +21,22 @@ use crate::reader::chunked::{
 use crate::reader::cmudict::CMUDictCorpusReader;
 use crate::reader::conll::{ConllChunkCorpusReader, ConllOptions};
 use crate::reader::dependency::DependencyCorpusReader;
+use crate::reader::framenet::FrameNetCorpusReader;
 use crate::reader::knbc::KNBCorpusReader;
+use crate::reader::nombank::NomBankCorpusReader;
 use crate::reader::opinion_lexicon::OpinionLexiconCorpusReader;
 use crate::reader::plaintext::{
     CategorizedPlaintextCorpusReader, PlaintextCorpusReader, PlaintextOptions,
 };
+use crate::reader::propbank::PropBankCorpusReader;
+use crate::reader::semcor::SemcorCorpusReader;
+use crate::reader::sentiwordnet::SentiWordNetCorpusReader;
 use crate::reader::string_category::StringCategoryCorpusReader;
 use crate::reader::tagged::{CategorizedTaggedCorpusReader, TaggedOptions};
 use crate::reader::twitter::TwitterCorpusReader;
+use crate::reader::verbnet::VerbNetCorpusReader;
 use crate::reader::wordlist::{StopwordsCorpusReader, SwadeshCorpusReader, WordListCorpusReader};
+use crate::reader::wordnet::{WordNetCorpusReader, WordNetICCorpusReader};
 use crate::reader::xmldocs::XMLCorpusReader;
 
 // DD:DQ-76 — Provide stateless 2-tier loaders (<name>_with_finder and <name>) for 22 standard corpora.
@@ -441,4 +448,203 @@ pub fn twitter_samples_with_finder(finder: &DataFinder) -> Result<TwitterCorpusR
 /// Load the `twitter_samples` corpus via [`DataFinder::from_env`].
 pub fn twitter_samples() -> Result<TwitterCorpusReader> {
     twitter_samples_with_finder(&DataFinder::from_env())
+}
+
+// DD:DQ-85 — Provide stateless 2-tier loaders for WordNet 3.0, WordNet 3.1, and optional OMW-1.4 attachment.
+// DD:DQ-86 — Provide stateless 2-tier loader for corpora/wordnet_ic.
+// DD:DQ-88 — Provide stateless 2-tier loaders for SentiWordNet, PropBank, VerbNet, and FrameNet.
+// DD:DQ-89 — Provide stateless 2-tier loaders for NomBank and SemCor.
+
+/// Load Princeton WordNet 3.0 (`corpora/wordnet`) using an explicit [`DataFinder`].
+///
+/// Automatically attaches `corpora/omw-1.4` when present in `finder`.
+pub fn wordnet_with_finder(finder: &DataFinder) -> Result<WordNetCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/wordnet", &limits)?;
+    let omw_root = CorpusRoot::open_with_limits(finder, "corpora/omw-1.4", &limits).ok();
+    WordNetCorpusReader::with_options(root, omw_root, None, limits)
+}
+
+/// Load Princeton WordNet 3.0 via [`DataFinder::from_env`].
+pub fn wordnet() -> Result<WordNetCorpusReader> {
+    wordnet_with_finder(&DataFinder::from_env())
+}
+
+/// Load Princeton WordNet 3.1 (`corpora/wordnet31`) using an explicit [`DataFinder`].
+///
+/// Automatically attaches `corpora/omw-1.4` mapped via `corpora/wordnet` (`index.sense`) when both exist.
+pub fn wordnet31_with_finder(finder: &DataFinder) -> Result<WordNetCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/wordnet31", &limits)?;
+    let omw_root = CorpusRoot::open_with_limits(finder, "corpora/omw-1.4", &limits).ok();
+    let wn30_root = if omw_root.is_some() {
+        CorpusRoot::open_with_limits(finder, "corpora/wordnet", &limits).ok()
+    } else {
+        None
+    };
+    WordNetCorpusReader::with_options(root, omw_root, wn30_root.as_ref(), limits)
+}
+
+/// Load Princeton WordNet 3.1 via [`DataFinder::from_env`].
+pub fn wordnet31() -> Result<WordNetCorpusReader> {
+    wordnet31_with_finder(&DataFinder::from_env())
+}
+
+/// Load the WordNet Information Content corpus (`corpora/wordnet_ic`) using an explicit [`DataFinder`].
+pub fn wordnet_ic_with_finder(finder: &DataFinder) -> Result<WordNetICCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/wordnet_ic", &limits)?;
+    WordNetICCorpusReader::with_options(root, FileIdSpec::pattern(r".*\.dat"), limits)
+}
+
+/// Load the `wordnet_ic` corpus via [`DataFinder::from_env`].
+pub fn wordnet_ic() -> Result<WordNetICCorpusReader> {
+    wordnet_ic_with_finder(&DataFinder::from_env())
+}
+
+/// Load SentiWordNet 3.0 (`corpora/sentiwordnet`) using an explicit [`DataFinder`].
+///
+/// Automatically links `corpora/wordnet` when available in `finder`.
+pub fn sentiwordnet_with_finder(finder: &DataFinder) -> Result<SentiWordNetCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/sentiwordnet", &limits)?;
+    let reader = SentiWordNetCorpusReader::with_options(
+        root,
+        FileIdSpec::list(["SentiWordNet_3.0.0.txt"]),
+        CorpusEncoding::Utf8,
+        limits,
+    )?;
+    if let Ok(wn) = wordnet_with_finder(finder) {
+        Ok(reader.with_wordnet(wn))
+    } else {
+        Ok(reader)
+    }
+}
+
+/// Load `sentiwordnet` via [`DataFinder::from_env`].
+pub fn sentiwordnet() -> Result<SentiWordNetCorpusReader> {
+    sentiwordnet_with_finder(&DataFinder::from_env())
+}
+
+/// Load PropBank (`corpora/propbank`) using an explicit [`DataFinder`].
+///
+/// Automatically attaches `corpora/treebank/combined` when available in `finder`.
+pub fn propbank_with_finder(finder: &DataFinder) -> Result<PropBankCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/propbank", &limits)?;
+    let reader = PropBankCorpusReader::with_options(
+        root,
+        "prop.txt",
+        FileIdSpec::pattern(r"frames/.*\.xml"),
+        Some("verbs.txt".to_owned()),
+        true,
+        CorpusEncoding::Utf8,
+        limits,
+    )?;
+    if let Ok(tb) = treebank_with_finder(finder) {
+        Ok(reader.with_parse_corpus(tb))
+    } else {
+        Ok(reader)
+    }
+}
+
+/// Load `propbank` via [`DataFinder::from_env`].
+pub fn propbank() -> Result<PropBankCorpusReader> {
+    propbank_with_finder(&DataFinder::from_env())
+}
+
+/// Load VerbNet 2.1 (`corpora/verbnet`) using an explicit [`DataFinder`].
+pub fn verbnet_with_finder(finder: &DataFinder) -> Result<VerbNetCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/verbnet", &limits)?;
+    VerbNetCorpusReader::with_options(
+        root,
+        FileIdSpec::filtered(Some(r".*\.xml"), true, false),
+        "2.1",
+        limits,
+    )
+}
+
+/// Load `verbnet` via [`DataFinder::from_env`].
+pub fn verbnet() -> Result<VerbNetCorpusReader> {
+    verbnet_with_finder(&DataFinder::from_env())
+}
+
+/// Load VerbNet 3.x (`corpora/verbnet3`) using an explicit [`DataFinder`].
+pub fn verbnet3_with_finder(finder: &DataFinder) -> Result<VerbNetCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/verbnet3", &limits)?;
+    VerbNetCorpusReader::with_options(
+        root,
+        FileIdSpec::filtered(Some(r".*\.xml"), true, false),
+        "3.2",
+        limits,
+    )
+}
+
+/// Load `verbnet3` via [`DataFinder::from_env`].
+pub fn verbnet3() -> Result<VerbNetCorpusReader> {
+    verbnet3_with_finder(&DataFinder::from_env())
+}
+
+/// Load FrameNet 1.7 (`corpora/framenet_v17`) using an explicit [`DataFinder`].
+pub fn framenet_with_finder(finder: &DataFinder) -> Result<FrameNetCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/framenet_v17", &limits)?;
+    FrameNetCorpusReader::with_options(root, limits)
+}
+
+/// Load `framenet` via [`DataFinder::from_env`].
+pub fn framenet() -> Result<FrameNetCorpusReader> {
+    framenet_with_finder(&DataFinder::from_env())
+}
+
+/// Load NomBank 1.0 (`corpora/nombank.1.0`) using an explicit [`DataFinder`].
+///
+/// Automatically attaches `corpora/treebank/combined` when available in `finder`.
+pub fn nombank_with_finder(finder: &DataFinder) -> Result<NomBankCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/nombank.1.0", &limits)?;
+    let reader = NomBankCorpusReader::with_options(
+        root,
+        "nombank.1.0",
+        FileIdSpec::pattern(r"frames/.*\.xml"),
+        Some("nombank.1.0.words".to_owned()),
+        true,
+        CorpusEncoding::Utf8,
+        limits,
+    )?;
+    if let Ok(tb) = treebank_with_finder(finder) {
+        Ok(reader.with_parse_corpus(tb))
+    } else {
+        Ok(reader)
+    }
+}
+
+/// Load `nombank` via [`DataFinder::from_env`].
+pub fn nombank() -> Result<NomBankCorpusReader> {
+    nombank_with_finder(&DataFinder::from_env())
+}
+
+/// Load SemCor (`corpora/semcor`) using an explicit [`DataFinder`].
+///
+/// Automatically attaches `corpora/wordnet` when available in `finder`.
+pub fn semcor_with_finder(finder: &DataFinder) -> Result<SemcorCorpusReader> {
+    let limits = CorpusLimits::default();
+    let root = CorpusRoot::open_with_limits(finder, "corpora/semcor", &limits)?;
+    let reader = SemcorCorpusReader::with_options(
+        root,
+        FileIdSpec::pattern(r"brown./tagfiles/br-.*\.xml"),
+        limits,
+    )?;
+    if let Ok(wn) = wordnet_with_finder(finder) {
+        Ok(reader.with_wordnet(wn))
+    } else {
+        Ok(reader)
+    }
+}
+
+/// Load `semcor` via [`DataFinder::from_env`].
+pub fn semcor() -> Result<SemcorCorpusReader> {
+    semcor_with_finder(&DataFinder::from_env())
 }
