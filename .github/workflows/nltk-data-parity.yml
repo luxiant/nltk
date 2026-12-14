@@ -1,0 +1,109 @@
+name: NLTK Data Parity
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Run weekly on Sunday at 03:00 UTC.
+    - cron: "0 3 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  nltk-data-parity:
+    name: Live nltk_data Parity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-nltk-data-parity-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-nltk-data-parity-
+
+      - name: Cache downloaded nltk_data packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/nltk_data
+          key: nltk-data-parity-${{ hashFiles('.github/workflows/nltk-data-parity.yml') }}
+          restore-keys: |
+            nltk-data-parity-
+
+      - name: Download verified nltk_data packages via nltk-resf-cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nltk_data"
+          # Download the 43 ArchiveLimits-compatible packages referenced by conditional parity tests.
+          # framenet_v17 (815 MiB uncompressed, >10,000 entries, unzip=1) exceeds default archive extraction limits
+          # and is intentionally omitted from default CLI extraction; synthetic FrameNet tests always run.
+          cargo run --release -p nltk-resf-cli -- download --halt-on-error \
+            averaged_perceptron_tagger_eng \
+            averaged_perceptron_tagger_rus \
+            book_grammars \
+            brown \
+            cmudict \
+            conll2000 \
+            conll2002 \
+            crubadan \
+            dependency_treebank \
+            gutenberg \
+            knbc \
+            maxent_ne_chunker_tab \
+            maxent_treebank_pos_tagger_tab \
+            movie_reviews \
+            names \
+            nombank.1.0 \
+            omw-1.4 \
+            opinion_lexicon \
+            perluniprops \
+            porter_test \
+            propbank \
+            punkt_tab \
+            qc \
+            reuters \
+            rslp \
+            sample_grammars \
+            semcor \
+            sentence_polarity \
+            sentiwordnet \
+            shakespeare \
+            stopwords \
+            subjectivity \
+            swadesh \
+            treebank \
+            twitter_samples \
+            universal_tagset \
+            vader_lexicon \
+            verbnet \
+            verbnet3 \
+            wordnet \
+            wordnet31 \
+            wordnet_ic \
+            words \
+            -d "$RUNNER_TEMP/nltk_data"
+
+      - name: Run full workspace test suite against live nltk_data
+        shell: bash
+        env:
+          NLTK_DATA: ${{ runner.temp }}/nltk_data
+        run: cargo test --workspace

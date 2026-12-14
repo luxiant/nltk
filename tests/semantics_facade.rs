@@ -15,14 +15,23 @@ use nltk_resf::{
     TableauProver, Valuation, read_valuation,
 };
 
+// DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
 fn real_nltk_data_finder() -> Option<DataFinder> {
+    if let Some(val) = std::env::var_os("NLTK_DATA") {
+        let dirs: Vec<PathBuf> = std::env::split_paths(&val)
+            .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+            .collect();
+        if !dirs.is_empty() {
+            return Some(DataFinder::new(dirs));
+        }
+    }
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let candidate = manifest_dir
         .parent()?
         .join("nltk-original")
         .join("nltk_data")
         .join("packages");
-    if candidate.join("grammars").exists() {
+    if candidate.is_dir() {
         Some(DataFinder::new(vec![candidate]))
     } else {
         None
@@ -275,32 +284,40 @@ fn test_facade_real_nltk_data_conditional_e2e() {
         return;
     };
 
-    let hole_readings = nltk_resf::sem::hole_readings_with_finder(
-        "every girl chases a dog",
-        "grammars/sample_grammars/hole.fcfg",
-        &finder,
-    )
-    .unwrap();
-    assert_eq!(hole_readings.len(), 2);
-
-    let val = finder
-        .load_with(
-            "grammars/sample_grammars/valuation1.val",
-            &nltk_resf::sem::ValuationDecoder::default(),
+    if finder.find("grammars/sample_grammars/hole.fcfg").is_ok() {
+        let hole_readings = nltk_resf::sem::hole_readings_with_finder(
+            "every girl chases a dog",
+            "grammars/sample_grammars/hole.fcfg",
+            &finder,
         )
         .unwrap();
-    let dom = val.domain();
-    let model = Model::new(dom.clone(), val).unwrap();
-    let assign = Assignment::empty(dom);
-    let evals = nltk_resf::sem::evaluate_sents_with_finder(
-        &["John sees Mary", "every boy chases a girl"],
-        "grammars/sample_grammars/sem2.fcfg",
-        &finder,
-        &model,
-        &assign,
-        "SEM",
-    )
-    .unwrap();
-    assert_eq!(evals[0][0].2, nltk_resf::sem::EvalValue::Bool(true));
-    assert_eq!(evals[1][0].2, nltk_resf::sem::EvalValue::Bool(true));
+        assert_eq!(hole_readings.len(), 2);
+    }
+
+    if finder
+        .find("grammars/sample_grammars/valuation1.val")
+        .is_ok()
+        && finder.find("grammars/sample_grammars/sem2.fcfg").is_ok()
+    {
+        let val = finder
+            .load_with(
+                "grammars/sample_grammars/valuation1.val",
+                &nltk_resf::sem::ValuationDecoder::default(),
+            )
+            .unwrap();
+        let dom = val.domain();
+        let model = Model::new(dom.clone(), val).unwrap();
+        let assign = Assignment::empty(dom);
+        let evals = nltk_resf::sem::evaluate_sents_with_finder(
+            &["John sees Mary", "every boy chases a girl"],
+            "grammars/sample_grammars/sem2.fcfg",
+            &finder,
+            &model,
+            &assign,
+            "SEM",
+        )
+        .unwrap();
+        assert_eq!(evals[0][0].2, nltk_resf::sem::EvalValue::Bool(true));
+        assert_eq!(evals[1][0].2, nltk_resf::sem::EvalValue::Bool(true));
+    }
 }

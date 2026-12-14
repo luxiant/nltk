@@ -766,12 +766,26 @@ mod tests {
 
     #[test]
     fn vader_live_golden_parity_when_archive_present() {
-        let packages = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../nltk-original/nltk_data/packages");
-        if !packages.is_dir() {
-            return;
-        }
-        let finder = DataFinder::new(vec![packages]);
+        // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+        let finder = {
+            let env_dirs: Vec<PathBuf> = std::env::var_os("NLTK_DATA")
+                .map(|val| {
+                    std::env::split_paths(&val)
+                        .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !env_dirs.is_empty() {
+                DataFinder::new(env_dirs)
+            } else {
+                let packages = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../nltk-original/nltk_data/packages");
+                if !packages.is_dir() {
+                    return;
+                }
+                DataFinder::new(vec![packages])
+            }
+        };
         if finder.find(VADER_LEXICON_RESOURCE).is_err() {
             return;
         }

@@ -45,6 +45,25 @@ fn build_abc(a: Option<i64>, b: i64, c: i64) -> FeatureSet {
     fs
 }
 
+// DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+fn live_nltk_data_finder() -> Option<DataFinder> {
+    if let Some(val) = std::env::var_os("NLTK_DATA") {
+        let dirs: Vec<PathBuf> = std::env::split_paths(&val)
+            .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+            .collect();
+        if !dirs.is_empty() {
+            return Some(DataFinder::new(dirs));
+        }
+    }
+    let sibling =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
+    if sibling.is_dir() {
+        Some(DataFinder::new(vec![sibling]))
+    } else {
+        None
+    }
+}
+
 #[test]
 fn classify_facade_end_to_end_and_root_convenience_non_collision() {
     let train = vec![
@@ -155,21 +174,17 @@ fn classify_facade_end_to_end_and_root_convenience_non_collision() {
     let tc = TextCat::from_profiles(profiles).unwrap();
     assert_eq!(tc.guess_language("the").unwrap(), Some("eng".to_string()));
 
-    let packages =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if packages.is_dir() {
-        let live_finder = DataFinder::new(vec![packages]);
-        if live_finder.find("corpora/crubadan").is_ok()
-            || live_finder.find("corpora/crubadan/").is_ok()
-        {
-            let live_tc = TextCat::load(&live_finder).unwrap();
-            assert_eq!(
-                live_tc
-                    .guess_language("The quick brown fox jumps over the lazy dog.")
-                    .unwrap(),
-                Some("eng".to_string())
-            );
-        }
+    if let Some(live_finder) = live_nltk_data_finder()
+        && (live_finder.find("corpora/crubadan").is_ok()
+            || live_finder.find("corpora/crubadan/").is_ok())
+    {
+        let live_tc = TextCat::load(&live_finder).unwrap();
+        assert_eq!(
+            live_tc
+                .guess_language("The quick brown fox jumps over the lazy dog.")
+                .unwrap(),
+            Some("eng".to_string())
+        );
     }
 }
 
@@ -407,30 +422,29 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
     assert_eq!(tagged_sent.len(), 5);
 
     // 7. Conditional live golden parity against local nltk_data packages.
-    let packages =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if packages.is_dir() {
-        let finder = DataFinder::new(vec![packages]);
-        if finder
+    if let Some(finder) = live_nltk_data_finder()
+        && finder
             .find("taggers/averaged_perceptron_tagger_eng/averaged_perceptron_tagger_eng.classes.json")
             .is_ok()
-            && finder.find("taggers/universal_tagset/en-ptb.map").is_ok()
-        {
-            let tokens = [
-                "John", "'s", "big", "idea", "is", "n't", "all", "that", "bad", ".",
-            ];
-            let univ =
-                nltk_resf::tag::pos_tag_with_finder(&finder, &tokens, Some("universal"), "eng").unwrap();
-            let tags: Vec<&str> = univ.iter().map(|(_, t)| t.as_str()).collect();
-            assert_eq!(
-                tags,
-                vec!["NOUN", "PRT", "ADJ", "NOUN", "VERB", "ADV", "DET", "DET", "ADJ", "."]
-            );
-            assert_eq!(
-                nltk_resf::tag::map_tag_with_finder(&finder, "en-ptb", "universal", "VBZ").unwrap(),
-                "VERB"
-            );
-        }
+        && finder.find("taggers/universal_tagset/en-ptb.map").is_ok()
+    {
+        let tokens = [
+            "John", "'s", "big", "idea", "is", "n't", "all", "that", "bad", ".",
+        ];
+        let univ =
+            nltk_resf::tag::pos_tag_with_finder(&finder, &tokens, Some("universal"), "eng")
+                .unwrap();
+        let tags: Vec<&str> = univ.iter().map(|(_, t)| t.as_str()).collect();
+        assert_eq!(
+            tags,
+            vec![
+                "NOUN", "PRT", "ADJ", "NOUN", "VERB", "ADV", "DET", "DET", "ADJ", "."
+            ]
+        );
+        assert_eq!(
+            nltk_resf::tag::map_tag_with_finder(&finder, "en-ptb", "universal", "VBZ").unwrap(),
+            "VERB"
+        );
     }
 }
 
@@ -647,10 +661,7 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
     assert_eq!(tt.tokenize(&tt_doc).unwrap().concat(), tt_doc);
 
     // 5. Conditional live golden parity against shipped local archives.
-    let packages =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if packages.is_dir() {
-        let finder = DataFinder::new(vec![packages]);
+    if let Some(finder) = live_nltk_data_finder() {
         if finder
             .find("sentiment/vader_lexicon/vader_lexicon.txt")
             .is_ok()

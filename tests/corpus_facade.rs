@@ -20,6 +20,28 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
+// DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+fn live_nltk_data_finder() -> Option<DataFinder> {
+    if let Some(val) = std::env::var_os("NLTK_DATA") {
+        let dirs: Vec<PathBuf> = std::env::split_paths(&val)
+            .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+            .collect();
+        if !dirs.is_empty() {
+            return Some(DataFinder::new(dirs));
+        }
+    }
+    let sibling = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
+    if sibling.is_dir() {
+        Some(DataFinder::new(vec![sibling]))
+    } else {
+        None
+    }
+}
+
+fn has_corpus(finder: &DataFinder, resource: &str) -> bool {
+    finder.find(resource).is_ok() || finder.find(&format!("{resource}/")).is_ok()
+}
+
 #[test]
 fn facade_e2e_bracket_parse_to_pcfg_and_dependency_to_tree_and_lazy_view() {
     let base = temp_dir("e2e_pipeline");
@@ -110,37 +132,41 @@ fn facade_e2e_bracket_parse_to_pcfg_and_dependency_to_tree_and_lazy_view() {
 
 #[test]
 fn facade_e2e_loads_real_zip_corpora_transparently_when_available() {
-    let packages_root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if !packages_root.join("corpora/brown.zip").is_file() {
+    let Some(finder) = live_nltk_data_finder() else {
         return;
+    };
+
+    if has_corpus(&finder, "corpora/brown") {
+        let brown = corpus::brown_with_finder(&finder).unwrap();
+        assert_eq!(brown.categories(Some(&["ca01"])).unwrap(), vec!["news"]);
+        assert_eq!(
+            brown.words(CorpusFilter::FileIds(&["ca01"])).unwrap()[0],
+            "The"
+        );
     }
 
-    let finder = DataFinder::new(vec![packages_root]);
+    if has_corpus(&finder, "corpora/reuters") {
+        let reuters = corpus::reuters_with_finder(&finder).unwrap();
+        assert_eq!(
+            reuters.categories(Some(&["training/9865"])).unwrap(),
+            vec!["barley", "corn", "grain", "wheat"]
+        );
+    }
 
-    let brown = corpus::brown_with_finder(&finder).unwrap();
-    assert_eq!(brown.categories(Some(&["ca01"])).unwrap(), vec!["news"]);
-    assert_eq!(
-        brown.words(CorpusFilter::FileIds(&["ca01"])).unwrap()[0],
-        "The"
-    );
+    if has_corpus(&finder, "corpora/shakespeare") {
+        let shakespeare = corpus::shakespeare_with_finder(&finder).unwrap();
+        let hamlet = shakespeare.xml(Some("hamlet.xml")).unwrap();
+        assert_eq!(
+            hamlet.find("TITLE").unwrap().text_content(),
+            "The Tragedy of Hamlet, Prince of Denmark"
+        );
+    }
 
-    let reuters = corpus::reuters_with_finder(&finder).unwrap();
-    assert_eq!(
-        reuters.categories(Some(&["training/9865"])).unwrap(),
-        vec!["barley", "corn", "grain", "wheat"]
-    );
-
-    let shakespeare = corpus::shakespeare_with_finder(&finder).unwrap();
-    let hamlet = shakespeare.xml(Some("hamlet.xml")).unwrap();
-    assert_eq!(
-        hamlet.find("TITLE").unwrap().text_content(),
-        "The Tragedy of Hamlet, Prince of Denmark"
-    );
-
-    let knbc = corpus::knbc_with_finder(&finder).unwrap();
-    let first = knbc.fileids()[0].clone();
-    assert_eq!(knbc.sents(Some(&[first.as_str()])).unwrap()[0].len(), 9);
+    if has_corpus(&finder, "corpora/knbc") {
+        let knbc = corpus::knbc_with_finder(&finder).unwrap();
+        let first = knbc.fileids()[0].clone();
+        assert_eq!(knbc.sents(Some(&[first.as_str()])).unwrap()[0].len(), 9);
+    }
 }
 
 #[test]
@@ -288,46 +314,56 @@ fn facade_e2e_loads_real_corpus2_zip_packages_when_available() {
     use nltk_resf::corpus::wordnet::NOUN;
     use nltk_resf::stem::WordNetLemmatizer;
 
-    let packages_root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if !packages_root.join("corpora/wordnet.zip").is_file() {
+    let Some(finder) = live_nltk_data_finder() else {
         return;
+    };
+
+    if has_corpus(&finder, "corpora/wordnet") {
+        let wn = corpus::wordnet_with_finder(&finder).unwrap();
+        let dog = wn.synset("dog.n.01").unwrap();
+        let cat = wn.synset("cat.n.01").unwrap();
+        assert!((dog.path_similarity(&cat, true).unwrap().unwrap() - 0.2).abs() < 1e-6);
+
+        let wnl = WordNetLemmatizer::load(&finder).unwrap();
+        assert_eq!(wnl.lemmatize("dogs", NOUN).unwrap(), "dog");
+        assert_eq!(wnl.lemmatize("us", NOUN).unwrap(), "u");
     }
 
-    let finder = DataFinder::new(vec![packages_root]);
+    if has_corpus(&finder, "corpora/sentiwordnet") {
+        let swn = corpus::sentiwordnet_with_finder(&finder).unwrap();
+        assert!(
+            (swn.senti_synset("breakdown.n.03")
+                .unwrap()
+                .unwrap()
+                .neg_score()
+                - 0.25)
+                .abs()
+                < 1e-12
+        );
+    }
 
-    let wn = corpus::wordnet_with_finder(&finder).unwrap();
-    let dog = wn.synset("dog.n.01").unwrap();
-    let cat = wn.synset("cat.n.01").unwrap();
-    assert!((dog.path_similarity(&cat, true).unwrap().unwrap() - 0.2).abs() < 1e-6);
+    if has_corpus(&finder, "corpora/propbank") {
+        let pb = corpus::propbank_with_finder(&finder).unwrap();
+        assert_eq!(pb.roleset("turn.01").unwrap().roles.len(), 3);
+    }
 
-    let wnl = WordNetLemmatizer::load(&finder).unwrap();
-    assert_eq!(wnl.lemmatize("dogs", NOUN).unwrap(), "dog");
-    assert_eq!(wnl.lemmatize("us", NOUN).unwrap(), "u");
+    if has_corpus(&finder, "corpora/verbnet") {
+        let vn = corpus::verbnet_with_finder(&finder).unwrap();
+        assert_eq!(vn.longid("37.10").unwrap(), "confess-37.10");
+    }
 
-    let swn = corpus::sentiwordnet_with_finder(&finder).unwrap();
-    assert!(
-        (swn.senti_synset("breakdown.n.03")
-            .unwrap()
-            .unwrap()
-            .neg_score()
-            - 0.25)
-            .abs()
-            < 1e-12
-    );
+    if has_corpus(&finder, "corpora/framenet_v17") {
+        let fn17 = corpus::framenet_with_finder(&finder).unwrap();
+        assert_eq!(fn17.frame_by_id(202).unwrap().name, "Arrest");
+    }
 
-    let pb = corpus::propbank_with_finder(&finder).unwrap();
-    assert_eq!(pb.roleset("turn.01").unwrap().roles.len(), 3);
+    if has_corpus(&finder, "corpora/nombank.1.0") {
+        let nb = corpus::nombank_with_finder(&finder).unwrap();
+        assert_eq!(nb.roleset("perc-sign.01").unwrap().id, "perc-sign.01");
+    }
 
-    let vn = corpus::verbnet_with_finder(&finder).unwrap();
-    assert_eq!(vn.longid("37.10").unwrap(), "confess-37.10");
-
-    let fn17 = corpus::framenet_with_finder(&finder).unwrap();
-    assert_eq!(fn17.frame_by_id(202).unwrap().name, "Arrest");
-
-    let nb = corpus::nombank_with_finder(&finder).unwrap();
-    assert_eq!(nb.roleset("perc-sign.01").unwrap().id, "perc-sign.01");
-
-    let sc = corpus::semcor_with_finder(&finder).unwrap();
-    assert_eq!(sc.fileids().len(), 352);
+    if has_corpus(&finder, "corpora/semcor") {
+        let sc = corpus::semcor_with_finder(&finder).unwrap();
+        assert_eq!(sc.fileids().len(), 352);
+    }
 }

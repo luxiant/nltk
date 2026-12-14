@@ -290,51 +290,64 @@ fn ne_chunk_memory_fixture_and_conditional_real_zip_model() {
     let _ = fs::remove_dir_all(&tmp);
 
     // 2. Conditional live verification against real `maxent_ne_chunker_tab.zip` when available.
-    let packages =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if packages.is_dir() {
-        let finder = DataFinder::new(vec![packages]);
-        if finder
+    // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+    let live_finder = {
+        let env_dirs: Vec<PathBuf> = std::env::var_os("NLTK_DATA")
+            .map(|val| {
+                std::env::split_paths(&val)
+                    .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !env_dirs.is_empty() {
+            Some(DataFinder::new(env_dirs))
+        } else {
+            let packages = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../nltk-original/nltk_data/packages");
+            packages.is_dir().then(|| DataFinder::new(vec![packages]))
+        }
+    };
+    if let Some(finder) = live_finder
+        && finder
             .find("chunkers/maxent_ne_chunker_tab/english_ace_binary/weights.txt")
             .is_ok()
-        {
-            let sample: Vec<(String, String)> = [
-                ("Mark", "NNP"),
-                ("Pedersen", "NNP"),
-                ("and", "CC"),
-                ("John", "NNP"),
-                ("Smith", "NNP"),
-                ("are", "VBP"),
-                ("working", "VBG"),
-                ("at", "IN"),
-                ("Google", "NNP"),
-                (".", "."),
-            ]
-            .into_iter()
-            .map(|(w, p)| (w.to_owned(), p.to_owned()))
+    {
+        let sample: Vec<(String, String)> = [
+            ("Mark", "NNP"),
+            ("Pedersen", "NNP"),
+            ("and", "CC"),
+            ("John", "NNP"),
+            ("Smith", "NNP"),
+            ("are", "VBP"),
+            ("working", "VBG"),
+            ("at", "IN"),
+            ("Google", "NNP"),
+            (".", "."),
+        ]
+        .into_iter()
+        .map(|(w, p)| (w.to_owned(), p.to_owned()))
+        .collect();
+
+        // Binary NE chunker (`NE`).
+        let bin_tree = ne_chunk_with_finder(&finder, &sample, true).unwrap();
+        let bin_chunks: Vec<&str> = bin_tree
+            .children()
+            .iter()
+            .filter_map(|n| n.as_node().map(|t| t.label().as_str()))
             .collect();
+        assert!(!bin_chunks.is_empty());
+        assert!(bin_chunks.iter().all(|&lbl| lbl == "NE"));
 
-            // Binary NE chunker (`NE`).
-            let bin_tree = ne_chunk_with_finder(&finder, &sample, true).unwrap();
-            let bin_chunks: Vec<&str> = bin_tree
-                .children()
-                .iter()
-                .filter_map(|n| n.as_node().map(|t| t.label().as_str()))
-                .collect();
-            assert!(!bin_chunks.is_empty());
-            assert!(bin_chunks.iter().all(|&lbl| lbl == "NE"));
-
-            // Multiclass NE chunker (`PERSON`, `ORGANIZATION`, ...).
-            let multi_trees = ne_chunk_sents_with_finder(&finder, &[&sample], false).unwrap();
-            assert_eq!(multi_trees.len(), 1);
-            let multi_labels: HashSet<&str> = multi_trees[0]
-                .children()
-                .iter()
-                .filter_map(|n| n.as_node().map(|t| t.label().as_str()))
-                .collect();
-            assert!(multi_labels.contains("PERSON"));
-            assert!(multi_labels.contains("ORGANIZATION"));
-        }
+        // Multiclass NE chunker (`PERSON`, `ORGANIZATION`, ...).
+        let multi_trees = ne_chunk_sents_with_finder(&finder, &[&sample], false).unwrap();
+        assert_eq!(multi_trees.len(), 1);
+        let multi_labels: HashSet<&str> = multi_trees[0]
+            .children()
+            .iter()
+            .filter_map(|n| n.as_node().map(|t| t.label().as_str()))
+            .collect();
+        assert!(multi_labels.contains("PERSON"));
+        assert!(multi_labels.contains("ORGANIZATION"));
     }
 }
 
@@ -721,12 +734,26 @@ fn live_fcfg_grammars_conditional_golden_parity() {
     use nltk_resf::featstruct::{FeatKey, FeatValue};
     use nltk_resf::sem::logic::Expression;
 
-    let packages =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
-    if !packages.is_dir() {
-        return;
-    }
-    let finder = DataFinder::new(vec![packages]);
+    // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+    let finder = {
+        let env_dirs: Vec<PathBuf> = std::env::var_os("NLTK_DATA")
+            .map(|val| {
+                std::env::split_paths(&val)
+                    .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !env_dirs.is_empty() {
+            DataFinder::new(env_dirs)
+        } else {
+            let packages = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../nltk-original/nltk_data/packages");
+            if !packages.is_dir() {
+                return;
+            }
+            DataFinder::new(vec![packages])
+        }
+    };
 
     // 1. book_grammars/feat0.fcfg
     if finder.find("grammars/book_grammars/feat0.fcfg").is_ok() {

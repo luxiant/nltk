@@ -2483,6 +2483,47 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-169",
+      "title": "GitHub Actions 오프라인 3축 외부 CI 워크플로(.github/workflows/ci.yml) 계약",
+      "status": "active",
+      "phase": "release-1",
+      "decision": ".github/workflows/ci.yml을 신설하여 외부 네트워크에 의존하지 않는 결정론적 3축 CI 매트릭스(linux-ci, cross-os, msrv)를 구성한다. 트리거는 push(main), pull_request(main), workflow_dispatch로 두고 permissions: contents: read 및 concurrency 그룹(main 푸시 외 진행 중 실행 취소)을 강제한다. (1) linux-ci(ubuntu-latest, stable)는 cargo xtask ci 6단계 전체(fmt, 양방향 clippy -D warnings, 양방향 test, 양방향 test --doc, 양방향 RUSTDOCFLAGS=\"-D warnings\" cargo doc --no-deps, check-ledger 및 기본 cargo tree ureq·rustls 0건)와 cargo test --workspace --release를 실행한다. (2) cross-os(windows-latest, macos-latest, stable)는 기본 무의존성(-p nltk-resf-infra -p nltk-resf)과 전체 워크스페이스(--workspace)의 cargo test 및 cargo test --doc을 실행해 Windows·macOS 동작을 검증한다. (3) msrv(ubuntu-latest)는 release-1 STOP-0에서 Cargo.lock 전이 의존성 전체의 실제 최대 MSRV를 실측한 뒤 해당 툴체인 버전으로 고정하여 cargo check --workspace --all-targets와 cargo test -p nltk-resf-infra -p nltk-resf를 실행한다. 후속 release-2의 루트 Cargo.toml exclude 목록에 \"/.github\"를 포함해 CI 워크플로가 crates.io 타르볼에 혼입되지 않도록 격리한다.",
+      "rationale": "로컬 WSL2 Linux 단일 환경의 한계를 보완하여 Windows·macOS 네이티브 실행과 실측 MSRV 호환성을 자동 검증하고, release-2의 rust-version 확정 및 README.md 배지·검증 매트릭스 갱신에 실측 근거를 제공하기 위함이다.",
+      "affects": [
+        ".github/workflows/ci.yml",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-170",
+      "title": "실물 nltk_data 조건부 패리티 분리 워크플로(.github/workflows/nltk-data-parity.yml) 및 NLTK_DATA 우선 탐색 보강 계약",
+      "status": "active",
+      "phase": "release-1",
+      "decision": "실물 nltk_data 조건부 패리티 테스트 검증을 기본 오프라인 게이트(.github/workflows/ci.yml)와 분리하여 별도 워크플로 .github/workflows/nltk-data-parity.yml(workflow_dispatch 및 주 1회 schedule, permissions: contents: read)로 구축한다. 해당 워크플로는 외부 Python nltk를 설치하지 않고 워크스페이스의 nltk-resf-cli(cargo run --release -p nltk-resf-cli -- download ... -d <dir>) 자체로 release-1 STOP-0에서 전수 실측한 필수 실물 패키지 목록을 내려받아 actions/cache에 캐싱한 뒤, NLTK_DATA=<dir> 환경 변수를 주입해 전체 테스트 스위트를 실행한다. 아울러 STOP-0 전수 실측에서 ../nltk-original/nltk_data/ 형제 경로만 참조하고 NLTK_DATA 환경 변수를 읽지 않는 조건부 테스트가 발견되면, 프로덕션 코드는 무변경으로 유지한 채 테스트 헬퍼만 NLTK_DATA 우선 탐색 후 기존 형제 경로 폴백 순서로 보강한다.",
+      "rationale": "업스트림 네트워크 일시 장애가 일반 PR·푸시 CI를 깨뜨리는 것을 차단하면서도, nltk-resf-cli의 실제 HTTPS 다운로드·체크섬·안전 압축 해제 E2E와 실물 코퍼스·모델 패리티 테스트를 외부 환경에서 재현 가능하게 유지하기 위함이다.",
+      "affects": [
+        ".github/workflows/nltk-data-parity.yml",
+        "tests/",
+        "crates/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-171",
+      "title": "신규 외부 크레이트 0건 순수 안전 Rust 파이프라인 벤치마크 하네스(benches/pipeline_bench.rs) 및 최적화 분기 기준 계약",
+      "status": "active",
+      "phase": "release-1",
+      "decision": "DQ-16 최소 의존성 원칙을 벤치마크에도 유지하여 criterion 등 신규 외부 크레이트를 0건 도입하고(승인 외부 크레이트 5종 및 Cargo.lock 외부 의존성 동결), 루트 크레이트의 benches/pipeline_bench.rs([[bench]] name = \"pipeline_bench\", harness = false, #![deny(unsafe_code)])에 std::time::Instant와 std::hint::black_box 기반 순수 안전 Rust 벤치마크 하네스를 구축한다. 0~6계층 대표 파이프라인 8종(core 확률·트리·의존그래프, text 토크나이저, text Punkt 학습·분절, text 어간·편집거리, corpus 메모리 ZIP·WordNet, nlp 분류·태깅·LM·VADER, parse 청킹·Earley·Viterbi·CCG·tgrep, semantics 논리식·모델평가·DRT·증명기)을 전량 오프라인·결정론적 합성 입력으로 측정하며, 워밍업 후 고정 반복 실행으로 min/median/mean/p95/throughput 및 Linux /proc/self/status 최대 상주 메모리(VmHWM, 비-Linux N/A)를 출력한다. 로컬 7.4 GiB RAM 환경에서 CARGO_BUILD_JOBS=4 cargo bench --bench pipeline_bench로 2 GiB 이내 메모리에서 안정 완주하도록 입력 규모를 제한하고, 실측 결과는 WSL2·하이브리드 CPU 조건의 참고 기준선으로 내부 보고와 회의록에만 기록하며 공개 README.md에는 미측정 수식어나 환경 종속 수치를 기재하지 않는다. STOP-1 릴리스 실측에서 피크 메모리 2 GiB 초과, 대표 단위 처리의 명백한 이차 이상 병목(일반 입력 기준 단위 100 ms 초과), 또는 릴리스 패닉·회귀 중 하나라도 확인되면 release-2 전 최적화 페이즈를 1개 분기한다. 후속 release-2의 루트 Cargo.toml exclude 목록에 \"/benches\"를 포함해 crates.io 타르볼에서 격리한다.",
+      "rationale": "외부 벤치마크 의존성 유입과 xtask 컴파일 부담 없이 0~6계층 전체의 릴리스 성능·메모리 회귀를 결정론적으로 점검하고 객관적인 최적화 분기 기준을 확립하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "benches/pipeline_bench.rs",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
     }
   ]
 }

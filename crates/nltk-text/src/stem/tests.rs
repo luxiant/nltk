@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod suite {
     use std::collections::BTreeSet;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use nltk_resf_infra::data::DataFinder;
     use nltk_resf_infra::redos::RedosLimits;
@@ -14,6 +14,25 @@ mod suite {
     };
 
     fn assert_send_sync<T: Send + Sync>() {}
+
+    // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+    fn live_nltk_data_finder() -> Option<DataFinder> {
+        if let Some(val) = std::env::var_os("NLTK_DATA") {
+            let dirs: Vec<PathBuf> = std::env::split_paths(&val)
+                .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                .collect();
+            if !dirs.is_empty() {
+                return Some(DataFinder::new(dirs));
+            }
+        }
+        let sibling =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
+        if sibling.is_dir() {
+            Some(DataFinder::new(vec![sibling]))
+        } else {
+            None
+        }
+    }
 
     #[test]
     fn all_stemmers_are_send_and_sync() {
@@ -91,10 +110,11 @@ mod suite {
         assert!(matches!(err, NltkError::InvalidArgument { .. }));
 
         // Verify against full Martin Porter test vocabulary if read-only nltk_data is present.
-        let root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
-        if root.join("stemmers/porter_test.zip").is_file() {
-            let finder = DataFinder::new(vec![root.to_path_buf()]);
+        if let Some(finder) = live_nltk_data_finder()
+            && finder
+                .find("stemmers/porter_test/porter_vocabulary.txt")
+                .is_ok()
+        {
             let vocab = finder
                 .load_text("stemmers/porter_test/porter_vocabulary.txt")
                 .unwrap();
@@ -389,10 +409,9 @@ mod suite {
         assert!(matches!(bad, Err(NltkError::Domain { module: "stem", .. })));
 
         // Live read-only compatibility test against upstream rslp.zip when present.
-        let root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
-        if root.join("stemmers/rslp.zip").is_file() {
-            let finder = DataFinder::new(vec![root.to_path_buf()]);
+        if let Some(finder) = live_nltk_data_finder()
+            && finder.find("stemmers/rslp/step0.pt").is_ok()
+        {
             let live = RSLPStemmer::load(&finder).unwrap();
             let text = "Clarissa risca com giz no quadro-negro a paisagem que os alunos devem copiar . Uma casinha de porta e janela , em cima duma coxilha .";
             let stemmed: Vec<String> = text

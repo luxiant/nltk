@@ -60,3 +60,7 @@ nltk-resf-semantics.workspace = true
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "pipeline_bench"
+harness = false

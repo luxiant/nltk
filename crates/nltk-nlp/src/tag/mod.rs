@@ -254,7 +254,16 @@ mod tests {
             .collect()
     }
 
+    // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
     fn live_packages_finder() -> Option<DataFinder> {
+        if let Some(val) = std::env::var_os("NLTK_DATA") {
+            let dirs: Vec<PathBuf> = std::env::split_paths(&val)
+                .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                .collect();
+            if !dirs.is_empty() {
+                return Some(DataFinder::new(dirs));
+            }
+        }
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../../nltk-original/nltk_data/packages");
         if dir.is_dir() {

@@ -27,6 +27,29 @@ mod suite {
 
     fn assert_send_sync<T: Send + Sync>() {}
 
+    // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+    fn live_nltk_data_finder() -> Option<DataFinder> {
+        if let Some(val) = std::env::var_os("NLTK_DATA") {
+            let dirs: Vec<PathBuf> = std::env::split_paths(&val)
+                .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                .collect();
+            if !dirs.is_empty() {
+                return Some(DataFinder::new(dirs));
+            }
+        }
+        let sibling =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
+        if sibling.is_dir() {
+            Some(DataFinder::new(vec![sibling]))
+        } else {
+            None
+        }
+    }
+
+    fn has_corpus(finder: &DataFinder, resource: &str) -> bool {
+        finder.find(resource).is_ok() || finder.find(&format!("{resource}/")).is_ok()
+    }
+
     #[test]
     fn all_corpus_readers_and_views_are_send_and_sync() {
         assert_send_sync::<CorpusRoot>();
@@ -713,197 +736,227 @@ mod suite {
 
     #[test]
     fn live_nltk_data_zip_packages_match_upstream_golden_parity_when_available() {
-        let packages_root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
-        if !packages_root.join("corpora/brown.zip").is_file() {
-            // Skip live corpus archive assertions when external reference data is absent.
+        let Some(finder) = live_nltk_data_finder() else {
             return;
-        }
-
-        let finder = DataFinder::new(vec![packages_root]);
+        };
 
         // 1. stopwords (including virtual english-extended).
-        let sw = loaders::stopwords_with_finder(&finder).unwrap();
-        let en = sw.words(Some(&["english"])).unwrap();
-        let ext = sw.words(Some(&["english-extended"])).unwrap();
-        assert_eq!(en.len(), 198);
-        assert!(!en.contains(&"cannot".to_owned()));
-        assert!(ext.contains(&"cannot".to_owned()));
+        if has_corpus(&finder, "corpora/stopwords") {
+            let sw = loaders::stopwords_with_finder(&finder).unwrap();
+            let en = sw.words(Some(&["english"])).unwrap();
+            let ext = sw.words(Some(&["english-extended"])).unwrap();
+            assert_eq!(en.len(), 198);
+            assert!(!en.contains(&"cannot".to_owned()));
+            assert!(ext.contains(&"cannot".to_owned()));
+        }
 
         // 2. words & names.
-        let wl = loaders::words_with_finder(&finder).unwrap();
-        assert_eq!(wl.fileids(), &["en", "en-basic"]);
-        assert_eq!(
-            &wl.words(Some(&["en"])).unwrap()[..6],
-            &["A", "a", "aa", "aal", "aalii", "aam"]
-        );
-        let nm = loaders::names_with_finder(&finder).unwrap();
-        assert_eq!(nm.fileids(), &["female.txt", "male.txt"]);
+        if has_corpus(&finder, "corpora/words") {
+            let wl = loaders::words_with_finder(&finder).unwrap();
+            assert_eq!(wl.fileids(), &["en", "en-basic"]);
+            assert_eq!(
+                &wl.words(Some(&["en"])).unwrap()[..6],
+                &["A", "a", "aa", "aal", "aalii", "aam"]
+            );
+        }
+        if has_corpus(&finder, "corpora/names") {
+            let nm = loaders::names_with_finder(&finder).unwrap();
+            assert_eq!(nm.fileids(), &["female.txt", "male.txt"]);
+        }
 
         // 3. cmudict.
-        let cmu = loaders::cmudict_with_finder(&finder).unwrap();
-        let cmu_dict = cmu.dict().unwrap();
-        assert_eq!(
-            cmu_dict["natural"][0],
-            vec!["N", "AE1", "CH", "ER0", "AH0", "L"]
-        );
-        assert_eq!(cmu_dict["tool"][0], vec!["T", "UW1", "L"]);
+        if has_corpus(&finder, "corpora/cmudict") {
+            let cmu = loaders::cmudict_with_finder(&finder).unwrap();
+            let cmu_dict = cmu.dict().unwrap();
+            assert_eq!(
+                cmu_dict["natural"][0],
+                vec!["N", "AE1", "CH", "ER0", "AH0", "L"]
+            );
+            assert_eq!(cmu_dict["tool"][0], vec!["T", "UW1", "L"]);
+        }
 
         // 4. brown (500 files, 15 categories).
-        let br = loaders::brown_with_finder(&finder).unwrap();
-        assert_eq!(br.fileids().len(), 500);
-        assert_eq!(br.categories(None).unwrap().len(), 15);
-        assert_eq!(br.categories(Some(&["ca01"])).unwrap(), vec!["news"]);
-        assert_eq!(
-            br.categories(Some(&["ca01", "cb01"])).unwrap(),
-            vec!["editorial", "news"]
-        );
-        assert_eq!(
-            &br.tagged_words(CorpusFilter::FileIds(&["ca01"])).unwrap()[..2],
-            &[
-                ("The".to_owned(), Some("AT".to_owned())),
-                ("Fulton".to_owned(), Some("NP-TL".to_owned())),
-            ]
-        );
+        if has_corpus(&finder, "corpora/brown") {
+            let br = loaders::brown_with_finder(&finder).unwrap();
+            assert_eq!(br.fileids().len(), 500);
+            assert_eq!(br.categories(None).unwrap().len(), 15);
+            assert_eq!(br.categories(Some(&["ca01"])).unwrap(), vec!["news"]);
+            assert_eq!(
+                br.categories(Some(&["ca01", "cb01"])).unwrap(),
+                vec!["editorial", "news"]
+            );
+            assert_eq!(
+                &br.tagged_words(CorpusFilter::FileIds(&["ca01"])).unwrap()[..2],
+                &[
+                    ("The".to_owned(), Some("AT".to_owned())),
+                    ("Fulton".to_owned(), Some("NP-TL".to_owned())),
+                ]
+            );
+        }
 
         // 5. gutenberg (Latin-1 files decoded cleanly).
-        let gut = loaders::gutenberg_with_finder(&finder).unwrap();
-        assert_eq!(
-            &gut.words(Some(&["austen-emma.txt"])).unwrap()[..6],
-            &["[", "Emma", "by", "Jane", "Austen", "1816"]
-        );
-        assert!(!gut.raw(Some(&["chesterton-ball.txt"])).unwrap().is_empty());
+        if has_corpus(&finder, "corpora/gutenberg") {
+            let gut = loaders::gutenberg_with_finder(&finder).unwrap();
+            assert_eq!(
+                &gut.words(Some(&["austen-emma.txt"])).unwrap()[..6],
+                &["[", "Emma", "by", "Jane", "Austen", "1816"]
+            );
+            assert!(!gut.raw(Some(&["chesterton-ball.txt"])).unwrap().is_empty());
+        }
 
         // 6. reuters (10,794 archive entries > 10,000, ISO-8859-2).
-        let reut = loaders::reuters_with_finder(&finder).unwrap();
-        assert_eq!(
-            reut.categories(Some(&["training/9865"])).unwrap(),
-            vec!["barley", "corn", "grain", "wheat"]
-        );
-        assert_eq!(
-            reut.categories(Some(&["training/9865", "training/9880"]))
-                .unwrap(),
-            vec!["barley", "corn", "grain", "money-fx", "wheat"]
-        );
-        assert!(!reut.raw(Some(&["test/17980"])).unwrap().is_empty());
+        if has_corpus(&finder, "corpora/reuters") {
+            let reut = loaders::reuters_with_finder(&finder).unwrap();
+            assert_eq!(
+                reut.categories(Some(&["training/9865"])).unwrap(),
+                vec!["barley", "corn", "grain", "wheat"]
+            );
+            assert_eq!(
+                reut.categories(Some(&["training/9865", "training/9880"]))
+                    .unwrap(),
+                vec!["barley", "corn", "grain", "money-fx", "wheat"]
+            );
+            assert!(!reut.raw(Some(&["test/17980"])).unwrap().is_empty());
+        }
 
         // 7. movie_reviews.
-        let mr = loaders::movie_reviews_with_finder(&finder).unwrap();
-        assert_eq!(mr.categories(None).unwrap(), vec!["neg", "pos"]);
-        assert_eq!(mr.fileids().len(), 2000);
+        if has_corpus(&finder, "corpora/movie_reviews") {
+            let mr = loaders::movie_reviews_with_finder(&finder).unwrap();
+            assert_eq!(mr.categories(None).unwrap(), vec!["neg", "pos"]);
+            assert_eq!(mr.fileids().len(), 2000);
+        }
 
         // 8. treebank, treebank_chunk, treebank_raw.
-        let tb = loaders::treebank_with_finder(&finder).unwrap();
-        assert_eq!(tb.fileids().len(), 199);
-        assert_eq!(
-            &tb.words(Some(&["wsj_0003.mrg"])).unwrap()[..6],
-            &["A", "form", "of", "asbestos", "once", "used"]
-        );
-        let tb_chunk = loaders::treebank_chunk_with_finder(&finder).unwrap();
-        assert_eq!(tb_chunk.fileids().len(), 199);
-        assert!(
-            !tb_chunk
-                .chunked_sents(Some(&["wsj_0001.pos"]))
-                .unwrap()
-                .is_empty()
-        );
-        let tb_raw = loaders::treebank_raw_with_finder(&finder).unwrap();
-        assert_eq!(tb_raw.fileids().len(), 199);
+        if has_corpus(&finder, "corpora/treebank/combined") {
+            let tb = loaders::treebank_with_finder(&finder).unwrap();
+            assert_eq!(tb.fileids().len(), 199);
+            assert_eq!(
+                &tb.words(Some(&["wsj_0003.mrg"])).unwrap()[..6],
+                &["A", "form", "of", "asbestos", "once", "used"]
+            );
+            let tb_chunk = loaders::treebank_chunk_with_finder(&finder).unwrap();
+            assert_eq!(tb_chunk.fileids().len(), 199);
+            assert!(
+                !tb_chunk
+                    .chunked_sents(Some(&["wsj_0001.pos"]))
+                    .unwrap()
+                    .is_empty()
+            );
+            let tb_raw = loaders::treebank_raw_with_finder(&finder).unwrap();
+            assert_eq!(tb_raw.fileids().len(), 199);
+        }
 
         // 9. conll2000 & conll2002.
-        let c2000 = loaders::conll2000_with_finder(&finder).unwrap();
-        let s0 = c2000.sents(Some(&["train.txt"])).unwrap();
-        assert_eq!(
-            &s0[0][..6],
-            &["Confidence", "in", "the", "pound", "is", "widely"]
-        );
-        let c2002 = loaders::conll2002_with_finder(&finder).unwrap();
-        let esp0 = c2002.sents(Some(&["esp.testa"])).unwrap();
-        assert_eq!(&esp0[0][..5], &["Sao", "Paulo", "(", "Brasil", ")"]);
-        let ned0 = c2002.sents(Some(&["ned.testa"])).unwrap();
-        assert!(!ned0.is_empty());
-        assert_ne!(ned0[0][0], "-DOCSTART-");
+        if has_corpus(&finder, "corpora/conll2000") {
+            let c2000 = loaders::conll2000_with_finder(&finder).unwrap();
+            let s0 = c2000.sents(Some(&["train.txt"])).unwrap();
+            assert_eq!(
+                &s0[0][..6],
+                &["Confidence", "in", "the", "pound", "is", "widely"]
+            );
+        }
+        if has_corpus(&finder, "corpora/conll2002") {
+            let c2002 = loaders::conll2002_with_finder(&finder).unwrap();
+            let esp0 = c2002.sents(Some(&["esp.testa"])).unwrap();
+            assert_eq!(&esp0[0][..5], &["Sao", "Paulo", "(", "Brasil", ")"]);
+            let ned0 = c2002.sents(Some(&["ned.testa"])).unwrap();
+            assert!(!ned0.is_empty());
+            assert_ne!(ned0[0][0], "-DOCSTART-");
+        }
 
         // 10. dependency_treebank.
-        let dep = loaders::dependency_treebank_with_finder(&finder).unwrap();
-        assert_eq!(dep.fileids().len(), 199);
-        let dg0 = dep.parsed_sents(Some(&["wsj_0001.dp"])).unwrap();
-        assert_eq!(dg0[0].to_tree().unwrap().label(), "will");
+        if has_corpus(&finder, "corpora/dependency_treebank") {
+            let dep = loaders::dependency_treebank_with_finder(&finder).unwrap();
+            assert_eq!(dep.fileids().len(), 199);
+            let dg0 = dep.parsed_sents(Some(&["wsj_0001.dp"])).unwrap();
+            assert_eq!(dg0[0].to_tree().unwrap().label(), "will");
+        }
 
         // 11. shakespeare (XML golden parity including dream.xml speakers diff).
-        let sh = loaders::shakespeare_with_finder(&finder).unwrap();
-        assert_eq!(sh.fileids().len(), 8);
-        let play = sh.xml(Some("dream.xml")).unwrap();
-        assert_eq!(play.name, "PLAY");
-        assert_eq!(
-            play.find("TITLE").unwrap().text_content(),
-            "A Midsummer Night's Dream"
-        );
-        let personae: Vec<String> = play
-            .find_all("PERSONAE/PERSONA")
-            .into_iter()
-            .map(|e| e.text_content())
-            .collect();
-        let persona_names: BTreeSet<String> = personae
-            .iter()
-            .map(|p| p.split(',').next().unwrap_or("").to_owned())
-            .collect();
-        let speakers: BTreeSet<String> = play
-            .find_all("*/*/*/SPEAKER")
-            .into_iter()
-            .map(|e| e.text_content())
-            .collect();
-        let diff: Vec<String> = speakers.difference(&persona_names).cloned().collect();
-        assert_eq!(
-            diff,
-            vec![
-                "ALL",
-                "COBWEB",
-                "DEMETRIUS",
-                "Fairy",
-                "HERNIA",
-                "LYSANDER",
-                "Lion",
-                "MOTH",
-                "MUSTARDSEED",
-                "Moonshine",
-                "PEASEBLOSSOM",
-                "Prologue",
-                "Pyramus",
-                "Thisbe",
-                "Wall",
-            ]
-        );
+        if has_corpus(&finder, "corpora/shakespeare") {
+            let sh = loaders::shakespeare_with_finder(&finder).unwrap();
+            assert_eq!(sh.fileids().len(), 8);
+            let play = sh.xml(Some("dream.xml")).unwrap();
+            assert_eq!(play.name, "PLAY");
+            assert_eq!(
+                play.find("TITLE").unwrap().text_content(),
+                "A Midsummer Night's Dream"
+            );
+            let personae: Vec<String> = play
+                .find_all("PERSONAE/PERSONA")
+                .into_iter()
+                .map(|e| e.text_content())
+                .collect();
+            let persona_names: BTreeSet<String> = personae
+                .iter()
+                .map(|p| p.split(',').next().unwrap_or("").to_owned())
+                .collect();
+            let speakers: BTreeSet<String> = play
+                .find_all("*/*/*/SPEAKER")
+                .into_iter()
+                .map(|e| e.text_content())
+                .collect();
+            let diff: Vec<String> = speakers.difference(&persona_names).cloned().collect();
+            assert_eq!(
+                diff,
+                vec![
+                    "ALL",
+                    "COBWEB",
+                    "DEMETRIUS",
+                    "Fairy",
+                    "HERNIA",
+                    "LYSANDER",
+                    "Lion",
+                    "MOTH",
+                    "MUSTARDSEED",
+                    "Moonshine",
+                    "PEASEBLOSSOM",
+                    "Prologue",
+                    "Pyramus",
+                    "Thisbe",
+                    "Wall",
+                ]
+            );
+        }
 
         // 12. knbc (real EUC-JP 4,186 files, first sentence length == 9).
-        let knb = loaders::knbc_with_finder(&finder).unwrap();
-        assert_eq!(knb.fileids().len(), 4186);
-        let first_fid = knb.fileids()[0].clone();
-        let knb_sents = knb.sents(Some(&[first_fid.as_str()])).unwrap();
-        assert_eq!(knb_sents[0].len(), 9);
-        assert_eq!(knb_sents[0][1], "携帯");
-        let knb_trees = knb.parsed_sents(Some(&[first_fid.as_str()])).unwrap();
-        assert_eq!(knb_trees.len(), 1);
+        if has_corpus(&finder, "corpora/knbc") {
+            let knb = loaders::knbc_with_finder(&finder).unwrap();
+            assert_eq!(knb.fileids().len(), 4186);
+            let first_fid = knb.fileids()[0].clone();
+            let knb_sents = knb.sents(Some(&[first_fid.as_str()])).unwrap();
+            assert_eq!(knb_sents[0].len(), 9);
+            assert_eq!(knb_sents[0][1], "携帯");
+            let knb_trees = knb.parsed_sents(Some(&[first_fid.as_str()])).unwrap();
+            assert_eq!(knb_trees.len(), 1);
+        }
 
-        // 13. Auxiliary 5 datasets (swadesh, opinion_lexicon, sentence_polarity, subjectivity, qc).
-        let swa = loaders::swadesh_with_finder(&finder).unwrap();
-        assert!(!swa.entries(Some(&["en", "fr"])).unwrap().is_empty());
-
-        let op = loaders::opinion_lexicon_with_finder(&finder).unwrap();
-        assert_eq!(op.negative().unwrap()[0], "2-faced");
-
-        let sp = loaders::sentence_polarity_with_finder(&finder).unwrap();
-        assert_eq!(sp.categories(None).unwrap(), vec!["neg", "pos"]);
-
-        let subj = loaders::subjectivity_with_finder(&finder).unwrap();
-        assert_eq!(subj.categories(None).unwrap(), vec!["obj", "subj"]);
-
-        let qc = loaders::qc_with_finder(&finder).unwrap();
-        assert!(!qc.tuples(Some(&["test.txt"])).unwrap().is_empty());
-
-        let tw = loaders::twitter_samples_with_finder(&finder).unwrap();
-        let neg_strings = tw.strings(Some(&["negative_tweets.json"])).unwrap();
-        assert_eq!(neg_strings.len(), 5000);
+        // 13. Auxiliary 6 datasets (swadesh, opinion_lexicon, sentence_polarity, subjectivity, qc, twitter_samples).
+        if has_corpus(&finder, "corpora/swadesh") {
+            let swa = loaders::swadesh_with_finder(&finder).unwrap();
+            assert!(!swa.entries(Some(&["en", "fr"])).unwrap().is_empty());
+        }
+        if has_corpus(&finder, "corpora/opinion_lexicon") {
+            let op = loaders::opinion_lexicon_with_finder(&finder).unwrap();
+            assert_eq!(op.negative().unwrap()[0], "2-faced");
+        }
+        if has_corpus(&finder, "corpora/sentence_polarity") {
+            let sp = loaders::sentence_polarity_with_finder(&finder).unwrap();
+            assert_eq!(sp.categories(None).unwrap(), vec!["neg", "pos"]);
+        }
+        if has_corpus(&finder, "corpora/subjectivity") {
+            let subj = loaders::subjectivity_with_finder(&finder).unwrap();
+            assert_eq!(subj.categories(None).unwrap(), vec!["obj", "subj"]);
+        }
+        if has_corpus(&finder, "corpora/qc") {
+            let qc = loaders::qc_with_finder(&finder).unwrap();
+            assert!(!qc.tuples(Some(&["test.txt"])).unwrap().is_empty());
+        }
+        if has_corpus(&finder, "corpora/twitter_samples") {
+            let tw = loaders::twitter_samples_with_finder(&finder).unwrap();
+            let neg_strings = tw.strings(Some(&["negative_tweets.json"])).unwrap();
+            assert_eq!(neg_strings.len(), 5000);
+        }
     }
 
     #[test]
@@ -1435,168 +1488,179 @@ mod suite {
         use crate::WordNetLemmatizer;
         use crate::reader::wordnet::{ADJ, ADJ_SAT, NOUN, VERB, WORDNET_INF};
 
-        let packages_root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
-        if !packages_root.join("corpora/wordnet.zip").is_file() {
+        let Some(finder) = live_nltk_data_finder() else {
             return;
+        };
+
+        // WordNet 3.0 + optional IC + optional OMW-1.4.
+        if has_corpus(&finder, "corpora/wordnet") {
+            let wn = loaders::wordnet_with_finder(&finder).unwrap();
+            assert_eq!(wn.version(), "3.0");
+            assert_eq!(wn.synsets("dog", None).unwrap().len(), 8);
+            let dog = wn.synset("dog.n.01").unwrap();
+            let cat = wn.synset("cat.n.01").unwrap();
+            assert_eq!(
+                dog.lemma_names(),
+                vec!["dog", "domestic_dog", "Canis_familiaris"]
+            );
+            assert_eq!(
+                wn.synset_from_pos_and_offset(NOUN, 4_543_158)
+                    .unwrap()
+                    .name(),
+                "wagon.n.01"
+            );
+            assert_eq!(
+                wn.synset_from_sense_key("driving%1:04:03::")
+                    .unwrap()
+                    .name(),
+                "drive.n.06"
+            );
+            let eat = wn.lemma("eat.v.03.eat").unwrap();
+            assert_eq!(eat.synset().name(), "feed.v.06");
+            assert_eq!(eat.key(), Some("eat%2:34:02::"));
+            assert_eq!(eat.count(), 4);
+
+            // Lexical relations.
+            let vocal = wn.lemma("vocal.a.01.vocal").unwrap();
+            assert_eq!(vocal.derivationally_related_forms()[0].name(), "vocalize");
+            assert_eq!(vocal.pertainyms()[0].name(), "voice");
+            assert_eq!(vocal.antonyms()[0].name(), "instrumental");
+
+            // Issue #3399: pos='a' includes heads and satellites; pos='s' returns only satellites.
+            let good_a = wn.synsets("good", Some(ADJ)).unwrap();
+            assert!(good_a.iter().any(|s| s.pos() == ADJ));
+            assert!(good_a.iter().any(|s| s.pos() == ADJ_SAT));
+            let good_s = wn.synsets("good", Some(ADJ_SAT)).unwrap();
+            assert!(!good_s.is_empty());
+            assert!(good_s.iter().all(|s| s.pos() == ADJ_SAT));
+
+            // LCH (use_min_depth false vs true).
+            let pol = wn.synset("policeman.n.01").unwrap();
+            let chef = wn.synset("chef.n.01").unwrap();
+            assert_eq!(
+                pol.lowest_common_hypernyms(&chef, false).unwrap()[0].name(),
+                "person.n.01"
+            );
+            assert_eq!(
+                pol.lowest_common_hypernyms(&chef, true).unwrap()[0].name(),
+                "organism.n.01"
+            );
+
+            // Path & IC similarity golden values.
+            assert!((dog.path_similarity(&cat, true).unwrap().unwrap() - 0.2).abs() < 1e-6);
+            assert!((dog.lch_similarity(&cat, true).unwrap().unwrap() - 2.028_148).abs() < 1e-3);
+            assert!((dog.wup_similarity(&cat, true).unwrap().unwrap() - 0.857_143).abs() < 1e-3);
+
+            let hit = wn.synset("hit.v.01").unwrap();
+            let slap = wn.synset("slap.v.01").unwrap();
+            assert!(
+                (hit.path_similarity(&slap, true).unwrap().unwrap() - (1.0 / 7.0)).abs() < 1e-6
+            );
+            assert!((hit.lch_similarity(&slap, true).unwrap().unwrap() - 1.312_186).abs() < 1e-3);
+            assert!((hit.wup_similarity(&slap, true).unwrap().unwrap() - 0.25).abs() < 1e-6);
+            assert!(hit.path_similarity(&slap, false).unwrap().is_none());
+            assert!(hit.lch_similarity(&slap, false).unwrap().is_none());
+            assert!(hit.wup_similarity(&slap, false).unwrap().is_none());
+
+            if has_corpus(&finder, "corpora/wordnet_ic") {
+                let wnic = loaders::wordnet_ic_with_finder(&finder).unwrap();
+                let brown_ic = wnic.ic("ic-brown.dat").unwrap();
+                let semcor_ic = wnic.ic("ic-semcor.dat").unwrap();
+                assert!((dog.res_similarity(&cat, &brown_ic).unwrap() - 7.911_666).abs() < 1e-3);
+                assert!((dog.jcn_similarity(&cat, &brown_ic).unwrap() - 0.449_775).abs() < 1e-3);
+                assert!((dog.lin_similarity(&cat, &semcor_ic).unwrap() - 0.886_329).abs() < 1e-3);
+
+                // Bug 382: JCN zero-denominator returns WORDNET_INF.
+                let tow = wn.synset("tow.v.01").unwrap();
+                let shlep = wn.synset("shlep.v.02").unwrap();
+                assert!(
+                    (tow.jcn_similarity(&shlep, &brown_ic).unwrap() - WORDNET_INF).abs() < 1e-6
+                );
+            }
+
+            // Morphy & WordNetLemmatizer golden parity.
+            assert_eq!(
+                wn.morphy("dogs", None, true).unwrap().as_deref(),
+                Some("dog")
+            );
+            assert_eq!(
+                wn.morphy("churches", None, true).unwrap().as_deref(),
+                Some("church")
+            );
+            assert_eq!(
+                wn.morphy("aardwolves", None, true).unwrap().as_deref(),
+                Some("aardwolf")
+            );
+            assert_eq!(
+                wn.morphy("abaci", None, true).unwrap().as_deref(),
+                Some("abacus")
+            );
+            assert_eq!(
+                wn.morphy("denied", Some(VERB), true).unwrap().as_deref(),
+                Some("deny")
+            );
+            assert!(wn.morphy("book", Some(ADJ), true).unwrap().is_none());
+
+            let wnl = WordNetLemmatizer::new(wn.clone());
+            assert_eq!(wnl.lemmatize("us", NOUN).unwrap(), "u");
+            assert_eq!(wnl.lemmatize_default("dogs").unwrap(), "dog");
+            assert_eq!(
+                wnl.lemmatize_default("Anythinggoeszxcv").unwrap(),
+                "Anythinggoeszxcv"
+            );
+
+            // OMW-1.4 multilingual parity.
+            if has_corpus(&finder, "corpora/omw-1.4") {
+                assert_eq!(wn.langs().len(), 32);
+                let jpn_dog: Vec<String> = wn
+                    .synsets_in_lang("犬", None, "jpn")
+                    .unwrap()
+                    .into_iter()
+                    .map(|s| s.name().to_owned())
+                    .collect();
+                assert_eq!(jpn_dog, vec!["dog.n.01", "spy.n.01"]);
+                assert_eq!(
+                    dog.lemma_names_in_lang("ita").unwrap(),
+                    vec!["Canis_familiaris", "cane"]
+                );
+                assert_eq!(
+                    wn.lemmas_in_lang("Londres", None, "fra").unwrap(),
+                    wn.lemmas_in_lang("londres", None, "fra").unwrap()
+                );
+                let mut slv_names = wn
+                    .synset("about-face.n.02")
+                    .unwrap()
+                    .lemma_names_in_lang("slv")
+                    .unwrap();
+                slv_names.sort();
+                assert_eq!(
+                    slv_names,
+                    vec![
+                        "popoln_obrat",
+                        "popolna_sprememba_v_mišljenju",
+                        "preobrat",
+                        "preobrat_v_mišljenju",
+                    ]
+                );
+            }
         }
-        let finder = DataFinder::new(vec![packages_root]);
-
-        // WordNet 3.0 + OMW-1.4.
-        let wn = loaders::wordnet_with_finder(&finder).unwrap();
-        assert_eq!(wn.version(), "3.0");
-        assert_eq!(wn.synsets("dog", None).unwrap().len(), 8);
-        let dog = wn.synset("dog.n.01").unwrap();
-        let cat = wn.synset("cat.n.01").unwrap();
-        assert_eq!(
-            dog.lemma_names(),
-            vec!["dog", "domestic_dog", "Canis_familiaris"]
-        );
-        assert_eq!(
-            wn.synset_from_pos_and_offset(NOUN, 4_543_158)
-                .unwrap()
-                .name(),
-            "wagon.n.01"
-        );
-        assert_eq!(
-            wn.synset_from_sense_key("driving%1:04:03::")
-                .unwrap()
-                .name(),
-            "drive.n.06"
-        );
-        let eat = wn.lemma("eat.v.03.eat").unwrap();
-        assert_eq!(eat.synset().name(), "feed.v.06");
-        assert_eq!(eat.key(), Some("eat%2:34:02::"));
-        assert_eq!(eat.count(), 4);
-
-        // Lexical relations.
-        let vocal = wn.lemma("vocal.a.01.vocal").unwrap();
-        assert_eq!(vocal.derivationally_related_forms()[0].name(), "vocalize");
-        assert_eq!(vocal.pertainyms()[0].name(), "voice");
-        assert_eq!(vocal.antonyms()[0].name(), "instrumental");
-
-        // Issue #3399: pos='a' includes heads and satellites; pos='s' returns only satellites.
-        let good_a = wn.synsets("good", Some(ADJ)).unwrap();
-        assert!(good_a.iter().any(|s| s.pos() == ADJ));
-        assert!(good_a.iter().any(|s| s.pos() == ADJ_SAT));
-        let good_s = wn.synsets("good", Some(ADJ_SAT)).unwrap();
-        assert!(!good_s.is_empty());
-        assert!(good_s.iter().all(|s| s.pos() == ADJ_SAT));
-
-        // LCH (use_min_depth false vs true).
-        let pol = wn.synset("policeman.n.01").unwrap();
-        let chef = wn.synset("chef.n.01").unwrap();
-        assert_eq!(
-            pol.lowest_common_hypernyms(&chef, false).unwrap()[0].name(),
-            "person.n.01"
-        );
-        assert_eq!(
-            pol.lowest_common_hypernyms(&chef, true).unwrap()[0].name(),
-            "organism.n.01"
-        );
-
-        // Path & IC similarity golden values.
-        assert!((dog.path_similarity(&cat, true).unwrap().unwrap() - 0.2).abs() < 1e-6);
-        assert!((dog.lch_similarity(&cat, true).unwrap().unwrap() - 2.028_148).abs() < 1e-3);
-        assert!((dog.wup_similarity(&cat, true).unwrap().unwrap() - 0.857_143).abs() < 1e-3);
-
-        let hit = wn.synset("hit.v.01").unwrap();
-        let slap = wn.synset("slap.v.01").unwrap();
-        assert!((hit.path_similarity(&slap, true).unwrap().unwrap() - (1.0 / 7.0)).abs() < 1e-6);
-        assert!((hit.lch_similarity(&slap, true).unwrap().unwrap() - 1.312_186).abs() < 1e-3);
-        assert!((hit.wup_similarity(&slap, true).unwrap().unwrap() - 0.25).abs() < 1e-6);
-        assert!(hit.path_similarity(&slap, false).unwrap().is_none());
-        assert!(hit.lch_similarity(&slap, false).unwrap().is_none());
-        assert!(hit.wup_similarity(&slap, false).unwrap().is_none());
-
-        let wnic = loaders::wordnet_ic_with_finder(&finder).unwrap();
-        let brown_ic = wnic.ic("ic-brown.dat").unwrap();
-        let semcor_ic = wnic.ic("ic-semcor.dat").unwrap();
-        assert!((dog.res_similarity(&cat, &brown_ic).unwrap() - 7.911_666).abs() < 1e-3);
-        assert!((dog.jcn_similarity(&cat, &brown_ic).unwrap() - 0.449_775).abs() < 1e-3);
-        assert!((dog.lin_similarity(&cat, &semcor_ic).unwrap() - 0.886_329).abs() < 1e-3);
-
-        // Bug 382: JCN zero-denominator returns WORDNET_INF.
-        let tow = wn.synset("tow.v.01").unwrap();
-        let shlep = wn.synset("shlep.v.02").unwrap();
-        assert!((tow.jcn_similarity(&shlep, &brown_ic).unwrap() - WORDNET_INF).abs() < 1e-6);
-
-        // Morphy & WordNetLemmatizer golden parity.
-        assert_eq!(
-            wn.morphy("dogs", None, true).unwrap().as_deref(),
-            Some("dog")
-        );
-        assert_eq!(
-            wn.morphy("churches", None, true).unwrap().as_deref(),
-            Some("church")
-        );
-        assert_eq!(
-            wn.morphy("aardwolves", None, true).unwrap().as_deref(),
-            Some("aardwolf")
-        );
-        assert_eq!(
-            wn.morphy("abaci", None, true).unwrap().as_deref(),
-            Some("abacus")
-        );
-        assert_eq!(
-            wn.morphy("denied", Some(VERB), true).unwrap().as_deref(),
-            Some("deny")
-        );
-        assert!(wn.morphy("book", Some(ADJ), true).unwrap().is_none());
-
-        let wnl = WordNetLemmatizer::new(wn.clone());
-        assert_eq!(wnl.lemmatize("us", NOUN).unwrap(), "u");
-        assert_eq!(wnl.lemmatize_default("dogs").unwrap(), "dog");
-        assert_eq!(
-            wnl.lemmatize_default("Anythinggoeszxcv").unwrap(),
-            "Anythinggoeszxcv"
-        );
-
-        // OMW-1.4 multilingual parity.
-        assert_eq!(wn.langs().len(), 32);
-        let jpn_dog: Vec<String> = wn
-            .synsets_in_lang("犬", None, "jpn")
-            .unwrap()
-            .into_iter()
-            .map(|s| s.name().to_owned())
-            .collect();
-        assert_eq!(jpn_dog, vec!["dog.n.01", "spy.n.01"]);
-        assert_eq!(
-            dog.lemma_names_in_lang("ita").unwrap(),
-            vec!["Canis_familiaris", "cane"]
-        );
-        assert_eq!(
-            wn.lemmas_in_lang("Londres", None, "fra").unwrap(),
-            wn.lemmas_in_lang("londres", None, "fra").unwrap()
-        );
-        let mut slv_names = wn
-            .synset("about-face.n.02")
-            .unwrap()
-            .lemma_names_in_lang("slv")
-            .unwrap();
-        slv_names.sort();
-        assert_eq!(
-            slv_names,
-            vec![
-                "popoln_obrat",
-                "popolna_sprememba_v_mišljenju",
-                "preobrat",
-                "preobrat_v_mišljenju",
-            ]
-        );
 
         // WordNet 3.1 + 3.0 -> 3.1 OMW mapping parity.
-        let wn31 = loaders::wordnet31_with_finder(&finder).unwrap();
-        assert_eq!(wn31.version(), "3.1");
-        assert_eq!(wn31.synset("restrain.v.01").unwrap().hyponyms().len(), 8);
-        assert!(
-            !wn31
-                .synset("dog.n.01")
-                .unwrap()
-                .lemma_names_in_lang("ita")
-                .unwrap()
-                .is_empty()
-        );
+        if has_corpus(&finder, "corpora/wordnet31") {
+            let wn31 = loaders::wordnet31_with_finder(&finder).unwrap();
+            assert_eq!(wn31.version(), "3.1");
+            assert_eq!(wn31.synset("restrain.v.01").unwrap().hyponyms().len(), 8);
+            if has_corpus(&finder, "corpora/omw-1.4") && has_corpus(&finder, "corpora/wordnet") {
+                assert!(
+                    !wn31
+                        .synset("dog.n.01")
+                        .unwrap()
+                        .lemma_names_in_lang("ita")
+                        .unwrap()
+                        .is_empty()
+                );
+            }
+        }
     }
 
     #[test]
@@ -1604,104 +1668,117 @@ mod suite {
         use crate::reader::semcor::SemcorTagMode;
         use crate::reader::wordnet::ADJ;
 
-        let packages_root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../nltk-original/nltk_data/packages");
-        if !packages_root.join("corpora/sentiwordnet.zip").is_file() {
+        let Some(finder) = live_nltk_data_finder() else {
             return;
-        }
-        let finder = DataFinder::new(vec![packages_root]);
+        };
 
         // 1. SentiWordNet.
-        let swn = loaders::sentiwordnet_with_finder(&finder).unwrap();
-        assert_eq!(swn.len(), 117_659);
-        let breakdown = swn.senti_synset("breakdown.n.03").unwrap().unwrap();
-        assert!((breakdown.pos_score() - 0.0).abs() < 1e-12);
-        assert!((breakdown.neg_score() - 0.25).abs() < 1e-12);
-        assert!((breakdown.obj_score() - 0.75).abs() < 1e-12);
-        let happy0 = &swn.senti_synsets("happy", Some(ADJ)).unwrap()[0];
-        assert!((happy0.pos_score() - 0.875).abs() < 1e-12);
-        assert!((happy0.neg_score() - 0.0).abs() < 1e-12);
-        assert!((happy0.obj_score() - 0.125).abs() < 1e-12);
+        if has_corpus(&finder, "corpora/sentiwordnet") {
+            let swn = loaders::sentiwordnet_with_finder(&finder).unwrap();
+            assert_eq!(swn.len(), 117_659);
+            let breakdown = swn.senti_synset("breakdown.n.03").unwrap().unwrap();
+            assert!((breakdown.pos_score() - 0.0).abs() < 1e-12);
+            assert!((breakdown.neg_score() - 0.25).abs() < 1e-12);
+            assert!((breakdown.obj_score() - 0.75).abs() < 1e-12);
+            let happy0 = &swn.senti_synsets("happy", Some(ADJ)).unwrap()[0];
+            assert!((happy0.pos_score() - 0.875).abs() < 1e-12);
+            assert!((happy0.neg_score() - 0.0).abs() < 1e-12);
+            assert!((happy0.obj_score() - 0.125).abs() < 1e-12);
+        }
 
         // 2. PropBank + Treebank parse tree resolution.
-        let pb = loaders::propbank_with_finder(&finder).unwrap();
-        assert_eq!(pb.verbs().unwrap()[0], "abandon");
-        let pb_instances = pb.instances(None).unwrap();
-        let inst103 = &pb_instances[103];
-        assert_eq!(inst103.fileid, "wsj_0004.mrg");
-        assert_eq!(inst103.sentnum, 8);
-        assert_eq!(inst103.wordnum, 16);
-        assert_eq!(inst103.tagger, "gold");
-        assert_eq!(inst103.roleset, "rise.01");
-        assert_eq!(inst103.inflection.to_string(), "vp--a");
-        let tree103 = pb.tree_for(inst103).unwrap().unwrap();
-        assert_eq!(
-            inst103.predicate.treepos(&tree103).unwrap().as_slice(),
-            &[4, 0]
-        );
-        assert_eq!(inst103.predicate.select(&tree103).unwrap().label(), "VBD");
-        let inst6 = &pb_instances[6];
-        assert_eq!(inst6.roleset, "expose.01");
-        let tree6 = pb.tree_for(inst6).unwrap().unwrap();
-        let chain_tree = inst6.arguments[2].0.select(&tree6).unwrap();
-        assert_eq!(chain_tree.label(), "*CHAIN*");
-        let turn01 = pb.roleset("turn.01").unwrap();
-        assert_eq!(turn01.roles.len(), 3);
-        assert_eq!(turn01.roles[0].descr, "turner");
+        if has_corpus(&finder, "corpora/propbank")
+            && has_corpus(&finder, "corpora/treebank/combined")
+        {
+            let pb = loaders::propbank_with_finder(&finder).unwrap();
+            assert_eq!(pb.verbs().unwrap()[0], "abandon");
+            let pb_instances = pb.instances(None).unwrap();
+            let inst103 = &pb_instances[103];
+            assert_eq!(inst103.fileid, "wsj_0004.mrg");
+            assert_eq!(inst103.sentnum, 8);
+            assert_eq!(inst103.wordnum, 16);
+            assert_eq!(inst103.tagger, "gold");
+            assert_eq!(inst103.roleset, "rise.01");
+            assert_eq!(inst103.inflection.to_string(), "vp--a");
+            let tree103 = pb.tree_for(inst103).unwrap().unwrap();
+            assert_eq!(
+                inst103.predicate.treepos(&tree103).unwrap().as_slice(),
+                &[4, 0]
+            );
+            assert_eq!(inst103.predicate.select(&tree103).unwrap().label(), "VBD");
+            let inst6 = &pb_instances[6];
+            assert_eq!(inst6.roleset, "expose.01");
+            let tree6 = pb.tree_for(inst6).unwrap().unwrap();
+            let chain_tree = inst6.arguments[2].0.select(&tree6).unwrap();
+            assert_eq!(chain_tree.label(), "*CHAIN*");
+            let turn01 = pb.roleset("turn.01").unwrap();
+            assert_eq!(turn01.roles.len(), 3);
+            assert_eq!(turn01.roles[0].descr, "turner");
+        }
 
         // 3. VerbNet 2.1 and VerbNet 3.x roundtrip parity.
-        let vn21 = loaders::verbnet_with_finder(&finder).unwrap();
-        assert_eq!(vn21.fileids().len(), 237);
-        for cid in vn21.classids(None, None, None, None).unwrap() {
-            let sid = vn21.shortid(&cid).unwrap();
-            assert_eq!(vn21.longid(&sid).unwrap(), cid);
+        if has_corpus(&finder, "corpora/verbnet") {
+            let vn21 = loaders::verbnet_with_finder(&finder).unwrap();
+            assert_eq!(vn21.fileids().len(), 237);
+            for cid in vn21.classids(None, None, None, None).unwrap() {
+                let sid = vn21.shortid(&cid).unwrap();
+                assert_eq!(vn21.longid(&sid).unwrap(), cid);
+            }
         }
-        let vn3 = loaders::verbnet3_with_finder(&finder).unwrap();
-        assert_eq!(vn3.fileids().len(), 325);
-        for cid in vn3.classids(None, None, None, None).unwrap() {
-            let sid = vn3.shortid(&cid).unwrap();
-            assert_eq!(vn3.longid(&sid).unwrap(), cid);
+        if has_corpus(&finder, "corpora/verbnet3") {
+            let vn3 = loaders::verbnet3_with_finder(&finder).unwrap();
+            assert_eq!(vn3.fileids().len(), 325);
+            for cid in vn3.classids(None, None, None, None).unwrap() {
+                let sid = vn3.shortid(&cid).unwrap();
+                assert_eq!(vn3.longid(&sid).unwrap(), cid);
+            }
         }
 
         // 4. FrameNet 1.7 on-demand XML loading.
-        let fn17 = loaders::framenet_with_finder(&finder).unwrap();
-        let arrest = fn17.frame_by_id(202).unwrap();
-        assert_eq!(arrest.name, "Arrest");
-        assert_eq!(arrest.fe.len(), 12);
-        assert_eq!(arrest.lex_units.len(), 11);
-        let lu256 = fn17.lu(256).unwrap();
-        assert_eq!(lu256.name, "foresee.v");
-        assert_eq!(lu256.frame_name, "Expectation");
-        assert_eq!(lu256.lexemes[0].name, "foresee");
-        let crim_frames = fn17.frames(Some("(?i)crim")).unwrap();
-        assert!(
-            crim_frames
-                .iter()
-                .any(|f| f.id == 200 && f.name == "Criminal_process")
-        );
-        let bell_docs = fn17.docs(Some("BellRinging")).unwrap();
-        assert_eq!(bell_docs[0].metadata.corp_name, "PropBank");
-        assert!(!bell_docs[0].sentences.is_empty());
+        if has_corpus(&finder, "corpora/framenet_v17") {
+            let fn17 = loaders::framenet_with_finder(&finder).unwrap();
+            let arrest = fn17.frame_by_id(202).unwrap();
+            assert_eq!(arrest.name, "Arrest");
+            assert_eq!(arrest.fe.len(), 12);
+            assert_eq!(arrest.lex_units.len(), 11);
+            let lu256 = fn17.lu(256).unwrap();
+            assert_eq!(lu256.name, "foresee.v");
+            assert_eq!(lu256.frame_name, "Expectation");
+            assert_eq!(lu256.lexemes[0].name, "foresee");
+            let crim_frames = fn17.frames(Some("(?i)crim")).unwrap();
+            assert!(
+                crim_frames
+                    .iter()
+                    .any(|f| f.id == 200 && f.name == "Criminal_process")
+            );
+            let bell_docs = fn17.docs(Some("BellRinging")).unwrap();
+            assert_eq!(bell_docs[0].metadata.corp_name, "PropBank");
+            assert!(!bell_docs[0].sentences.is_empty());
+        }
 
         // 5. NomBank 1.0 (114,574 instances, 4,704 nouns, 4,705 XML, perc-sign.01 -> frames/%.xml).
-        let nb = loaders::nombank_with_finder(&finder).unwrap();
-        assert_eq!(nb.fileids().len(), 4705);
-        assert_eq!(nb.nouns().unwrap().len(), 4704);
-        let nb_instances = nb.instances(None).unwrap();
-        assert_eq!(nb_instances.len(), 114_574);
-        assert_eq!(nb_instances[0].roleset(), "perc-sign.01");
-        assert_eq!(nb.roleset("perc-sign.01").unwrap().id, "perc-sign.01");
+        if has_corpus(&finder, "corpora/nombank.1.0") {
+            let nb = loaders::nombank_with_finder(&finder).unwrap();
+            assert_eq!(nb.fileids().len(), 4705);
+            assert_eq!(nb.nouns().unwrap().len(), 4704);
+            let nb_instances = nb.instances(None).unwrap();
+            assert_eq!(nb_instances.len(), 114_574);
+            assert_eq!(nb_instances[0].roleset(), "perc-sign.01");
+            assert_eq!(nb.roleset("perc-sign.01").unwrap().id, "perc-sign.01");
+        }
 
         // 6. SemCor + WordNet sense resolution.
-        let sc = loaders::semcor_with_finder(&finder).unwrap();
-        assert_eq!(sc.fileids().len(), 352);
-        let first_sc = sc.fileids()[0].clone();
-        let sc_sents = sc.sents(Some(&[first_sc.as_str()])).unwrap();
-        assert!(!sc_sents.is_empty());
-        assert_eq!(sc_sents[0][0], "The");
-        let sc_tagged = sc
-            .tagged_sents(Some(&[first_sc.as_str()]), SemcorTagMode::Both)
-            .unwrap();
-        assert_eq!(sc_tagged.len(), sc_sents.len());
+        if has_corpus(&finder, "corpora/semcor") {
+            let sc = loaders::semcor_with_finder(&finder).unwrap();
+            assert_eq!(sc.fileids().len(), 352);
+            let first_sc = sc.fileids()[0].clone();
+            let sc_sents = sc.sents(Some(&[first_sc.as_str()])).unwrap();
+            assert!(!sc_sents.is_empty());
+            assert_eq!(sc_sents[0][0], "The");
+            let sc_tagged = sc
+                .tagged_sents(Some(&[first_sc.as_str()]), SemcorTagMode::Both)
+                .unwrap();
+            assert_eq!(sc_tagged.len(), sc_sents.len());
+        }
     }
 }

@@ -1010,19 +1010,37 @@ mod suite {
 
     #[test]
     fn real_upstream_punkt_tab_zip_compatibility_when_present() {
-        let packages_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("..")
-            .join("nltk-original")
-            .join("nltk_data")
-            .join("packages");
-        let zip_path = packages_dir.join("tokenizers").join("punkt_tab.zip");
-        if !zip_path.is_file() {
+        // DD:DQ-170 — Prefer NLTK_DATA (OS path-list) over sibling nltk-original checkout.
+        let finder = {
+            let env_dirs: Vec<PathBuf> = std::env::var_os("NLTK_DATA")
+                .map(|val| {
+                    std::env::split_paths(&val)
+                        .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !env_dirs.is_empty() {
+                DataFinder::new(env_dirs)
+            } else {
+                let packages_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("..")
+                    .join("..")
+                    .join("..")
+                    .join("nltk-original")
+                    .join("nltk_data")
+                    .join("packages");
+                if !packages_dir.is_dir() {
+                    return;
+                }
+                DataFinder::new(vec![packages_dir])
+            }
+        };
+        if finder
+            .find("tokenizers/punkt_tab/english/collocations.tab")
+            .is_err()
+        {
             return;
         }
-
-        let finder = DataFinder::new(vec![packages_dir]);
         let languages = [
             "czech",
             "danish",
