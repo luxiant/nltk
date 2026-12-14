@@ -2,7 +2,14 @@
 name = "nltk-resf-parse"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Layer-5 chunking, CFG/PCFG/feature chart parsing, dependency parsing, CCG, and TGrep2 for nltk-resf"
+keywords = ["nltk", "nlp", "parsing", "chunking", "ccg"]
+categories = ["text-processing", "parsing", "algorithms"]
 
 [dependencies]
 nltk-resf-infra.workspace = true

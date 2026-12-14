@@ -2,7 +2,14 @@
 name = "nltk-resf-cli"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Command-line interface for downloading NLTK data packages and tokenizing text streams"
+keywords = ["nltk", "nlp", "cli", "tokenization", "downloader"]
+categories = ["command-line-utilities", "text-processing"]
 
 [[bin]]
 name = "nltk-resf"

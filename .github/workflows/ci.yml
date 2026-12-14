@@ -93,14 +93,14 @@ jobs:
         run: cargo test --doc --workspace
 
   msrv:
-    name: MSRV (1.89.0)
+    name: MSRV (1.95.0)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install MSRV Rust toolchain (1.89.0)
-        uses: dtolnay/rust-toolchain@1.89.0
+      - name: Install MSRV Rust toolchain (1.95.0)
+        uses: dtolnay/rust-toolchain@1.95.0
 
       - name: Cache Cargo dependencies and build artifacts
         uses: actions/cache@v4
@@ -111,9 +111,9 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: ${{ runner.os }}-cargo-msrv-1.89.0-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-msrv-1.95.0-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-msrv-1.89.0-
+            ${{ runner.os }}-cargo-msrv-1.95.0-
 
       - name: Check all workspace targets on MSRV
         run: cargo check --workspace --all-targets

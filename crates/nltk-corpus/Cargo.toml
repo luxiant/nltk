@@ -2,7 +2,14 @@
 name = "nltk-resf-corpus"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Layer-3 corpus readers, pure-Rust encodings, WordNet, and lexical resource loaders for nltk-resf"
+keywords = ["nltk", "nlp", "corpus", "wordnet", "lemmatizer"]
+categories = ["text-processing", "encoding", "science"]
 
 [dependencies]
 nltk-resf-infra.workspace = true

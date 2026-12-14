@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-core",
  "nltk-resf-corpus",
@@ -262,21 +262,21 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf",
 ]
 
 [[package]]
 name = "nltk-resf-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-infra",
 ]
 
 [[package]]
 name = "nltk-resf-corpus"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-core",
  "nltk-resf-infra",
@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf-infra"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "regex",
  "serde",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf-nlp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-core",
  "nltk-resf-corpus",
@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf-parse"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-core",
  "nltk-resf-corpus",
@@ -317,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf-semantics"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-core",
  "nltk-resf-corpus",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "nltk-resf-text"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nltk-resf-core",
  "nltk-resf-infra",
@@ -739,7 +739,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "regex",
  "serde",

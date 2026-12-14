@@ -2,7 +2,17 @@
 name = "nltk-resf-infra"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Layer-0 infrastructure, security sandboxing, codecs, and downloader primitives for nltk-resf"
+keywords = ["nltk", "nlp", "sandbox", "xml", "downloader"]
+categories = ["text-processing", "filesystem", "encoding"]
+
+[package.metadata.docs.rs]
+features = ["http"]
 
 [features]
 default = []

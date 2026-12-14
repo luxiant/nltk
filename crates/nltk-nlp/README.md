@@ -8,7 +8,7 @@ This crate is a Layer 4 component of [`nltk-resf`](https://github.com/luxiant/nl
 
 ```toml
 [dependencies]
-nltk-resf-nlp = "0.1"
+nltk-resf-nlp = "1.0"
 ```
 
 ```rust

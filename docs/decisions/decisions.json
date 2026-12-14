@@ -2556,6 +2556,61 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-173",
+      "title": "9개 공개 크레이트 1.0.0·rust-version = \"1.95\" 승격, 배포 메타데이터·루트 exclude 및 docs.rs 설정 계약",
+      "status": "active",
+      "phase": "release-2",
+      "decision": "루트 Cargo.toml의 [workspace.package]를 version = \"1.0.0\", rust-version = \"1.95\"(패밀리 프로젝트 로컬 실측 기준선 통일), edition = \"2024\", license = \"Apache-2.0\", repository = \"https://github.com/luxiant/nltk\", homepage = \"https://github.com/luxiant/nltk\"로 정비하고, .github/workflows/ci.yml의 msrv 잡 툴체인도 dtolnay/rust-toolchain@1.95.0으로 동기화한다. 루트 [workspace.dependencies]의 내부 경로 의존성 8종(nltk-resf, nltk-resf-{infra,core,text,corpus,nlp,parse,semantics}) 전량에 version = \"1.0.0\"을 병기하고 xtask는 publish = false를 유지하며 외부 크레이트 5종 및 Cargo.lock 외부 패키지 변동 0건을 강제한다. 배포 대상 9개 크레이트 Cargo.toml에 고유 description, repository.workspace = true, homepage.workspace = true, rust-version.workspace = true, readme = \"README.md\", keywords(5개 이하), 공식 crates.io categories(5개 이하, STOP-0 슬러그 검증 후 확정)를 완비한다. 루트 Cargo.toml에 exclude = [\"/.cargo\", \"/.github\", \"/.gitignore\", \"/benches\", \"/docs\"]를 선언해 내부 거버넌스 원장·한국어 아키텍처 문서·CI 워크플로·벤치마크·로컬 설정이 nltk-resf 타르볼에 혼입되지 않도록 격리하며(하위 8개 크레이트는 cargo package --list 실측 후 불필요 파일이 없으면 별도 exclude 미선언), 선택적 http 피처를 제공하는 nltk-resf와 nltk-resf-infra 2개 매니페스트에 [package.metadata.docs.rs](features = [\"http\"])를 선언하되 F-2에 따라 nightly 전용 #![feature(doc_cfg)] 없이 stable 툴체인 호환성을 유지한다.",
+      "rationale": "udpipe-resf v1.0.0 패밀리 배포 기준선(rust-version = \"1.95\" 로컬 실측 통일)과 crates.io·docs.rs 배포 요건을 충족하고, 내부 거버넌스·CI·벤치마크 파일이 공개 타르볼에 혼입되는 것을 차단하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-core/Cargo.toml",
+        "crates/nltk-text/Cargo.toml",
+        "crates/nltk-corpus/Cargo.toml",
+        "crates/nltk-nlp/Cargo.toml",
+        "crates/nltk-parse/Cargo.toml",
+        "crates/nltk-semantics/Cargo.toml",
+        "crates/nltk-cli/Cargo.toml",
+        ".github/workflows/ci.yml"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-174",
+      "title": "Keep a Changelog 1.1.0 영문 CHANGELOG.md 신설 및 luxiant/udpipe 패밀리 양식 README.md 9종 SSOT 동기화 계약",
+      "status": "active",
+      "phase": "release-2",
+      "decision": "루트에 Keep a Changelog 1.1.0 및 SemVer 2.0.0 형식의 영문 CHANGELOG.md(## [Unreleased] 및 ## [1.0.0] - 2026-12-14)를 신설한다. 표준 하위 절(Added, Security, Scope Notes)만 사용하고 내부 거버넌스 표지(DD:, DQ-*, O-*, rej:*, term:*), 아크·페이즈명, 가변 테스트·원장 건수, 로컬 형제 경로는 일절 배제하며, cargo xtask check-ledger의 공개 마크다운 스캔에서 내부 표지 누출 0건을 검증한다. Cargo.toml·.github/workflows/ 변경에 맞추어 루트 README.md와 하위 8개 경량 crates/nltk-*/README.md를 SSOT 규율에 따라 동기화한다: 루트 README.md 배지 바는 luxiant/udpipe v1.0.0과 동일한 단일 flat 스타일 5개 배지(Crates.io, docs.rs, MSRV 1.95, License Apache-2.0, Unsafe: deny)로 통일하고, 3절 Installation은 Requires Rust 1.95 or later (edition = \"2024\"). 및 nltk-resf = \"1.0\"으로, 8절 Verification Matrix는 release-1 실증 사실(GitHub Actions 3축 CI·별도 43종 실물 nltk_data 패리티 워크플로, 로컬 x86_64-pc-windows-gnu 교차 컴파일 통과, cargo bench --bench pipeline_bench 오프라인 벤치마크 하네스)과 외부 기여 대기 항목(Rust 1.89–1.94 호환성, 비주류 아키텍처, 대용량 메모리/Fat LTO, 베어메탈 프로파일링, 기업 프록시/CA, 대용량 framenet_v17 추출)으로 사실에 기반해 갱신하며, 9절에 [CHANGELOG.md](CHANGELOG.md) 참조 링크를 병기한다. 하위 8개 경량 README.md는 4단 양식과 절대 GitHub LICENSE URL을 유지한 채 ## Usage 의존성 스니펫을 \"0.1\"에서 \"1.0\"으로 일괄 상향하고, 단일 루트 LICENSE 및 별도 docs/guides/·docs/reference/ 미생성 경계(DQ-166)를 유지한다.",
+      "rationale": "luxiant/udpipe 패밀리 저장소와 동일한 공개 브랜딩·배지 체계를 통일하고, Cargo.toml 1.0.0 승격과 종속 공개 문서 간의 단일 정본(SSOT) 일관성을 확보하기 위함이다.",
+      "affects": [
+        "CHANGELOG.md",
+        "README.md",
+        "crates/nltk-infra/README.md",
+        "crates/nltk-core/README.md",
+        "crates/nltk-text/README.md",
+        "crates/nltk-corpus/README.md",
+        "crates/nltk-nlp/README.md",
+        "crates/nltk-parse/README.md",
+        "crates/nltk-semantics/README.md",
+        "crates/nltk-cli/README.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-175",
+      "title": "9개 크레이트 타르볼 검증·단방향 DAG cargo publish --workspace --dry-run, 최종 게이트 및 실제 v1.0.0 외부 발행 분리 계약",
+      "status": "active",
+      "phase": "release-2",
+      "decision": "배포 대상 9개 크레이트 전량에 대해 cargo package --list로 타르볼 포함 파일을 실측 검증하고, cargo 1.95.0의 단방향 DAG 일괄 드라이런 CARGO_BUILD_JOBS=4 cargo publish --workspace --dry-run(nltk-resf-infra -> nltk-resf-core -> nltk-resf-text -> nltk-resf-corpus -> nltk-resf-nlp -> nltk-resf-parse -> nltk-resf-semantics -> nltk-resf -> nltk-resf-cli; xtask 자동 제외)을 통과시킨다(STOP-1에서는 --allow-dirty 사전 검증, 최종 종결 커밋 후 청결 트리에서 --allow-dirty 없이 최종 검증). CARGO_BUILD_JOBS=4 cargo xtask ci 6단계 전체(양방향 fmt, clippy -D warnings, test, test --doc, RUSTDOCFLAGS=\"-D warnings\" cargo doc --no-deps, check-ledger [공개 마크다운 10종 내부 표지 누출 0건], 기본 빌드 cargo tree ureq/rustls 0건), CARGO_BUILD_JOBS=4 cargo test --workspace --release 374건 통과, CARGO_BUILD_JOBS=4 cargo check --workspace --target x86_64-pc-windows-gnu 경고·오류 0건 통과, 그리고 공개 마크다운 10종의 5단계 Cut Test 및 6항목 출고 전 감사 위반 0건을 검증한다. rust-version = \"1.95\" 상향으로 Clippy 1.95 let-chains 등 신규 린트 경고가 활성화될 경우 공개 API·알고리즘 동작을 변경하지 않는 범위에서 STOP-0 실측 판정을 거쳐 최소 범위로 정합하고, docs/architecture.md와 GEMINI.md를 v1.0.0 기준선으로 최종 갱신한다. 단, 로컬 cargo CLI가 crates.io에 로그인되어 있더라도 실제 cargo publish 업로드와 공개 v1.0.0 Git 태깅·푸시는 되돌릴 수 없는 외부 발행 조작이므로 release-2 본 집행 및 종료 전사 소호출 중에는 절대 실행하지 않고 --dry-run까지만 수행하며, 종료 전사 커밋의 origin/main 푸시 및 청결 트리 --dry-run 통과 이후 운영자의 별도 실행 승인을 받아 단방향 DAG 순차 crates.io 발행(신규 크레이트 버스트 속도 제한 대응) 및 주석 태그 v1.0.0 푸시를 집행한다.",
+      "rationale": "되돌릴 수 없는 crates.io 1.0.0 공개 발행과 태그 생성을 원장 종결·청결 트리 드라이런·최종 품질 게이트 통과 이후로 엄격히 분리해 오배포 위험을 차단하기 위함이다.",
+      "affects": [
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }

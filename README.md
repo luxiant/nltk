@@ -2,7 +2,7 @@
 
 [![Crates.io](https://img.shields.io/crates/v/nltk-resf.svg?style=flat)](https://crates.io/crates/nltk-resf)
 [![docs.rs](https://img.shields.io/docsrs/nltk-resf?style=flat)](https://docs.rs/nltk-resf)
-[![Edition 2024](https://img.shields.io/badge/edition-2024-blue?style=flat)](#installation-and-feature-flags)
+[![MSRV](https://img.shields.io/badge/MSRV-1.95-blue?style=flat)](#installation-and-feature-flags)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat)](LICENSE)
 [![Unsafe](https://img.shields.io/badge/unsafe-deny-brightgreen?style=flat)](#design-guarantees-and-key-capabilities)
 
@@ -18,7 +18,7 @@
 
 ## Installation and Feature Flags
 
-Requires a Rust toolchain supporting `edition = "2024"`.
+Requires Rust 1.95 or later (`edition = "2024"`).
 
 ```bash
 cargo add nltk-resf
@@ -28,14 +28,14 @@ Or add the dependency in `Cargo.toml`:
 
 ```toml
 [dependencies]
-nltk-resf = "0.1"
+nltk-resf = "1.0"
 ```
 
 To enable synchronous HTTPS package downloads (`nltk_resf::download` and `nltk_resf::download_to`), opt into the `http` feature:
 
 ```toml
 [dependencies]
-nltk-resf = { version = "0.1", features = ["http"] }
+nltk-resf = { version = "1.0", features = ["http"] }
 ```
 
 The default build provides offline pure-Rust execution and excludes HTTP/TLS clients (`ureq`, `rustls`) and CLI binaries.
@@ -149,17 +149,18 @@ xtask (workspace CI, ledger, and dependency-isolation automation; unbundled)
 
 ### Verification Matrix and Community Contributions
 
-All workspace gates pass in the primary local Linux development environment. Verification reports and fixes for environments outside this baseline are welcome:
+All workspace gates pass in the primary local Linux development environment, and GitHub Actions workflows cover Linux, Windows, macOS, MSRV, and live `nltk_data` parity. Verification reports and fixes for environments outside this baseline are welcome:
 
 | Environment / Workload | Verification Status | What Contributors Can Verify |
 | --- | --- | --- |
-| Fedora Linux 42 on WSL2 (`x86_64-unknown-linux-gnu`, Intel Core Ultra 5 225H, 7.4 GiB RAM, `rustc 1.95.0`) | Verified locally | Full 6-stage `cargo xtask ci`, default and `--features http` builds, unit/integration/doc tests |
-| Windows (`msvc`) and macOS (`aarch64-apple-darwin`) | Community verification requested | Native builds, `SafeRoot` canonicalization, symlink rejection, Windows reserved device names |
+| Fedora Linux 42 on WSL2 (`x86_64-unknown-linux-gnu`, Intel Core Ultra 5 225H, 7.4 GiB RAM, `rustc 1.95.0`) | Verified locally | Full 6-stage `cargo xtask ci`, default and `--features http` builds, `--release` test suite, `x86_64-pc-windows-gnu` cross-compilation check, and offline `cargo bench --bench pipeline_bench` suite |
+| GitHub Actions CI (`ubuntu-latest`, `windows-latest`, `macos-latest`) | Configured in `.github/workflows/` | Offline 3-axis CI (`ci.yml`: Linux CI, Windows/macOS tests and doc-tests, MSRV `1.95.0`) and 43-package `nltk_data` parity workflow (`nltk-data-parity.yml`) |
+| Rust `1.89`–`1.94` toolchains | Community verification requested | Earliest compatible stable compilers below the declared MSRV `1.95` |
 | Non-`x86_64`, 32-bit, and big-endian targets | Community verification requested | Pointer-width arithmetic, UTF-8 span indexing, numeric determinism |
 | High-memory workloads, >64 MiB corpora, Fat LTO release builds | Community verification requested | Large corpus streaming under custom `CorpusLimits` and release link-time optimization |
 | Bare-metal profiling (`perf`, `valgrind`) | Community verification requested | Hardware counter profiling and cache behavior on native Linux/macOS |
-| Enterprise proxies and custom root CAs | Community verification requested | Live-network `nltk-resf download` with `http` feature and TLS trust stores |
-| Older Rust `edition = "2024"` toolchains | Community verification requested | Earliest compatible stable compiler versions prior to `rustc 1.95.0` |
+| Enterprise proxies and custom root CAs | Community verification requested | Live-network `nltk-resf download` with `http` feature and custom TLS trust stores |
+| Large `framenet_v17` archive extraction | Community verification requested | Extracting `framenet_v17` (>256 MiB uncompressed, >10,000 entries) under raised `ArchiveLimits` |
 
 Run the canonical workspace verification pipeline locally:
 
@@ -167,10 +168,11 @@ Run the canonical workspace verification pipeline locally:
 CARGO_BUILD_JOBS=4 cargo xtask ci
 cargo test --workspace
 cargo test --workspace --all-features
+cargo bench --bench pipeline_bench
 ```
 
 ## License and Attribution
 
-Licensed under the Apache License, Version 2.0 ([LICENSE](LICENSE)).
+Licensed under the Apache License, Version 2.0 ([LICENSE](LICENSE)). See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 `nltk-resf` is an independent pure-Rust implementation informed by the Python [Natural Language Toolkit (NLTK)](https://github.com/nltk/nltk) (`v3.10.4`, Apache-2.0; Copyright (C) 2001-2026 NLTK Project; original authors Steven Bird, Edward Loper, and Ewan Klein).

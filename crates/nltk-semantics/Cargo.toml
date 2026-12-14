@@ -2,7 +2,14 @@
 name = "nltk-resf-semantics"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Layer-6 formal semantics, DRT, Glue Semantics, relation extraction, and first-order theorem provers for nltk-resf"
+keywords = ["nltk", "nlp", "semantics", "drt", "theorem-proving"]
+categories = ["text-processing", "algorithms", "science"]
 
 [dependencies]
 nltk-resf-infra.workspace = true

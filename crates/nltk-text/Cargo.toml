@@ -2,7 +2,14 @@
 name = "nltk-resf-text"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Layer-2 tokenization, Punkt sentence segmentation, stemming, metrics, and collocations for nltk-resf"
+keywords = ["nltk", "nlp", "tokenization", "stemming", "metrics"]
+categories = ["text-processing", "algorithms"]
 
 [dependencies]
 nltk-resf-core.workspace = true
