@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -40,6 +40,11 @@ fn everygrams_count<'a>(
 
 // DD:DQ-116 — Implement Google-BLEU (GLEU) sentence and corpus metrics bounded by NlpLimits.
 /// Compute corpus-level GLEU score under explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn corpus_gleu_with_limits(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],
@@ -105,6 +110,10 @@ pub fn corpus_gleu_with_limits(
 }
 
 /// Compute corpus-level GLEU score using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn corpus_gleu(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],
@@ -121,6 +130,10 @@ pub fn corpus_gleu(
 }
 
 /// Compute sentence-level GLEU score using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn sentence_gleu(
     references: &[Vec<String>],
     hypothesis: &[String],

@@ -1,11 +1,11 @@
 //! Cooper storage for deterministic quantifier scope ambiguity resolution.
 
-use nltk_core::featstruct::{FeatKey, FeatNode, FeatStruct, FeatValue};
-use nltk_core::logic::Expression;
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
-use nltk_parse::parse::featurechart::{FeatureChartParser, FeatureParserI, FeatureTree};
-use nltk_parse::parse::util::{LoadedParser, load_parser_with_finder};
+use nltk_resf_core::featstruct::{FeatKey, FeatNode, FeatStruct, FeatValue};
+use nltk_resf_core::logic::Expression;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_parse::parse::featurechart::{FeatureChartParser, FeatureParserI, FeatureTree};
+use nltk_resf_parse::parse::util::{LoadedParser, load_parser_with_finder};
 
 use crate::limits::SemanticsLimits;
 
@@ -39,6 +39,11 @@ impl CooperStore {
     /// Expects `CORE` to be a [`FeatValue::Expression`] and `STORE` to be either a
     /// [`FeatNode::List`] of [`FeatValue::Expression`] binding operators (`bo(quant, var)`)
     /// or a single [`FeatValue::Expression`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_featstruct(fs: &FeatStruct) -> Result<Self> {
         let Some(FeatValue::Expression(core)) = fs.get(&FeatKey::name("CORE")) else {
             return Err(sem_err(
@@ -99,6 +104,10 @@ impl CooperStore {
     }
 
     /// Run S-Retrieval with default [`SemanticsLimits`], populating and returning all readings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn s_retrieve(&mut self) -> Result<&[Expression]> {
         self.s_retrieve_with_limits(&SemanticsLimits::default())
     }
@@ -107,6 +116,11 @@ impl CooperStore {
     ///
     /// Permutations are generated in deterministic lexicographic index order matching
     /// upstream `CooperStore._permute`, applying each `bo(quant, var)` from inside out.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn s_retrieve_with_limits(&mut self, limits: &SemanticsLimits) -> Result<&[Expression]> {
         limits.validate()?;
         let max_readings = limits.max_cooper_readings();
@@ -192,6 +206,10 @@ fn generate_permutations(
 }
 
 /// Parse `sentence` using a pre-loaded [`FeatureParserI`] with `@`-variable instantiation.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn parse_with_bindops_with_parser<P: FeatureParserI + ?Sized>(
     sentence: &str,
     parser: &P,
@@ -202,7 +220,12 @@ pub fn parse_with_bindops_with_parser<P: FeatureParserI + ?Sized>(
 }
 
 /// Parse `sentence` by loading a `.fcfg` grammar through an explicit [`DataFinder`] and
-/// running [`nltk_parse::parse::featurechart::InstantiateVarsChart`].
+/// running [`nltk_resf_parse::parse::featurechart::InstantiateVarsChart`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn parse_with_bindops_with_finder(
     sentence: &str,
     grammar_resource: &str,
@@ -221,6 +244,10 @@ pub fn parse_with_bindops_with_finder(
 }
 
 /// Convenience entry point that parses `sentence` using [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn parse_with_bindops(sentence: &str, grammar_resource: &str) -> Result<Vec<FeatureTree>> {
     let finder = DataFinder::from_env();
     parse_with_bindops_with_finder(sentence, grammar_resource, &finder)

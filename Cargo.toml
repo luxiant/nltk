@@ -19,14 +19,14 @@ edition = "2024"
 license = "Apache-2.0"
 
 [workspace.dependencies]
-nltk = { path = "." }
-nltk-infra = { path = "crates/nltk-infra" }
-nltk-core = { path = "crates/nltk-core" }
-nltk-text = { path = "crates/nltk-text" }
-nltk-corpus = { path = "crates/nltk-corpus" }
-nltk-nlp = { path = "crates/nltk-nlp" }
-nltk-parse = { path = "crates/nltk-parse" }
-nltk-semantics = { path = "crates/nltk-semantics" }
+nltk-resf = { path = "." }
+nltk-resf-infra = { path = "crates/nltk-infra" }
+nltk-resf-core = { path = "crates/nltk-core" }
+nltk-resf-text = { path = "crates/nltk-text" }
+nltk-resf-corpus = { path = "crates/nltk-corpus" }
+nltk-resf-nlp = { path = "crates/nltk-nlp" }
+nltk-resf-parse = { path = "crates/nltk-parse" }
+nltk-resf-semantics = { path = "crates/nltk-semantics" }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -36,24 +36,27 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 [workspace.lints.rust]
 deprecated = "deny"
 
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
 [package]
-name = "nltk"
+name = "nltk-resf"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [features]
 default = []
-http = ["nltk-infra/http"]
+http = ["nltk-resf-infra/http"]
 
 [dependencies]
-nltk-infra.workspace = true
-nltk-core.workspace = true
-nltk-text.workspace = true
-nltk-corpus.workspace = true
-nltk-nlp.workspace = true
-nltk-parse.workspace = true
-nltk-semantics.workspace = true
+nltk-resf-infra.workspace = true
+nltk-resf-core.workspace = true
+nltk-resf-text.workspace = true
+nltk-resf-corpus.workspace = true
+nltk-resf-nlp.workspace = true
+nltk-resf-parse.workspace = true
+nltk-resf-semantics.workspace = true
 
 [lints]
 workspace = true

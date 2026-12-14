@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::logic::{Expression, Variable, unique_variable};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{Expression, Variable, unique_variable};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::inference::api::{ProofResult, Prover};
 use crate::limits::SemanticsLimits;
@@ -50,6 +50,10 @@ impl ResolutionBindings {
     }
 
     /// Resolve `var` transitively through chained variable bindings with cycle protection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn resolve(&self, var: &Variable) -> Result<Option<Expression>> {
         let Some(mut cur) = self.map.get(var).cloned() else {
             return Ok(None);
@@ -72,6 +76,11 @@ impl ResolutionBindings {
     }
 
     /// Bind `var -> expr` consistently, returning `Err` on contradiction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn bind(&mut self, var: Variable, expr: Expression) -> Result<()> {
         if expr.as_variable() == Some(&var) {
             return Ok(());
@@ -102,6 +111,11 @@ impl ResolutionBindings {
     }
 
     /// Combine two binding maps consistently.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn combine(&self, other: &Self) -> Result<Self> {
         let mut combined = self.clone();
         for (v, e) in &other.map {
@@ -111,6 +125,11 @@ impl ResolutionBindings {
     }
 
     /// Apply all bindings in this map to `expr`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn apply(&self, expr: &Expression) -> Result<Expression> {
         let mut current = expr.clone();
         for var in self.map.keys() {
@@ -136,6 +155,11 @@ impl fmt::Display for ResolutionBindings {
 }
 
 /// Compute the most general unifier (MGU) of `a` and `b` consistent with `bindings`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn most_general_unification(
     a: &Expression,
     b: &Expression,
@@ -242,6 +266,11 @@ impl Clause {
     }
 
     /// Replace occurrences of `var` with `expr` across all literals.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn replace(&self, var: &Variable, expr: &Expression) -> Result<Self> {
         let mut out = Vec::with_capacity(self.literals.len());
         for lit in &self.literals {
@@ -251,6 +280,11 @@ impl Clause {
     }
 
     /// Apply `bindings` to every literal in this clause.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn substitute_bindings(&self, bindings: &ResolutionBindings) -> Result<Self> {
         let mut out = Vec::with_capacity(self.literals.len());
         for lit in &self.literals {
@@ -282,6 +316,10 @@ impl Clause {
     }
 
     /// Return `true` if there is a substitution unifying every literal of `self` into `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn subsumes(&self, other: &Self) -> Result<bool> {
         let mut steps = 0usize;
         self.subsumes_bounded(other, &mut steps, &SemanticsLimits::default())
@@ -316,6 +354,10 @@ impl Clause {
     }
 
     /// Resolve `self` with `other`, returning all non-subsumed resolvents under default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn unify(&self, other: &Self) -> Result<Vec<Self>> {
         let mut steps = 0usize;
         self.unify_bounded(other, &mut steps, &SemanticsLimits::default())
@@ -803,6 +845,10 @@ fn iterate_second_subsumes(
 
 /// Skolemize `expression`, convert to CNF clauses, and standardize variables apart
 /// deterministically (no global counter).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn clausify(expression: &Expression) -> Result<Vec<Clause>> {
     let mut used = BTreeSet::new();
     collect_all_vars(expression, &mut used);
@@ -879,6 +925,11 @@ impl ResolutionProver {
     }
 
     /// Create a [`ResolutionProver`] with explicit [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(limits: SemanticsLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { limits })
@@ -890,6 +941,11 @@ impl ResolutionProver {
     }
 
     /// Run resolution and extract grounded `ANSWER(x)` terms from derived unit clauses.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn find_answers(
         &self,
         goal: Option<&Expression>,

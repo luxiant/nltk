@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use nltk_core::tree::Tree;
-use nltk_infra::xml::{XmlElement, parse_xml_with_config};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::tree::Tree;
+use nltk_resf_infra::xml::{XmlElement, parse_xml_with_config};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -37,6 +37,11 @@ pub struct NombankInstance {
 
 impl NombankInstance {
     /// Parse a single NomBank annotation line strictly (CWE-248 malformed-line validation).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse(line: &str, strip_wsj: bool) -> Result<Self> {
         let pieces: Vec<&str> = line.split_whitespace().collect();
         if pieces.len() < 6 {
@@ -128,6 +133,11 @@ impl NombankInstance {
     }
 
     /// Resolve this instance's parse tree from an explicitly injected [`BracketParseCorpusReader`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn tree(
         &self,
         parse_corpus: &BracketParseCorpusReader,
@@ -154,6 +164,11 @@ pub struct NomBankCorpusReader {
 
 impl NomBankCorpusReader {
     /// Construct a [`NomBankCorpusReader`] with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(
         root: CorpusRoot,
         nomfile: impl Into<String>,
@@ -172,6 +187,11 @@ impl NomBankCorpusReader {
     }
 
     /// Construct a [`NomBankCorpusReader`] with explicit `strip_wsj`, encoding, and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         nomfile: impl Into<String>,
@@ -205,6 +225,11 @@ impl NomBankCorpusReader {
     }
 
     /// Return all non-empty lines from the NomBank annotation file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lines(&self) -> Result<Vec<String>> {
         let text = self.read_root_text(&self.nomfile)?;
         Ok(text
@@ -216,6 +241,11 @@ impl NomBankCorpusReader {
     }
 
     /// Parse all [`NombankInstance`] records, optionally filtered by `baseform`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn instances(&self, baseform: Option<&str>) -> Result<Vec<NombankInstance>> {
         let text = self.read_root_text(&self.nomfile)?;
         let mut out = Vec::new();
@@ -236,6 +266,11 @@ impl NomBankCorpusReader {
     }
 
     /// Resolve the parse tree for `instance` using the attached `parse_corpus`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn tree_for(&self, instance: &NombankInstance) -> Result<Option<Tree<String, String>>> {
         let Some(ref pc) = self.parse_corpus else {
             return Ok(None);
@@ -244,6 +279,11 @@ impl NomBankCorpusReader {
     }
 
     /// Return all noun lemmas listed in `nombank.1.0.words`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn nouns(&self) -> Result<Vec<String>> {
         let Some(ref nf) = self.nounsfile else {
             return Err(NltkError::domain(
@@ -261,6 +301,11 @@ impl NomBankCorpusReader {
     }
 
     /// Look up a specific [`PropbankRoleset`] by ID (for example `"perc-sign.01"` or `"rise.01"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn roleset(&self, roleset_id: &str) -> Result<PropbankRoleset> {
         let raw_base = roleset_id.split('.').next().unwrap_or(roleset_id);
         let mapped_base = raw_base
@@ -287,6 +332,11 @@ impl NomBankCorpusReader {
     }
 
     /// Return all [`PropbankRoleset`] entries for `baseform` (or across all frameset files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn rolesets(&self, baseform: Option<&str>) -> Result<Vec<PropbankRoleset>> {
         let targets: Vec<String> = if let Some(bf) = baseform {
             let ff = format!("frames/{bf}.xml");

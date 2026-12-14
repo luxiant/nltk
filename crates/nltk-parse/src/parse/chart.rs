@@ -5,10 +5,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::grammar::{CFG, Nonterminal, Production, Symbol};
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::util::{invert_graph, transitive_closure};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::grammar::{CFG, Nonterminal, Production, Symbol};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::util::{invert_graph, transitive_closure};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 use crate::parse::api::ParserI;
@@ -29,6 +29,10 @@ pub struct TreeEdge {
 
 impl TreeEdge {
     /// Construct a validated [`TreeEdge`] with `span.0 <= span.1` and `dot <= rhs.len()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         span: (usize, usize),
         lhs: Nonterminal,
@@ -116,6 +120,11 @@ impl TreeEdge {
     }
 
     /// Return a new [`TreeEdge`] with the dot advanced by one and ending at `new_end`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn move_dot_forward(&self, new_end: usize) -> Result<Self> {
         if self.is_complete() {
             return Err(parse_err("cannot advance dot on a complete TreeEdge"));
@@ -328,7 +337,7 @@ impl fmt::Display for Edge {
 // DD:F-3 — Precompute deterministic left-corner transitive closure via BTreeMap/BTreeSet.
 // DD:DQ-126 — Cache LeftCornerTable inside nltk-parse without modifying layer-1 nltk-core.
 /// Precomputed left-corner relation for a [`CFG`], computed via
-/// [`nltk_infra::util::transitive_closure`].
+/// [`nltk_resf_infra::util::transitive_closure`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftCornerTable {
     leftcorners: BTreeMap<Symbol, BTreeSet<Symbol>>,
@@ -464,6 +473,12 @@ impl Chart {
     }
 
     /// Construct a new empty [`Chart`] for `tokens` enforcing `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(tokens: &[&str], limits: ParseLimits) -> Result<Self> {
         limits.check_token_count(tokens.len())?;
         let mut chart = Self::new(tokens);
@@ -540,6 +555,11 @@ impl Chart {
     /// Insert `edge` with a single child pointer list `cpl`.
     ///
     /// Returns `Ok(true)` if either the edge or the child pointer list was newly added.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn insert(&mut self, edge: Edge, cpl: Vec<Edge>) -> Result<bool> {
         let is_new_edge = !self.edge_to_cpls.contains_key(&edge);
         if is_new_edge {
@@ -587,6 +607,12 @@ impl Chart {
 
     /// Insert `new_edge` derived by extending every child pointer list of `previous_edge` with
     /// `child_edge`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn insert_with_backpointer(
         &mut self,
         new_edge: Edge,
@@ -605,6 +631,12 @@ impl Chart {
     }
 
     /// Extract all complete parse trees spanning `0..num_leaves()` rooted at `root`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parses(&self, root: &Nonterminal) -> Result<Vec<Tree<String, String>>> {
         let mut budget = TreeExtractionBudget::new(&self.limits);
         let mut memo: BTreeMap<Edge, Vec<TreeNode<String, String>>> = BTreeMap::new();
@@ -635,6 +667,12 @@ impl Chart {
     ///
     /// Enforces `max_parse_tree_nodes` (CVE-2026-12886), `max_parse_depth`, and cycle-safe
     /// memoization so cyclic unary derivations never recurse infinitely.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn trees(&self, edge: &Edge, complete: bool) -> Result<Vec<Tree<String, String>>> {
         let mut budget = TreeExtractionBudget::new(&self.limits);
         let mut memo: BTreeMap<Edge, Vec<TreeNode<String, String>>> = BTreeMap::new();
@@ -833,6 +871,11 @@ impl Chart {
     // DD:F-3 — Escape DOT labels/identifiers (CWE-116) and reject NUL bytes in Chart::dot_digraph.
     /// Render this chart as a Graphviz DOT `digraph` string with CWE-116 escaping and NUL-byte
     /// rejection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn dot_digraph(&self) -> Result<String> {
         let mut s = String::from("digraph nltk_chart {\n");
         s.push_str("  rankdir=LR;\n");
@@ -1370,6 +1413,12 @@ impl ChartParser {
     }
 
     /// Construct a [`ChartParser`] with an explicit [`ChartStrategy`] and [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_strategy(
         grammar: CFG,
         strategy: ChartStrategy,
@@ -1406,6 +1455,12 @@ impl ChartParser {
     }
 
     /// Run chart parsing on `tokens` and return the completed [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.limits.check_token_count(tokens.len())?;
         self.grammar.check_coverage(tokens)?;
@@ -1492,6 +1547,12 @@ impl TopDownChartParser {
     }
 
     /// Construct a [`TopDownChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: ChartParser::with_strategy(grammar, ChartStrategy::top_down(), limits)?,
@@ -1499,6 +1560,11 @@ impl TopDownChartParser {
     }
 
     /// Build and return the populated [`Chart`] for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -1534,6 +1600,12 @@ impl BottomUpChartParser {
     }
 
     /// Construct a [`BottomUpChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: ChartParser::with_strategy(grammar, ChartStrategy::bottom_up(), limits)?,
@@ -1541,6 +1613,11 @@ impl BottomUpChartParser {
     }
 
     /// Build and return the populated [`Chart`] for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -1571,6 +1648,12 @@ impl BottomUpLeftCornerChartParser {
     }
 
     /// Construct a [`BottomUpLeftCornerChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: ChartParser::with_strategy(
@@ -1582,6 +1665,11 @@ impl BottomUpLeftCornerChartParser {
     }
 
     /// Build and return the populated [`Chart`] for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -1607,11 +1695,22 @@ pub struct LeftCornerChartParser {
 
 impl LeftCornerChartParser {
     /// Construct a [`LeftCornerChartParser`] with [`ParseLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(grammar: CFG) -> Result<Self> {
         Self::with_limits(grammar, ParseLimits::default())
     }
 
     /// Construct a [`LeftCornerChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: ChartParser::with_strategy(grammar, ChartStrategy::left_corner(), limits)?,
@@ -1619,6 +1718,11 @@ impl LeftCornerChartParser {
     }
 
     /// Build and return the populated [`Chart`] for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -1655,11 +1759,22 @@ pub struct SteppingChartParser {
 
 impl SteppingChartParser {
     /// Construct a new [`SteppingChartParser`] with `grammar` and `strategy`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(grammar: CFG, strategy: ChartStrategy) -> Result<Self> {
         Self::with_limits(grammar, strategy, ParseLimits::default())
     }
 
     /// Construct a [`SteppingChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(grammar: CFG, strategy: ChartStrategy, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         if strategy.needs_leftcorner() && !grammar.is_nonempty() {
@@ -1690,6 +1805,12 @@ impl SteppingChartParser {
     }
 
     /// Initialize (or reset) the chart for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn initialize(&mut self, tokens: &[&str]) -> Result<()> {
         self.chart = Some(Chart::with_limits(tokens, self.limits)?);
         self.restart_cursors();
@@ -1726,6 +1847,11 @@ impl SteppingChartParser {
     }
 
     /// Change the active [`ChartStrategy`] and restart rule scanning over the current chart.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn set_strategy(&mut self, strategy: ChartStrategy) -> Result<()> {
         if strategy == self.strategy {
             return Ok(());
@@ -1747,6 +1873,11 @@ impl SteppingChartParser {
     }
 
     /// Replace the grammar and restart rule scanning over the current chart.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn set_grammar(&mut self, grammar: CFG) -> Result<()> {
         if self.strategy.needs_leftcorner() && !grammar.is_nonempty() {
             return Err(NltkError::invalid_argument(
@@ -1771,6 +1902,11 @@ impl SteppingChartParser {
     }
 
     /// Return all complete parse trees currently present in the chart.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn parses(&self) -> Result<Vec<Tree<String, String>>> {
         let Some(ref chart) = self.chart else {
             return Err(parse_err("SteppingChartParser must be initialized first"));
@@ -1779,6 +1915,12 @@ impl SteppingChartParser {
     }
 
     /// Advance the chart by a single newly derived edge, returning `Ok(None)` when saturated.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn step(&mut self) -> Result<Option<Edge>> {
         if self.chart.is_none() {
             return Err(parse_err("SteppingChartParser must be initialized first"));

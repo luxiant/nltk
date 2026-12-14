@@ -5,10 +5,10 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use nltk_infra::data::{DataFinder, PathPointer, ZipFilePathPointer, list_dir_files};
-use nltk_infra::pathsec::SafeRoot;
-use nltk_infra::redos::BoundedRegex;
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_infra::data::{DataFinder, PathPointer, ZipFilePathPointer, list_dir_files};
+use nltk_resf_infra::pathsec::SafeRoot;
+use nltk_resf_infra::redos::BoundedRegex;
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -27,12 +27,24 @@ pub enum CorpusRoot {
 
 impl CorpusRoot {
     /// Open a filesystem directory as a sandboxed [`CorpusRoot`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+    /// out-of-range arguments or security or resource-bound policies occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn from_dir(path: impl AsRef<Path>) -> Result<Self> {
         let root = SafeRoot::new(path.as_ref())?;
         Ok(Self::Directory(root))
     }
 
     /// Open a `.zip` archive (and optional internal prefix) as a [`CorpusRoot`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Lookup`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn from_zip(zip_path: impl AsRef<Path>, entry_prefix: impl Into<String>) -> Result<Self> {
         let zip_path = zip_path.as_ref();
         let parent = zip_path.parent().ok_or_else(|| {
@@ -71,11 +83,23 @@ impl CorpusRoot {
     // DD:DQ-76 — Transparently locate directory or `.zip` corpus roots via DataFinder.
     /// Locate a corpus root via `finder` (for example, `"corpora/brown"`), transparently falling
     /// back to `.zip` archives using default [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], or [`NltkError::Domain`] if input validation, security/resource
+    /// limits, or processing constraints fail.
     pub fn open(finder: &DataFinder, resource_name: &str) -> Result<Self> {
         Self::open_with_limits(finder, resource_name, &CorpusLimits::default())
     }
 
     /// Locate a corpus root via `finder` using custom [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], or [`NltkError::Domain`] if input validation, security/resource
+    /// limits, or processing constraints fail.
     pub fn open_with_limits(
         finder: &DataFinder,
         resource_name: &str,
@@ -131,6 +155,11 @@ impl CorpusRoot {
     }
 
     /// Enumerate all regular files under this root in deterministic `/`-normalized sorted order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn list_files(&self, limits: &CorpusLimits) -> Result<Vec<String>> {
         match self {
             Self::Directory(root) => list_dir_files(root, limits.max_files),
@@ -140,6 +169,12 @@ impl CorpusRoot {
 
     /// Return `Ok(true)` if a relative regular file `fileid` exists under this root,
     /// `Ok(false)` if absent, or an error on security violations (such as traversal or symlink escape).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn exists(&self, fileid: &str, limits: &CorpusLimits) -> Result<bool> {
         validate_relative_fileid(fileid)?;
         match self {
@@ -160,6 +195,12 @@ impl CorpusRoot {
 
     /// Read raw bytes of a relative `fileid` under this root, returning `Ok(None)` when absent
     /// while strictly propagating security violations and limit errors.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn read_bytes_optional(
         &self,
         fileid: &str,
@@ -174,6 +215,12 @@ impl CorpusRoot {
 
     /// Read raw bytes of a relative `fileid` under this root while enforcing path containment and
     /// `limits.max_file_bytes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn read_bytes(&self, fileid: &str, limits: &CorpusLimits) -> Result<Vec<u8>> {
         validate_relative_fileid(fileid)?;
         match self {
@@ -344,6 +391,12 @@ impl FileIdSpec {
     }
 
     /// Resolve this specification against `root` under `limits`, returning sorted `/`-normalized IDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+    /// out-of-range arguments or security or resource-bound policies occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn resolve(&self, root: &CorpusRoot, limits: &CorpusLimits) -> Result<Vec<String>> {
         match self {
             Self::All => root.list_files(limits),
@@ -434,6 +487,12 @@ pub struct CorpusBase {
 
 impl CorpusBase {
     /// Construct a new [`CorpusBase`] by enumerating and validating file IDs under `root`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+    /// out-of-range arguments or security or resource-bound policies occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn new(
         root: CorpusRoot,
         spec: FileIdSpec,
@@ -482,6 +541,12 @@ impl CorpusBase {
     ///
     /// Rejects lexical traversal attempts with [`SecurityErrorKind::PathTraversal`] and
     /// unknown file IDs with [`NltkError::Lookup`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Lookup`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn resolve_fileids(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         match fileids {
             None => Ok(self.fileids.clone()),
@@ -504,6 +569,12 @@ impl CorpusBase {
     }
 
     /// Read raw bytes of a single registered `fileid`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn read_file_bytes(&self, fileid: &str) -> Result<Vec<u8>> {
         validate_relative_fileid(fileid)?;
         if !self.fileid_set.contains(fileid) {
@@ -517,12 +588,24 @@ impl CorpusBase {
     }
 
     /// Read and decode a single registered `fileid` as text.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn read_file_text(&self, fileid: &str) -> Result<String> {
         let bytes = self.read_file_bytes(fileid)?;
         self.encoding(fileid).decode_bytes(&bytes)
     }
 
     /// Concatenate raw bytes for the requested (or all) corpus files.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn raw_bytes(&self, fileids: Option<&[&str]>) -> Result<Vec<u8>> {
         let ids = self.resolve_fileids(fileids)?;
         let mut out = Vec::new();
@@ -534,6 +617,12 @@ impl CorpusBase {
     }
 
     /// Concatenate decoded text for the requested (or all) corpus files.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn raw(&self, fileids: Option<&[&str]>) -> Result<String> {
         let ids = self.resolve_fileids(fileids)?;
         let mut out = String::new();
@@ -545,6 +634,12 @@ impl CorpusBase {
     }
 
     /// Read and decode the corpus README file (`README`, falling back to `README.txt` if missing).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn readme(&self) -> Result<String> {
         let bytes = match self.root.read_bytes(&self.readme_file, &self.limits) {
             Ok(b) => b,
@@ -578,15 +673,35 @@ pub trait CorpusReader: Send + Sync {
     fn encoding(&self, fileid: &str) -> CorpusEncoding;
 
     /// Validate and resolve optional caller-supplied `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn resolve_fileids(&self, fileids: Option<&[&str]>) -> Result<Vec<String>>;
 
     /// Read concatenated raw bytes for `fileids` (or the entire corpus when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn raw_bytes(&self, fileids: Option<&[&str]>) -> Result<Vec<u8>>;
 
     /// Read concatenated decoded text for `fileids` (or the entire corpus when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn raw(&self, fileids: Option<&[&str]>) -> Result<String>;
 
     /// Read the corpus README document.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn readme(&self) -> Result<String>;
 }
 
@@ -654,6 +769,12 @@ pub struct CategoryMap {
 
 impl CategoryMap {
     /// Build a [`CategoryMap`] from `source` validated against `base`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Lookup`], [`NltkError::Io`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn build(base: &CorpusBase, source: &CategorySource) -> Result<Self> {
         let mut f2c: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut c2f: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -754,6 +875,12 @@ impl CategoryMap {
     }
 
     /// Return sorted categories for the entire corpus (`None`) or the union of categories for `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Lookup`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn categories(&self, base: &CorpusBase, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         match fileids {
             None => Ok(self.c2f.keys().cloned().collect()),
@@ -773,6 +900,12 @@ impl CategoryMap {
     }
 
     /// Return sorted deduplicated file IDs belonging to any of `categories`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Lookup`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn fileids_by_categories(&self, categories: &[&str]) -> Result<Vec<String>> {
         let mut union = BTreeSet::new();
         for &cat in categories {
@@ -791,6 +924,12 @@ impl CategoryMap {
     }
 
     /// Resolve a [`CorpusFilter`] into a deterministic list of file IDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Lookup`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn resolve_filter(
         &self,
         base: &CorpusBase,
@@ -830,11 +969,26 @@ pub enum CorpusFilter<'a> {
 /// Extension trait implemented by corpus readers whose documents are grouped into categories.
 pub trait CategorizedCorpusReader: CorpusReader {
     /// Return sorted categories for the entire corpus (`None`) or for the specified `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn categories(&self, fileids: Option<&[&str]>) -> Result<Vec<String>>;
 
     /// Return sorted file IDs belonging to any of `categories`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn fileids_by_categories(&self, categories: &[&str]) -> Result<Vec<String>>;
 
     /// Resolve a [`CorpusFilter`] into a sorted list of corpus file IDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn resolve_filter(&self, filter: CorpusFilter<'_>) -> Result<Vec<String>>;
 }

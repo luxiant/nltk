@@ -2265,6 +2265,104 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-158",
+      "title": "최상위 및 하위 8개 공개 크레이트 nltk-resf 네임스페이스 일괄 개명, crates/nltk-* 디렉토리 유지 및 CLI·User-Agent 통일 계약",
+      "status": "active",
+      "phase": "docs-1",
+      "decision": "crates.io 공개 배포에서 nltk 패키지명이 이미 선점되어 있으므로 최상위 파사드 크레이트와 배포 대상 하위 8개 크레이트의 패키지명 및 라이브러리명을 nltk-resf 네임스페이스로 일괄 통일한다: nltk-resf(nltk_resf), nltk-resf-infra(nltk_resf_infra), nltk-resf-core(nltk_resf_core), nltk-resf-text(nltk_resf_text), nltk-resf-corpus(nltk_resf_corpus), nltk-resf-nlp(nltk_resf_nlp), nltk-resf-parse(nltk_resf_parse), nltk-resf-semantics(nltk_resf_semantics), nltk-resf-cli(nltk_resf_cli). Git 파일 이력 보존을 위해 기존 crates/nltk-* 디렉토리 경로 8종과 비배포 도구 xtask(publish = false)는 그대로 유지하며, CLI 실행 바이너리명은 crates/nltk-cli/Cargo.toml에서 [[bin]] name = \"nltk-resf\"(doc = false 유지)로, nltk_resf_infra::http의 기본 User-Agent는 concat!(\"nltk-resf/\", env!(\"CARGO_PKG_VERSION\"))으로 통일한다. docs-1 STOP-0에서 9개 패키지명 전체의 crates.io 미등록 상태를 사전 실측하고 단 1건이라도 선점되어 있으면 개명을 착수하지 않고 정지하며, 데이터 포맷·환경 변수(NLTK_DATA)·리소스 스킴(nltk:)·기존 결정 원장(DQ-1~DQ-157) 및 기존 비문서 주석(// DD:) 원문은 소급 수정하지 않는다.",
+      "rationale": "9개 공개 크레이트를 단일 네임스페이스로 통일해 crates.io 이름 선점 충돌과 Python nltk 바이너리 경로 충돌을 방지하면서도, 디렉토리 이동에 따른 Git 이력 단절과 데이터 포맷 호환성 손상을 피하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/Cargo.toml",
+        "crates/nltk-infra/src/http.rs",
+        "crates/nltk-core/Cargo.toml",
+        "crates/nltk-text/Cargo.toml",
+        "crates/nltk-corpus/Cargo.toml",
+        "crates/nltk-nlp/Cargo.toml",
+        "crates/nltk-parse/Cargo.toml",
+        "crates/nltk-semantics/Cargo.toml",
+        "crates/nltk-cli/Cargo.toml",
+        "crates/nltk-cli/src/lib.rs",
+        "crates/nltk-cli/src/main.rs",
+        "src/lib.rs",
+        "tests/",
+        "xtask/src/main.rs",
+        "docs/decisions/SPEC.md",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-159",
+      "title": "[workspace.lints.rustdoc] broken_intra_doc_links = \"deny\", 단계적 #![warn(missing_docs)] 기준선 및 문서 규약 편입·docs/architecture.md 계층 지정 계약",
+      "status": "active",
+      "phase": "docs-1",
+      "decision": "루트 Cargo.toml에 [workspace.lints.rustdoc] 절과 broken_intra_doc_links = \"deny\"를 선언하여 모든 워크스페이스 멤버가 [lints] workspace = true로 상속하도록 고정한다. 공개 API 누락 문서 방지를 위해 docs-1에서는 문서화가 완료되는 하위 7개 라이브러리 크레이트 루트(crates/nltk-{infra,core,text,corpus,nlp,parse,semantics}/src/lib.rs)에 #![warn(missing_docs)]를 단계적으로 선언하고, docs-2에서 최상위 src/lib.rs 문서화를 완료하는 시점에 최상위 파사드까지 일괄 확장하여 CI의 cargo clippy -- -D warnings 및 RUSTDOCFLAGS=\"-D warnings\" cargo doc에서 누락 문서 0건을 강제한다. 아울러 공개 영문 문서 작성 규약 4종(.agents/rules/formal-english.md, rustdoc-standard.md, readme-standard.md, repo-docs-standard.md)을 로컬 규칙 체계로 편입하고, docs/architecture.md는 프로젝트의 Internal(한국어) 상주 아키텍처 정본으로 지정하여 GEMINI.md에 명시한다.",
+      "rationale": "깨진 인트라독 링크와 누락 문서를 임시 allow 우회 없이 CI에서 자동 차단하면서, 공개 영어 문서와 내부 한국어 거버넌스 정본 사이의 언어·식별자 경계를 명확히 분리하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-infra/src/lib.rs",
+        "crates/nltk-core/src/lib.rs",
+        "crates/nltk-text/src/lib.rs",
+        "crates/nltk-corpus/src/lib.rs",
+        "crates/nltk-nlp/src/lib.rs",
+        "crates/nltk-parse/src/lib.rs",
+        "crates/nltk-semantics/src/lib.rs",
+        "GEMINI.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-160",
+      "title": "cargo xtask check-ledger 공개 문서 내부 표지 격리 검사 및 cargo xtask ci 6단계(양방향 test --doc·기본 빌드 ureq/rustls 격리) 확장 계약",
+      "status": "active",
+      "phase": "docs-1",
+      "decision": "cargo xtask check-ledger의 기존 2번 검증을 확장하여, 모든 배포 대상 크레이트의 공개 문서 주석(//! 및 ///)과 공개 마크다운 파일(README.md, crates/*/README.md, CHANGELOG.md, CONTRIBUTING.md, docs/guides/**, docs/reference/**)에서 내부 원장 표지(DD:, DQ-<n>, O-<n>)가 검출되면 실패 처리하도록 자동화한다(일반 비문서 주석 // DD:<ID> 규약은 그대로 유지). 아울러 cargo xtask ci의 실행 단계를 6단계로 확장하여 ① cargo fmt --all -- --check, ② 양방향 cargo clippy -D warnings(-p nltk-resf-infra -p nltk-resf 및 --workspace), ③ 양방향 cargo test, ④ 양방향 cargo test --doc, ⑤ 양방향 RUSTDOCFLAGS=\"-D warnings\" cargo doc --no-deps, ⑥ cargo xtask check-ledger 및 기본 무의존성 빌드(nltk-resf-infra, nltk-resf의 http 비활성 의존성 트리)에 ureq와 rustls가 0건인지 검증하는 cargo tree 격리 검사를 순차 집행하고 docs/decisions/SPEC.md §4.1·§4.2를 정합 갱신한다.",
+      "rationale": "공개 문서에 내부 거버넌스 식별자가 유출되는 것을 기계적으로 차단하고, 양방향 Doc-test 통과와 기본 라이브러리의 선택 HTTP 의존성 무유입(DQ-151)을 단일 CI 명령으로 자동 보증하기 위함이다.",
+      "affects": [
+        "xtask/src/main.rs",
+        "docs/decisions/SPEC.md",
+        "docs/architecture.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-161",
+      "title": "하위 7개 라이브러리 크레이트 4단 표준 영문 Rustdoc 및 간결성 예외 적용 계약",
+      "status": "active",
+      "phase": "docs-1",
+      "decision": "하위 7개 라이브러리 크레이트(nltk-resf-infra, nltk-resf-core, nltk-resf-text, nltk-resf-corpus, nltk-resf-nlp, nltk-resf-parse, nltk-resf-semantics)의 모든 공개 문서 주석(//! 및 ///)은 영어로 작성하며 간결하고 객관적인 공식 영문 문체(AI 클리셰 어휘, 장식용 이모지, 내부 원장 표지, 상대 시점 표현, 가변 테스트 건수 배제)와 인트라독 링크([`TypeName`]) 우선 원칙을 준수한다. 각 크레이트 루트(src/lib.rs //!)에는 Crate Summary(설계 보장 포함), Feature Flags(nltk-resf-infra의 default/http 표), Quick Start(오프라인 메모리 실행 가능 Doc-test 1건 이상), Modules 표를 수록하고, 공개 모듈(//!)에는 단일 책임·핵심 진입 기호·원본 Python NLTK 대비 구조 차이를 요약한다. 핵심 공개 타입·트레이트·진입 함수·비자명한 메서드에는 4단 표준 계약 구조(3인칭 현재 단문 Summary Line, 고정 순서 Contract Sections [# Arguments, # Returns, # Errors(Result 반환 공개 함수·메서드 필수), # Panics, # Thread Safety / # Determinism], 조건부 Differences from Upstream, # Examples)를 적용하되, 단순 필드 접근자·단순 빌더 세터·표준 트레이트 구현·시그니처가 자명한 보조 기호 및 열거형 변형에는 1문장 요약 간결성 예외를 적용해 #![warn(missing_docs)] 경고 0건을 달성한다.",
+      "rationale": "docs.rs 이용자가 원본 소스를 열지 않고도 하위 크레이트의 책임, 입출력·에러 계약, Python NLTK 대비 차이를 정확히 파악할 수 있도록 공개 API 문서를 표준화하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/",
+        "crates/nltk-core/src/",
+        "crates/nltk-text/src/",
+        "crates/nltk-corpus/src/",
+        "crates/nltk-nlp/src/",
+        "crates/nltk-parse/src/",
+        "crates/nltk-semantics/src/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-162",
+      "title": "하위 7개 라이브러리 크레이트 실행 가능 Doc-test 확보(0 tests 해소), http 피처 조건부 검증 및 로컬 병렬도 제한 운용 계약",
+      "status": "active",
+      "phase": "docs-1",
+      "decision": "하위 7개 라이브러리 크레이트 전량의 Doc-tests 0 tests 상태를 해소하고, 각 크레이트 루트 1건 이상과 각 최상위 공개 모듈당 최소 1건 이상의 자립 실행 가능(비-no_run) Doc-test(# 래핑 은닉 및 assert!/assert_eq! 단언 필수)를 확보한다. 외부 nltk_data 파일이나 실물 네트워크가 필수인 예제(loaders, HttpClientTransport 실서버 요청 등)에만 ```rust,no_run을 허용하고 ```rust,ignore는 원칙적으로 금지하며, 출력 예시는 ```text 태그로 분리한다. nltk-resf-infra의 http 피처 조건부 공개 API에는 #[cfg(feature = \"http\")] 조건부 예제를 포함하여 기본 무의존성 빌드(-p nltk-resf-infra -p nltk-resf)와 전체 워크스페이스(--workspace) 양방향 cargo test --doc에서 모두 통과하도록 검증한다. 또한 로컬 메모리 제약(7.4 GiB RAM) 아래 대량 Doc-test 컴파일 시 OOM과 스왑 지연을 방지하기 위해 CARGO_BUILD_JOBS=4 병렬도 제한 운용을 기본 권장한다.",
+      "rationale": "순수 메모리 예제의 실제 컴파일·실행 검증으로 문서 부패를 방지하고, 선택적 http 피처 양방향 정합성과 로컬 환경 빌드 안정성을 함께 확보하기 위함이다.",
+      "affects": [
+        "crates/nltk-infra/src/",
+        "crates/nltk-core/src/",
+        "crates/nltk-text/src/",
+        "crates/nltk-corpus/src/",
+        "crates/nltk-nlp/src/",
+        "crates/nltk-parse/src/",
+        "crates/nltk-semantics/src/"
+      ],
+      "supersedes": []
     }
   ]
 }

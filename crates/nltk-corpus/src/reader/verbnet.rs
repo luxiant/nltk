@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::xml::{XmlElement, parse_xml_with_config};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::xml::{XmlElement, parse_xml_with_config};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -116,11 +116,22 @@ pub struct VerbNetCorpusReader {
 
 impl VerbNetCorpusReader {
     /// Construct a [`VerbNetCorpusReader`] for VerbNet `"2.1"` with default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, "2.1", CorpusLimits::default())
     }
 
     /// Construct a [`VerbNetCorpusReader`] with an explicit version (`"2.1"`, `"3.2"`, `"3.3"`) and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -219,6 +230,10 @@ impl VerbNetCorpusReader {
 
     /// Map a short VerbNet class ID (for example `"37.10"` or `"114-1"`) to its full long ID
     /// (for example `"confess-37.10"` or `"act-114-1"`). Passes through valid long IDs unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn longid(&self, id: &str) -> Result<String> {
         if is_valid_longid(id) {
             return Ok(id.to_owned());
@@ -236,11 +251,20 @@ impl VerbNetCorpusReader {
 
     /// Map a long VerbNet class ID (for example `"act-114-1"`) to its short numeric ID (`"114-1"`).
     /// Passes through valid short IDs unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn shortid(&self, id: &str) -> Result<String> {
         extract_shortid(id)
     }
 
     /// Return all sorted verb lemmas across VerbNet, or direct members of `vnclass` if specified.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn lemmas(&self, vnclass: Option<&str>) -> Result<Vec<String>> {
         match vnclass {
             None => Ok(self.lemma_to_class.keys().cloned().collect()),
@@ -256,6 +280,12 @@ impl VerbNetCorpusReader {
     }
 
     /// Return all sorted WordNet IDs across VerbNet, or those inside `vnclass` if specified.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn wordnetids(&self, vnclass: Option<&str>) -> Result<Vec<String>> {
         match vnclass {
             None => Ok(self.wordnet_to_class.keys().cloned().collect()),
@@ -273,6 +303,12 @@ impl VerbNetCorpusReader {
     }
 
     /// Return VerbNet class IDs filtered optionally by `lemma`, `wordnetid`, `fileid`, or parent `classid`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn classids(
         &self,
         lemma: Option<&str>,
@@ -311,6 +347,11 @@ impl VerbNetCorpusReader {
     }
 
     /// Return the fileid owning a given VerbNet class ID (long or short).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn fileid_for_class(&self, classid: &str) -> Result<String> {
         let long = self.longid(classid)?;
         self.class_to_fileid.get(&long).cloned().ok_or_else(|| {
@@ -319,6 +360,11 @@ impl VerbNetCorpusReader {
     }
 
     /// Parse and return the [`XmlElement`] for a VerbNet fileid, long class ID, or short class ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn vnclass_xml(&self, fileid_or_classid: &str) -> Result<XmlElement> {
         if self.base.fileids().iter().any(|f| f == fileid_or_classid) {
             return self.parse_xml_file(fileid_or_classid);
@@ -343,27 +389,57 @@ impl VerbNetCorpusReader {
     }
 
     /// Parse and return a structured [`VerbNetClass`] for a fileid, long ID, or short ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn vnclass(&self, fileid_or_classid: &str) -> Result<VerbNetClass> {
         let xml = self.vnclass_xml(fileid_or_classid)?;
         Ok(parse_vnclass_struct(&xml))
     }
 
     /// Return direct subclass IDs of `vnclass`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn subclasses(&self, vnclass: &str) -> Result<Vec<String>> {
         Ok(self.vnclass(vnclass)?.subclasses)
     }
 
     /// Return thematic roles of `vnclass`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn themroles(&self, vnclass: &str) -> Result<Vec<VerbNetThemRole>> {
         Ok(self.vnclass(vnclass)?.themroles)
     }
 
     /// Return syntactic/semantic frames of `vnclass`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn frames(&self, vnclass: &str) -> Result<Vec<VerbNetFrame>> {
         Ok(self.vnclass(vnclass)?.frames)
     }
 
     /// Format a human-readable summary of a VerbNet class (`pprint`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn pprint(&self, vnclass: &str) -> Result<String> {
         let vc = self.vnclass(vnclass)?;
         let mut out = String::new();

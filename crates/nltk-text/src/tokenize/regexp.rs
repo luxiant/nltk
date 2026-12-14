@@ -2,8 +2,8 @@
 
 use std::sync::OnceLock;
 
-use nltk_infra::error::Result;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::error::Result;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
 
 use super::{TokenizeLimits, TokenizerI, regexp_span_tokenize_with_regex};
 
@@ -20,11 +20,21 @@ pub struct RegexpTokenizer {
 
 impl RegexpTokenizer {
     /// Compile `pattern` with default [`RedosLimits`], `gaps = false`, and `discard_empty = true`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn new(pattern: &str) -> Result<Self> {
         Self::with_options(pattern, false, true, RedosLimits::default())
     }
 
     /// Compile `pattern` with explicit `gaps`, `discard_empty`, and [`RedosLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn with_options(
         pattern: &str,
         gaps: bool,
@@ -308,6 +318,11 @@ impl TokenizerI for WordPunctTokenizer {
 
 // DD:DQ-54 — Provide regexp_tokenize convenience wrapper mirroring nltk.tokenize.regexp_tokenize.
 /// Convenience function that tokenizes `text` using [`RegexpTokenizer`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn regexp_tokenize(
     text: &str,
     pattern: &str,
@@ -320,12 +335,22 @@ pub fn regexp_tokenize(
 
 // DD:DQ-54 — Provide blankline_tokenize convenience wrapper.
 /// Convenience function that tokenizes `text` using [`BlanklineTokenizer`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn blankline_tokenize(text: &str) -> Result<Vec<String>> {
     BlanklineTokenizer::new().tokenize(text)
 }
 
 // DD:DQ-54 — Provide wordpunct_tokenize convenience wrapper.
 /// Convenience function that tokenizes `text` using [`WordPunctTokenizer`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn wordpunct_tokenize(text: &str) -> Result<Vec<String>> {
     WordPunctTokenizer::new().tokenize(text)
 }

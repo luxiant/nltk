@@ -1,9 +1,9 @@
 //! Bottom-up deterministic [`ShiftReduceParser`] and pure state-machine
 //! [`SteppingShiftReduceParser`].
 
-use nltk_core::grammar::{CFG, Production, Symbol};
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::grammar::{CFG, Production, Symbol};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 use crate::parse::api::ParserI;
@@ -85,6 +85,11 @@ impl ShiftReduceParser {
     }
 
     /// Construct a [`ShiftReduceParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { grammar, limits })
@@ -202,6 +207,11 @@ impl SteppingShiftReduceParser {
     }
 
     /// Construct a [`SteppingShiftReduceParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         let mut parser = Self::new(grammar);
@@ -210,6 +220,11 @@ impl SteppingShiftReduceParser {
     }
 
     /// Initialize (or reset) the stepping state for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn initialize(&mut self, tokens: &[&str]) -> Result<()> {
         self.limits.check_token_count(tokens.len())?;
         self.stack.clear();

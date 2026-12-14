@@ -248,43 +248,43 @@ dependencies = [
 ]
 
 [[package]]
-name = "nltk"
+name = "nltk-resf"
 version = "0.1.0"
 dependencies = [
- "nltk-core",
- "nltk-corpus",
- "nltk-infra",
- "nltk-nlp",
- "nltk-parse",
- "nltk-semantics",
- "nltk-text",
+ "nltk-resf-core",
+ "nltk-resf-corpus",
+ "nltk-resf-infra",
+ "nltk-resf-nlp",
+ "nltk-resf-parse",
+ "nltk-resf-semantics",
+ "nltk-resf-text",
 ]
 
 [[package]]
-name = "nltk-cli"
+name = "nltk-resf-cli"
 version = "0.1.0"
 dependencies = [
- "nltk",
+ "nltk-resf",
 ]
 
 [[package]]
-name = "nltk-core"
+name = "nltk-resf-core"
 version = "0.1.0"
 dependencies = [
- "nltk-infra",
+ "nltk-resf-infra",
 ]
 
 [[package]]
-name = "nltk-corpus"
+name = "nltk-resf-corpus"
 version = "0.1.0"
 dependencies = [
- "nltk-core",
- "nltk-infra",
- "nltk-text",
+ "nltk-resf-core",
+ "nltk-resf-infra",
+ "nltk-resf-text",
 ]
 
 [[package]]
-name = "nltk-infra"
+name = "nltk-resf-infra"
 version = "0.1.0"
 dependencies = [
  "regex",
@@ -295,43 +295,43 @@ dependencies = [
 ]
 
 [[package]]
-name = "nltk-nlp"
+name = "nltk-resf-nlp"
 version = "0.1.0"
 dependencies = [
- "nltk-core",
- "nltk-corpus",
- "nltk-infra",
- "nltk-text",
+ "nltk-resf-core",
+ "nltk-resf-corpus",
+ "nltk-resf-infra",
+ "nltk-resf-text",
 ]
 
 [[package]]
-name = "nltk-parse"
+name = "nltk-resf-parse"
 version = "0.1.0"
 dependencies = [
- "nltk-core",
- "nltk-corpus",
- "nltk-infra",
- "nltk-nlp",
- "nltk-text",
+ "nltk-resf-core",
+ "nltk-resf-corpus",
+ "nltk-resf-infra",
+ "nltk-resf-nlp",
+ "nltk-resf-text",
 ]
 
 [[package]]
-name = "nltk-semantics"
+name = "nltk-resf-semantics"
 version = "0.1.0"
 dependencies = [
- "nltk-core",
- "nltk-corpus",
- "nltk-infra",
- "nltk-parse",
- "nltk-text",
+ "nltk-resf-core",
+ "nltk-resf-corpus",
+ "nltk-resf-infra",
+ "nltk-resf-parse",
+ "nltk-resf-text",
 ]
 
 [[package]]
-name = "nltk-text"
+name = "nltk-resf-text"
 version = "0.1.0"
 dependencies = [
- "nltk-core",
- "nltk-infra",
+ "nltk-resf-core",
+ "nltk-resf-infra",
 ]
 
 [[package]]

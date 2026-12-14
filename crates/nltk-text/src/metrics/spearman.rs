@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Default score tie tolerance (`1e-15`) used by [`ranks_from_scores`].
 // DD:DQ-65 — Named default rank_gap matching nltk.metrics.spearman.
@@ -48,6 +48,10 @@ pub fn ranks_from_sequence<T: Ord + Clone>(seq: &[T]) -> BTreeMap<T, usize> {
 
 /// Assign ranks to a pre-sorted `(item, score)` sequence, tying consecutive items
 /// whose score difference is `<= rank_gap`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-60 — Reject non-finite or negative rank_gap and non-finite scores.
 // DD:DQ-65 — Pure-Rust ranks_from_scores matching nltk.metrics.spearman.
 pub fn ranks_from_scores<T: Ord + Clone>(

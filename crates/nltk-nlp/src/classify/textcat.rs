@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use nltk_core::probability::FreqDist;
-use nltk_infra::collections::OrderedMap;
-use nltk_infra::data::{ArchiveLimits, DataFinder, PathPointer};
-use nltk_infra::pathsec::SafeRoot;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
-use nltk_text::tokenize::{NLTKWordTokenizer, TokenizerI};
+use nltk_resf_core::probability::FreqDist;
+use nltk_resf_infra::collections::OrderedMap;
+use nltk_resf_infra::data::{ArchiveLimits, DataFinder, PathPointer};
+use nltk_resf_infra::pathsec::SafeRoot;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_text::tokenize::{NLTKWordTokenizer, TokenizerI};
 
 // DD:DQ-95 — Define overflow-safe out-of-place penalty constant matching upstream TextCat ranking.
 /// Penalty added per missing character trigram in [`TextCat::lang_dists`].
@@ -40,6 +40,10 @@ impl TextCat {
     ///
     /// Within each language profile, trigrams are ranked in deterministic descending frequency
     /// order (tie-broken lexicographically).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_profiles(profiles: BTreeMap<String, FreqDist<String>>) -> Result<Self> {
         if profiles.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -60,6 +64,11 @@ impl TextCat {
     }
 
     /// Construct a [`TextCat`] classifier from pre-ranked language trigram lists (index 0 = most frequent).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_ranked_profiles(profiles: BTreeMap<String, Vec<String>>) -> Result<Self> {
         if profiles.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -92,6 +101,12 @@ impl TextCat {
     /// Preserves upstream first-entry-wins precedence for duplicate ISO 639-3 rows in `table.txt`
     /// and validates every `crubadan_code` against path traversal and control characters prior to
     /// opening `<code>-3grams.txt` (GHSA-j5pw).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Io`], [`NltkError::Serialization`], or [`NltkError::Domain`] if input
+    /// validation, security/resource limits, or processing constraints fail.
     pub fn load(finder: &DataFinder) -> Result<Self> {
         let dir_ptr = match finder.find(CRUBADAN_RESOURCE) {
             Ok(ptr) => ptr,
@@ -154,6 +169,12 @@ impl TextCat {
     }
 
     /// Convenience loader resolving `corpora/crubadan` via [`DataFinder::from_env()`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Io`], [`NltkError::Serialization`], or [`NltkError::Domain`] if input
+    /// validation, security/resource limits, or processing constraints fail.
     pub fn from_env() -> Result<Self> {
         let finder = DataFinder::from_env();
         Self::load(&finder)
@@ -165,6 +186,11 @@ impl TextCat {
     }
 
     /// Remove all Unicode punctuation characters except apostrophes (`'`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn remove_punctuation(&self, text: &str) -> Result<String> {
         let parts = self.punct_regex.split(text)?;
         Ok(parts.concat())
@@ -172,6 +198,11 @@ impl TextCat {
 
     /// Build a character trigram [`FreqDist`] for `text` after stripping punctuation and wrapping
     /// each token with `<` and `>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn profile(&self, text: &str) -> Result<FreqDist<String>> {
         let ordered = self.profile_ordered(text)?;
         let mut fdist = FreqDist::new();
@@ -207,6 +238,11 @@ impl TextCat {
 
     /// Compute the Cavnar & Trenkle out-of-place rank distance between `text` and every loaded
     /// language profile in linear $O(m \cdot |\text{langs}|)$ time (CWE-407).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn lang_dists(&self, text: &str) -> Result<BTreeMap<String, u128>> {
         let ordered = self.profile_ordered(text)?;
         let text_ranks: Vec<(&str, usize)> = ordered
@@ -235,6 +271,11 @@ impl TextCat {
     ///
     /// Returns `Ok(None)` when the text is uninformative (all languages tie) or when two or more
     /// languages tie for the minimum distance.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn guess_language(&self, text: &str) -> Result<Option<String>> {
         let candidates = self.guess_languages(text)?;
         if candidates.len() == 1 {
@@ -248,6 +289,11 @@ impl TextCat {
     ///
     /// Returns an empty `Vec` when `text` is uninformative (every loaded language achieves the
     /// exact same distance).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn guess_languages(&self, text: &str) -> Result<Vec<String>> {
         let distances = self.lang_dists(text)?;
         let Some(&min_dist) = distances.values().min() else {

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::store::WordNetStore;
 use super::{POS_LIST, WordNetPos};

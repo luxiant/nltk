@@ -1,15 +1,15 @@
-//! End-to-end integration tests verifying the top-level `nltk::sem` and `nltk::inference`
-//! facade re-exports, `nltk::sem::logic` continuity, cross-layer parse-to-semantics pipelines,
+//! End-to-end integration tests verifying the top-level `nltk_resf::sem` and `nltk_resf::inference`
+//! facade re-exports, `nltk_resf::sem::logic` continuity, cross-layer parse-to-semantics pipelines,
 //! security bounds, and conditional real-data parity.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use nltk::data::DataFinder;
-use nltk::pathsec::SafeRoot;
-use nltk::redos::{BoundedRegex, RedosLimits};
-use nltk::tree::{Tree, TreeNode};
-use nltk::{
+use nltk_resf::data::DataFinder;
+use nltk_resf::pathsec::SafeRoot;
+use nltk_resf::redos::{BoundedRegex, RedosLimits};
+use nltk_resf::tree::{Tree, TreeNode};
+use nltk_resf::{
     Assignment, CooperStore, DRS, DependencyGraph, DiscourseTester, DrtExpression, DrtGlue,
     FeatureEarleyChartParser, FeatureGrammar, Glue, Model, NltkError, Prover, ResolutionProver,
     TableauProver, Valuation, read_valuation,
@@ -31,12 +31,12 @@ fn real_nltk_data_finder() -> Option<DataFinder> {
 
 #[test]
 fn test_facade_sem_logic_continuity_and_parse_to_model_e2e() {
-    // Existing nltk::sem::logic path remains fully preserved alongside expanded nltk::sem.
+    // Existing nltk_resf::sem::logic path remains fully preserved alongside expanded nltk_resf::sem.
     let logic_expr =
-        nltk::sem::logic::Expression::from_string("all x.(dog(x) -> bark(x))").unwrap();
+        nltk_resf::sem::logic::Expression::from_string("all x.(dog(x) -> bark(x))").unwrap();
     assert_eq!(
         logic_expr,
-        nltk::sem::Expression::from_string("all y.(dog(y) -> bark(y))").unwrap()
+        nltk_resf::sem::Expression::from_string("all y.(dog(y) -> bark(y))").unwrap()
     );
 
     let grammar = FeatureGrammar::from_string(
@@ -55,7 +55,7 @@ TV[SEM=<\X y.X(\x.chase(y,x))>] -> 'chases'
     .unwrap();
     let parser = FeatureEarleyChartParser::new(grammar);
     let interps =
-        nltk::sem::util::interpret_sents_with(&["every girl chases a dog"], &parser, "SEM")
+        nltk_resf::sem::util::interpret_sents_with(&["every girl chases a dog"], &parser, "SEM")
             .unwrap();
     assert_eq!(interps[0].len(), 1);
 
@@ -66,7 +66,7 @@ TV[SEM=<\X y.X(\x.chase(y,x))>] -> 'chases'
     let model = Model::new(dom.clone(), val).unwrap();
     let g = Assignment::empty(dom);
 
-    let evals = nltk::sem::util::evaluate_sents_with(
+    let evals = nltk_resf::sem::util::evaluate_sents_with(
         &["every girl chases a dog"],
         &parser,
         &model,
@@ -74,13 +74,16 @@ TV[SEM=<\X y.X(\x.chase(y,x))>] -> 'chases'
         "SEM",
     )
     .unwrap();
-    assert_eq!(evals[0][0].2, nltk::sem::evaluate::EvalValue::Bool(true));
+    assert_eq!(
+        evals[0][0].2,
+        nltk_resf::sem::evaluate::EvalValue::Bool(true)
+    );
 }
 
 #[test]
 fn test_facade_drt_provers_and_discourse_e2e() {
     let d1 = DRS::new(
-        vec![nltk::sem::Variable::new("x").unwrap()],
+        vec![nltk_resf::sem::Variable::new("x").unwrap()],
         vec![
             DrtExpression::from_string("man(x)").unwrap(),
             DrtExpression::from_string("walks(x)").unwrap(),
@@ -98,7 +101,7 @@ fn test_facade_drt_provers_and_discourse_e2e() {
 
     let tab = TableauProver::new();
     let res = ResolutionProver::new();
-    let goal = nltk::sem::Expression::from_string("exists z.smiles(z)").unwrap();
+    let goal = nltk_resf::sem::Expression::from_string("exists z.smiles(z)").unwrap();
     assert!(tab.prove(Some(&goal), std::slice::from_ref(&fol)).unwrap());
     assert!(res.prove(Some(&goal), std::slice::from_ref(&fol)).unwrap());
 
@@ -118,9 +121,8 @@ VP[SEM=<\x.animal(x)>] -> 'is' 'an' 'animal'
 "#,
     )
     .unwrap();
-    let cmd = Arc::new(nltk::inference::discourse::CfgReadingCommand::from_grammar(
-        disc_grammar,
-    ));
+    let cmd =
+        Arc::new(nltk_resf::inference::discourse::CfgReadingCommand::from_grammar(disc_grammar));
     let mut dt = DiscourseTester::new(
         vec![
             "A dog barks".to_string(),
@@ -147,9 +149,11 @@ VP[SEM=<\x.animal(x)>] -> 'is' 'an' 'animal'
 #[test]
 fn test_facade_cooper_glue_lfg_hole_relextract_and_nonmonotonic_e2e() {
     // CooperStore.
-    let core = nltk::sem::Expression::from_string("chase(z1, z2)").unwrap();
-    let bo1 = nltk::sem::Expression::from_string(r"bo(\P.all x.(girl(x) -> P(x)), z1)").unwrap();
-    let bo2 = nltk::sem::Expression::from_string(r"bo(\P.exists y.(dog(y) & P(y)), z2)").unwrap();
+    let core = nltk_resf::sem::Expression::from_string("chase(z1, z2)").unwrap();
+    let bo1 =
+        nltk_resf::sem::Expression::from_string(r"bo(\P.all x.(girl(x) -> P(x)), z1)").unwrap();
+    let bo2 =
+        nltk_resf::sem::Expression::from_string(r"bo(\P.exists y.(dog(y) & P(y)), z2)").unwrap();
     let mut cs = CooperStore::new(core, vec![bo1, bo2]);
     assert_eq!(cs.s_retrieve().unwrap().len(), 2);
 
@@ -158,7 +162,7 @@ fn test_facade_cooper_glue_lfg_hole_relextract_and_nonmonotonic_e2e() {
         "every\tDT\t2\tSPEC\ngirl\tNN\t3\tSUBJ\nchases\tVB\t0\tROOT\na\tDT\t5\tSPEC\ndog\tNN\t3\tOBJ\n",
     )
     .unwrap();
-    let lfg = nltk::sem::FStructure::read_depgraph(&dg).unwrap();
+    let lfg = nltk_resf::sem::FStructure::read_depgraph(&dg).unwrap();
     assert!(lfg.pretty_format(3).contains("pred 'chases'"));
 
     let semtype = r#"
@@ -180,11 +184,11 @@ VB : (\x y.([],[<word>(x,y)]), (subj -o (obj -o f))) : [subj, obj]
     assert_eq!(drt_glue.depgraph_to_meaning(&dg).unwrap().len(), 2);
 
     // HoleSemantics.
-    let usr = nltk::sem::Expression::from_string(
+    let usr = nltk_resf::sem::Expression::from_string(
         "EXISTS(l2,x,l3) & AND(l3,l1,h1) & LEQ(l,h1) & LEQ(l2,h) & PRED(l1,dog,x) & PRED(l,bark,x) & HOLE(h) & HOLE(h1) & LABEL(l) & LABEL(l1) & LABEL(l2) & LABEL(l3)",
     )
     .unwrap();
-    let hs = nltk::sem::HoleSemantics::new(&usr).unwrap();
+    let hs = nltk_resf::sem::HoleSemantics::new(&usr).unwrap();
     assert_eq!(hs.pluggings().unwrap().len(), 1);
 
     // Relation extraction.
@@ -208,31 +212,31 @@ VB : (\x y.([],[<word>(x,y)]), (subj -o (obj -o f))) : [subj, obj]
         ],
     );
     let pat = BoundedRegex::new(r".*\bin\b", RedosLimits::default()).unwrap();
-    let rels = nltk::sem::relextract::extract_rels(
+    let rels = nltk_resf::sem::relextract::extract_rels(
         "ORG",
         "LOC",
-        nltk::sem::relextract::RelDoc::Tree(&tree),
-        nltk::sem::relextract::RelCorpus::Ieer,
+        nltk_resf::sem::relextract::RelDoc::Tree(&tree),
+        nltk_resf::sem::relextract::RelCorpus::Ieer,
         Some(&pat),
         10,
     )
     .unwrap();
     assert_eq!(rels.len(), 1);
     assert_eq!(
-        nltk::sem::relextract::clause(&rels[0], "IN"),
+        nltk_resf::sem::relextract::clause(&rels[0], "IN"),
         "IN('whyy', 'philadelphia')"
     );
 
     // Nonmonotonic decorators.
     let base_prover: Arc<dyn Prover> = Arc::new(TableauProver::new());
-    let stacked = nltk::inference::ClosedDomainProver::new(Arc::new(
-        nltk::inference::UniqueNamesProver::new(Arc::new(nltk::inference::ClosedWorldProver::new(
-            base_prover,
-        ))),
+    let stacked = nltk_resf::inference::ClosedDomainProver::new(Arc::new(
+        nltk_resf::inference::UniqueNamesProver::new(Arc::new(
+            nltk_resf::inference::ClosedWorldProver::new(base_prover),
+        )),
     ));
-    let p1 = nltk::sem::Expression::from_string("see(Socrates, John)").unwrap();
-    let p2 = nltk::sem::Expression::from_string("see(John, Mary)").unwrap();
-    let goal = nltk::sem::Expression::from_string("-see(Socrates, Mary)").unwrap();
+    let p1 = nltk_resf::sem::Expression::from_string("see(Socrates, John)").unwrap();
+    let p2 = nltk_resf::sem::Expression::from_string("see(John, Mary)").unwrap();
+    let goal = nltk_resf::sem::Expression::from_string("-see(Socrates, Mary)").unwrap();
     assert!(stacked.prove(Some(&goal), &[p1, p2]).unwrap());
 }
 
@@ -243,19 +247,19 @@ fn test_facade_security_bounds_and_path_traversal_blocked() {
     std::fs::create_dir_all(&tmp).unwrap();
     let root = SafeRoot::new(&tmp).unwrap();
     assert!(matches!(
-        nltk::sem::util::read_sents_from_root(&root, "../../etc/passwd"),
+        nltk_resf::sem::util::read_sents_from_root(&root, "../../etc/passwd"),
         Err(NltkError::SecurityViolation { .. })
     ));
     let _ = std::fs::remove_dir_all(&tmp);
 
     // Prover depth bound enforced cleanly as Domain error.
-    let tight = nltk::inference::SemanticsLimits::default()
+    let tight = nltk_resf::inference::SemanticsLimits::default()
         .with_max_prover_depth(20)
         .with_max_prover_steps(500);
     let prover = TableauProver::with_limits(tight).unwrap();
-    let serial = nltk::sem::Expression::from_string("all x.exists y.succ(x, y)").unwrap();
-    let base = nltk::sem::Expression::from_string("succ(a, a)").unwrap();
-    let goal = nltk::sem::Expression::from_string("loop(a)").unwrap();
+    let serial = nltk_resf::sem::Expression::from_string("all x.exists y.succ(x, y)").unwrap();
+    let base = nltk_resf::sem::Expression::from_string("succ(a, a)").unwrap();
+    let goal = nltk_resf::sem::Expression::from_string("loop(a)").unwrap();
     assert!(matches!(
         prover.prove(Some(&goal), &[serial, base]),
         Err(NltkError::Domain {
@@ -271,7 +275,7 @@ fn test_facade_real_nltk_data_conditional_e2e() {
         return;
     };
 
-    let hole_readings = nltk::sem::hole_readings_with_finder(
+    let hole_readings = nltk_resf::sem::hole_readings_with_finder(
         "every girl chases a dog",
         "grammars/sample_grammars/hole.fcfg",
         &finder,
@@ -282,13 +286,13 @@ fn test_facade_real_nltk_data_conditional_e2e() {
     let val = finder
         .load_with(
             "grammars/sample_grammars/valuation1.val",
-            &nltk::sem::ValuationDecoder::default(),
+            &nltk_resf::sem::ValuationDecoder::default(),
         )
         .unwrap();
     let dom = val.domain();
     let model = Model::new(dom.clone(), val).unwrap();
     let assign = Assignment::empty(dom);
-    let evals = nltk::sem::evaluate_sents_with_finder(
+    let evals = nltk_resf::sem::evaluate_sents_with_finder(
         &["John sees Mary", "every boy chases a girl"],
         "grammars/sample_grammars/sem2.fcfg",
         &finder,
@@ -297,6 +301,6 @@ fn test_facade_real_nltk_data_conditional_e2e() {
         "SEM",
     )
     .unwrap();
-    assert_eq!(evals[0][0].2, nltk::sem::EvalValue::Bool(true));
-    assert_eq!(evals[1][0].2, nltk::sem::EvalValue::Bool(true));
+    assert_eq!(evals[0][0].2, nltk_resf::sem::EvalValue::Bool(true));
+    assert_eq!(evals[1][0].2, nltk_resf::sem::EvalValue::Bool(true));
 }

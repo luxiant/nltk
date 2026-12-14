@@ -1,4 +1,32 @@
 //! Standard corpus reader traits, block utilities, and concrete format readers.
+//!
+//! Mirrors Python `nltk.corpus.reader` with stateless, `Send + Sync` readers
+//! ([`PlaintextCorpusReader`], [`TaggedCorpusReader`], [`BracketParseCorpusReader`],
+//! [`ConllCorpusReader`], [`WordNetCorpusReader`], [`FrameNetCorpusReader`],
+//! [`PropBankCorpusReader`], [`VerbNetCorpusReader`]) and deterministic sorted file enumeration.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use std::fs;
+//! use nltk_resf_corpus::reader::{CorpusReader, CorpusRoot, FileIdSpec, WordListCorpusReader};
+//! use nltk_resf_infra::pathsec::SafeRoot;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let dir = std::env::temp_dir().join(format!("nltk_resf_reader_doc_{}", std::process::id()));
+//! let _ = fs::remove_dir_all(&dir);
+//! fs::create_dir_all(&dir).expect("create temp dir");
+//! fs::write(dir.join("sample.txt"), "alpha\nbeta\n").expect("write fixture");
+//!
+//! let root = CorpusRoot::Directory(SafeRoot::new(&dir)?);
+//! let reader = WordListCorpusReader::new(root, FileIdSpec::list(["sample.txt"]))?;
+//! assert_eq!(reader.fileids(), &["sample.txt"]);
+//! assert_eq!(reader.words(None)?, vec!["alpha", "beta"]);
+//!
+//! let _ = fs::remove_dir_all(&dir);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod bracket_parse;

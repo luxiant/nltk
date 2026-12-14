@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::sonority::DEFAULT_MAX_SYLLABLE_TOKEN_LEN;
 use super::{TokenizeLimits, TokenizerI, align_tokens};
@@ -26,12 +26,20 @@ pub struct LegalitySyllableTokenizer {
 impl LegalitySyllableTokenizer {
     /// Construct a [`LegalitySyllableTokenizer`] trained on `source_words` with default English
     /// vowels (`"aeiouy"`) and threshold `0.001`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new<S: AsRef<str>>(source_words: &[S]) -> Result<Self> {
         Self::with_options(source_words, "aeiouy", DEFAULT_LEGAL_FREQUENCY_THRESHOLD)
     }
 
     /// Construct a [`LegalitySyllableTokenizer`] with custom `vowels` and
     /// `legal_frequency_threshold`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_options<S: AsRef<str>>(
         source_words: &[S],
         vowels: &str,

@@ -4,27 +4,27 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::sync::Arc;
 
-use nltk::Tree;
-use nltk::chunk::{ChunkParserI, RegexpParser};
-use nltk::classify::{ClassifierI, FeatureValue, NaiveBayesClassifier};
-use nltk::corpus::reader::{CorpusRoot, FileIdSpec, PlaintextCorpusReader};
-use nltk::data::DataFinder;
-use nltk::downloader::{DownloadConfig, Downloader, InstallStatus, MemoryTransport};
-use nltk::grammar::FeatureGrammar;
-use nltk::inference::{
+use nltk_resf::Tree;
+use nltk_resf::chunk::{ChunkParserI, RegexpParser};
+use nltk_resf::classify::{ClassifierI, FeatureValue, NaiveBayesClassifier};
+use nltk_resf::corpus::reader::{CorpusRoot, FileIdSpec, PlaintextCorpusReader};
+use nltk_resf::data::DataFinder;
+use nltk_resf::downloader::{DownloadConfig, Downloader, InstallStatus, MemoryTransport};
+use nltk_resf::grammar::FeatureGrammar;
+use nltk_resf::inference::{
     CfgReadingCommand, DiscourseTester, Prover, ResolutionProver, TableauProver,
 };
-use nltk::parse::{DependencyGraph, FeatureEarleyChartParser, FeatureParserI};
-use nltk::pathsec::SafeRoot;
-use nltk::probability::FreqDist;
-use nltk::sem::evaluate::{Assignment, Model, Valuation, read_valuation};
-use nltk::sem::logic::Expression;
-use nltk::sem::util::evaluate_sents_with_grammar;
-use nltk::stem::{PorterStemmer, StemmerI};
-use nltk::tag::{DefaultTagger, TaggerI, UnigramTagger};
-use nltk::tgrep::{tgrep_compile, tgrep_positions};
-use nltk::tokenize::{TokenizerI, TreebankWordTokenizer};
-use nltk::translate::Alignment;
+use nltk_resf::parse::{DependencyGraph, FeatureEarleyChartParser, FeatureParserI};
+use nltk_resf::pathsec::SafeRoot;
+use nltk_resf::probability::FreqDist;
+use nltk_resf::sem::evaluate::{Assignment, Model, Valuation, read_valuation};
+use nltk_resf::sem::logic::Expression;
+use nltk_resf::sem::util::evaluate_sents_with_grammar;
+use nltk_resf::stem::{PorterStemmer, StemmerI};
+use nltk_resf::tag::{DefaultTagger, TaggerI, UnigramTagger};
+use nltk_resf::tgrep::{tgrep_compile, tgrep_positions};
+use nltk_resf::tokenize::{TokenizerI, TreebankWordTokenizer};
+use nltk_resf::translate::Alignment;
 
 fn crc32_ieee(data: &[u8]) -> u32 {
     let mut crc: u32 = 0xffff_ffff;
@@ -288,7 +288,7 @@ fn full_layer_0_to_6_pipeline_end_to_end() {
     let stemmer = PorterStemmer::new();
     let stemmed = stemmer.stem("walks").unwrap();
     assert_eq!(stemmed, "walk");
-    assert_eq!(nltk::edit_distance(&stemmed, "walks").unwrap(), 1);
+    assert_eq!(nltk_resf::edit_distance(&stemmed, "walks").unwrap(), 1);
 
     // Layer 1 (nltk-core): frequency distribution + feature grammar + first-order logic.
     let fd = FreqDist::from_iter_checked(tokens.iter().cloned()).unwrap();
@@ -377,7 +377,7 @@ VP[SEM=<\x. walk(x)>] -> 'walks'
     .unwrap();
     assert_eq!(eval_results.len(), 1);
     assert_eq!(eval_results[0].len(), 1);
-    assert_eq!(eval_results[0][0].2, nltk::sem::EvalValue::Bool(true));
+    assert_eq!(eval_results[0][0].2, nltk_resf::sem::EvalValue::Bool(true));
 
     let premise = Expression::from_string("exists x. (dog(x) & walk(x))").unwrap();
     let goal = Expression::from_string("exists x. dog(x)").unwrap();
@@ -413,18 +413,18 @@ VP[SEM=<\x. walk(x)>] -> 'walks'
 fn top_level_facade_preserves_issue_4044_isolation_and_path_continuity() {
     let ref_tags = ["NN", "VB"];
     let test_tags = ["NN", "NN"];
-    assert!((nltk::metrics::accuracy(&ref_tags, &test_tags).unwrap() - 0.5).abs() < 1e-12);
+    assert!((nltk_resf::metrics::accuracy(&ref_tags, &test_tags).unwrap() - 0.5).abs() < 1e-12);
 
     let reference = Alignment::from_pairs(vec![(0, 0), (1, 1)]);
     let hypothesis = Alignment::from_pairs(vec![(0, 0)]);
     let aer =
-        nltk::translate::metrics::alignment_error_rate(&reference, &hypothesis, None).unwrap();
+        nltk_resf::translate::metrics::alignment_error_rate(&reference, &hypothesis, None).unwrap();
     assert!(aer > 0.0 && aer < 1.0);
 
     let dg = DependencyGraph::from_conll("John\tNNP\t2\tSUBJ\nruns\tVBZ\t0\tROOT\n").unwrap();
     assert_eq!(dg.nodes().len(), 3);
 
-    let expr = nltk::sem::logic::Expression::from_string("all x. (P(x) -> P(x))").unwrap();
+    let expr = nltk_resf::sem::logic::Expression::from_string("all x. (P(x) -> P(x))").unwrap();
     assert_eq!(expr.to_string(), "all x.(P(x) -> P(x))");
 }
 
@@ -437,8 +437,8 @@ fn loopback_nltk_download_to_e2e_verifies_install_checksum_and_security() {
     use std::net::TcpListener;
     use std::thread;
 
-    use nltk::NltkError;
-    use nltk::downloader::HttpTransportConfig;
+    use nltk_resf::NltkError;
+    use nltk_resf::downloader::HttpTransportConfig;
 
     let payload = b"loopback punkt data";
     let zip_bytes = build_stored_zip(&[("loop_pkg/data.txt", payload)]);
@@ -512,7 +512,7 @@ fn loopback_nltk_download_to_e2e_verifies_install_checksum_and_security() {
 
     // 1. Default HTTPS-only config rejects plaintext http:// before touching the network.
     let https_only_cfg = DownloadConfig::new().with_index_url(format!("{base_url}/index.xml"));
-    let https_only_err = nltk::download_to(
+    let https_only_err = nltk_resf::download_to(
         "loop_pkg",
         &root,
         &https_only_cfg,
@@ -528,7 +528,7 @@ fn loopback_nltk_download_to_e2e_verifies_install_checksum_and_security() {
         .with_allow_insecure_http(true);
     let http_cfg = HttpTransportConfig::new().with_allow_http(true);
 
-    let installed = nltk::download_to("bundle", &root, &dl_cfg, &http_cfg, false).unwrap();
+    let installed = nltk_resf::download_to("bundle", &root, &dl_cfg, &http_cfg, false).unwrap();
     assert_eq!(installed, vec!["loop_pkg".to_owned()]);
 
     let finder = DataFinder::new(vec![dir.clone()]);
@@ -538,11 +538,11 @@ fn loopback_nltk_download_to_e2e_verifies_install_checksum_and_security() {
     );
 
     // 3. Re-invoking with force=false skips package re-download (only 1 index fetch).
-    let skipped = nltk::download_to("loop_pkg", &root, &dl_cfg, &http_cfg, false).unwrap();
+    let skipped = nltk_resf::download_to("loop_pkg", &root, &dl_cfg, &http_cfg, false).unwrap();
     assert_eq!(skipped, vec!["loop_pkg".to_owned()]);
 
     // 4. Tampered checksum package is rejected with Domain error.
-    let bad_err = nltk::download_to("bad_pkg", &root, &dl_cfg, &http_cfg, true).unwrap_err();
+    let bad_err = nltk_resf::download_to("bad_pkg", &root, &dl_cfg, &http_cfg, true).unwrap_err();
     assert!(matches!(
         bad_err,
         NltkError::Domain {
@@ -553,7 +553,8 @@ fn loopback_nltk_download_to_e2e_verifies_install_checksum_and_security() {
 
     // 5. Response size cap smaller than index triggers Domain error.
     let tiny_cfg = dl_cfg.clone().with_max_download_bytes(16);
-    let cap_err = nltk::download_to("loop_pkg", &root, &tiny_cfg, &http_cfg, false).unwrap_err();
+    let cap_err =
+        nltk_resf::download_to("loop_pkg", &root, &tiny_cfg, &http_cfg, false).unwrap_err();
     assert!(matches!(
         cap_err,
         NltkError::Domain {
@@ -566,7 +567,8 @@ fn loopback_nltk_download_to_e2e_verifies_install_checksum_and_security() {
     let evil_cfg = DownloadConfig::new()
         .with_index_url(format!("{base_url}/evil-redirect"))
         .with_allow_insecure_http(true);
-    let evil_err = nltk::download_to("loop_pkg", &root, &evil_cfg, &http_cfg, false).unwrap_err();
+    let evil_err =
+        nltk_resf::download_to("loop_pkg", &root, &evil_cfg, &http_cfg, false).unwrap_err();
     assert!(matches!(
         evil_err,
         NltkError::Domain {

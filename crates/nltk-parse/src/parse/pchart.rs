@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use nltk_core::grammar::{Nonterminal, PCFG, Symbol};
-use nltk_core::probability::NINF;
-use nltk_core::tree::{ProbabilisticTree, Tree, TreeNode};
-use nltk_infra::{NltkError, Result};
-use nltk_nlp::classify::FiniteF64;
+use nltk_resf_core::grammar::{Nonterminal, PCFG, Symbol};
+use nltk_resf_core::probability::NINF;
+use nltk_resf_core::tree::{ProbabilisticTree, Tree, TreeNode};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_nlp::classify::FiniteF64;
 
 use crate::limits::ParseLimits;
 use crate::parse::api::ProbabilisticParserI;
@@ -563,6 +563,11 @@ impl InsideChartParser {
     }
 
     /// Construct an [`InsideChartParser`] with explicit `beam_size` (`0` = unlimited) and `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(grammar: PCFG, beam_size: usize, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             engine: ProbabilisticChartEngine::new(grammar, QueuePolicy::Inside, beam_size, limits)?,
@@ -570,6 +575,11 @@ impl InsideChartParser {
     }
 
     /// Configure the queue `beam_size` (`0` = unlimited; rejects `> max_beam_size`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_beam_size(mut self, beam_size: usize) -> Result<Self> {
         self.engine = self.engine.with_beam_size(beam_size)?;
         Ok(self)
@@ -620,6 +630,11 @@ impl RandomChartParser {
     }
 
     /// Construct a [`RandomChartParser`] with explicit `seed`, `beam_size`, and `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         grammar: PCFG,
         seed: u64,
@@ -638,6 +653,11 @@ impl RandomChartParser {
     }
 
     /// Configure the queue `beam_size` (`0` = unlimited; rejects `> max_beam_size`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_beam_size(mut self, beam_size: usize) -> Result<Self> {
         self.engine = self.engine.with_beam_size(beam_size)?;
         Ok(self)
@@ -685,6 +705,11 @@ impl UnsortedChartParser {
     }
 
     /// Construct an [`UnsortedChartParser`] with explicit `beam_size` and `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(grammar: PCFG, beam_size: usize, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             engine: ProbabilisticChartEngine::new(
@@ -697,6 +722,11 @@ impl UnsortedChartParser {
     }
 
     /// Configure the queue `beam_size` (`0` = unlimited; rejects `> max_beam_size`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_beam_size(mut self, beam_size: usize) -> Result<Self> {
         self.engine = self.engine.with_beam_size(beam_size)?;
         Ok(self)
@@ -739,6 +769,11 @@ impl LongestChartParser {
     }
 
     /// Construct a [`LongestChartParser`] with explicit `beam_size` and `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(grammar: PCFG, beam_size: usize, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             engine: ProbabilisticChartEngine::new(
@@ -751,6 +786,11 @@ impl LongestChartParser {
     }
 
     /// Configure the queue `beam_size` (`0` = unlimited; rejects `> max_beam_size`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_beam_size(mut self, beam_size: usize) -> Result<Self> {
         self.engine = self.engine.with_beam_size(beam_size)?;
         Ok(self)
@@ -783,11 +823,20 @@ pub struct BeamSearchChartParser {
 
 impl BeamSearchChartParser {
     /// Construct a [`BeamSearchChartParser`] with `beam_size >= 1` and [`ParseLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(grammar: PCFG, beam_size: usize) -> Result<Self> {
         Self::with_limits(grammar, beam_size, ParseLimits::default())
     }
 
     /// Construct a [`BeamSearchChartParser`] with explicit `beam_size >= 1` and `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(grammar: PCFG, beam_size: usize, limits: ParseLimits) -> Result<Self> {
         if beam_size == 0 {
             return Err(NltkError::invalid_argument(

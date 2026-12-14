@@ -1,4 +1,20 @@
-//! Unified error types for the NLTK workspace.
+//! Unified error types for the `nltk-resf` workspace.
+//!
+//! All fallible workspace operations return [`Result`] backed by [`NltkError`], categorizing
+//! security policy rejections with [`SecurityErrorKind`]. External crate error types are
+//! converted at crate boundaries so callers depend only on [`NltkError`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::error::{NltkError, SecurityErrorKind};
+//!
+//! let err = NltkError::security_violation(
+//!     SecurityErrorKind::PathTraversal,
+//!     "parent directory component rejected",
+//! );
+//! assert!(err.to_string().contains("path traversal"));
+//! ```
 
 use std::error::Error;
 use std::fmt;

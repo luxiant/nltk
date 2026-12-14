@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use nltk_core::dependency::DependencyGraph;
-use nltk_core::grammar::FeatureGrammar;
-use nltk_core::logic::Expression;
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
-use nltk_parse::parse::featurechart::{FeatureEarleyChartParser, FeatureParserI};
-use nltk_parse::parse::util::{LoadedParser, load_parser_with_finder};
+use nltk_resf_core::dependency::DependencyGraph;
+use nltk_resf_core::grammar::FeatureGrammar;
+use nltk_resf_core::logic::Expression;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_parse::parse::featurechart::{FeatureEarleyChartParser, FeatureParserI};
+use nltk_resf_parse::parse::util::{LoadedParser, load_parser_with_finder};
 
 use crate::inference::api::{ModelBuilder, Prover};
 use crate::sem::drt::{DrtExpression, resolve_anaphora};
@@ -37,6 +37,11 @@ pub enum Reading {
 
 impl Reading {
     /// Simplify this reading (beta reduction / DRS merge).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn simplify(&self) -> Result<Self> {
         match self {
             Self::Fol(expr) => Ok(Self::Fol(expr.simplify()?)),
@@ -57,17 +62,36 @@ impl fmt::Display for Reading {
 /// Thread-safe strategy translating discourse sentences into semantic readings and FOL formulas.
 pub trait ReadingCommand: Send + Sync {
     /// Parse a single `sentence` into all candidate semantic [`Reading`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn parse_to_readings(&self, sentence: &str) -> Result<Vec<Reading>>;
 
     /// Process a sequence of readings forming one discourse thread (e.g. anaphora resolution).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     fn process_thread(&self, sentence_readings: &[Reading]) -> Result<Vec<Reading>> {
         Ok(sentence_readings.to_vec())
     }
 
     /// Combine a non-empty list of readings into a single combined discourse reading.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn combine_readings(&self, readings: &[Reading]) -> Result<Reading>;
 
     /// Translate a [`Reading`] into a first-order logic [`Expression`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn to_fol(&self, reading: &Reading) -> Result<Expression>;
 }
 
@@ -96,6 +120,11 @@ impl CfgReadingCommand {
     }
 
     /// Load a `.fcfg` grammar (e.g. `"grammars/book_grammars/discourse.fcfg"`) via `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn load_with_finder(finder: &DataFinder, grammar_resource: &str) -> Result<Self> {
         let loaded = load_parser_with_finder(finder, grammar_resource)?;
         match loaded {
@@ -280,12 +309,21 @@ impl DiscourseTester {
     }
 
     /// Append background FOL axioms and recompute readings and threads.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn add_background(&mut self, formulas: Vec<Expression>) -> Result<()> {
         self.background.extend(formulas);
         self.recompute()
     }
 
     /// Parse and return readings for a single ad-hoc `sentence` without mutating discourse state.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn sentence_readings(&self, sentence: &str) -> Result<Vec<Reading>> {
         let mut raw = self.reading_command.parse_to_readings(sentence)?;
         for r in &mut raw {
@@ -296,6 +334,10 @@ impl DiscourseTester {
     }
 
     /// Append a sentence to the discourse and recompute readings and threads.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn add_sentence(&mut self, sentence: impl Into<String>) -> Result<()> {
         self.input.push(sentence.into());
         self.sentences = build_sentence_map(&self.input);
@@ -305,6 +347,11 @@ impl DiscourseTester {
     /// Remove the first matching occurrence of `sentence` from the discourse.
     ///
     /// Returns `Ok(true)` if removed (and recomputed), or `Ok(false)` if not found.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn retract_sentence(&mut self, sentence: &str) -> Result<bool> {
         let Some(pos) = self.input.iter().position(|s| s == sentence) else {
             return Ok(false);
@@ -316,24 +363,43 @@ impl DiscourseTester {
     }
 
     /// Compute and borrow the per-sentence readings map (`sid -> (rid -> Reading)`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn readings(&mut self) -> Result<&BTreeMap<String, BTreeMap<String, Reading>>> {
         self.recompute()?;
         Ok(&self.readings)
     }
 
     /// Compute and borrow all discourse threads (`tid -> Vec<rid>`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn threads(&mut self) -> Result<&BTreeMap<String, Vec<String>>> {
         self.recompute()?;
         Ok(&self.threads)
     }
 
     /// Compute and borrow only consistent discourse threads (`tid -> Vec<rid>`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn filtered_threads(&mut self) -> Result<&BTreeMap<String, Vec<String>>> {
         self.recompute()?;
         Ok(&self.filtered_threads)
     }
 
     /// Expand a thread ID (`"d0"`, ...) into `(reading_id, Reading)` pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn expand_threads(&self, thread_id: &str) -> Result<Vec<(String, Reading)>> {
         let Some(rids) = self.threads.get(thread_id) else {
             return Err(inf_err(format!(
@@ -354,6 +420,11 @@ impl DiscourseTester {
     }
 
     /// Check consistency of every discourse thread, returning `(thread_id, is_consistent)` pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn check_consistency(&mut self) -> Result<Vec<(String, bool)>> {
         self.construct_readings()?;
         self.construct_threads_and_check()
@@ -364,6 +435,11 @@ impl DiscourseTester {
     /// Returns `(thread_id, candidate_reading, is_informative)` triples, where
     /// `is_informative == true` means `candidate_reading` is NOT entailed by the thread plus
     /// background assumptions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn check_informativeness(
         &mut self,
         sentence: &str,
@@ -491,6 +567,11 @@ fn build_sentence_map(input: &[String]) -> BTreeMap<String, String> {
 
 /// Parse a `.fol` text buffer of line-separated first-order formulas, skipping comments (`#`)
 /// and blank lines.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn load_fol(content: &str) -> Result<Vec<Expression>> {
     let mut statements = Vec::new();
     for (linenum, raw_line) in content.lines().enumerate() {

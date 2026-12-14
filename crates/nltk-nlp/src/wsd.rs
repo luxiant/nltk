@@ -1,14 +1,44 @@
 //! Word Sense Disambiguation (WSD) using the classic Lesk (1986) algorithm.
 //!
-//! Provides a stateless 3-tier entry point hierarchy (`lesk_with`, `lesk_with_finder`, `lesk`)
-//! without global WordNet singletons.
+//! Provides a stateless three-tier entry point hierarchy ([`lesk_with`], [`lesk_with_finder`],
+//! [`lesk`]) without global WordNet singletons, preserving Python `nltk.wsd.lesk` overlap
+//! scoring, POS filtering, and first-candidate tie-breaking.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use std::fs;
+//! use nltk_resf_corpus::reader::CorpusRoot;
+//! use nltk_resf_corpus::reader::wordnet::{WordNetCorpusReader, WordNetPos};
+//! use nltk_resf_infra::pathsec::SafeRoot;
+//! use nltk_resf_nlp::wsd::lesk_with;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let dir = std::env::temp_dir().join(format!("nltk_resf_wsd_doc_{}", std::process::id()));
+//! let _ = fs::remove_dir_all(&dir);
+//! fs::create_dir_all(&dir).expect("create temp dir");
+//! fs::write(
+//!     dir.join("data.noun"),
+//!     "00001000 01 n 01 bank 0 000 | financial institution holding money\n\
+//!      00002000 01 n 01 bank 0 000 | sloping river shore\n",
+//! ).expect("write data.noun");
+//! fs::write(dir.join("index.noun"), "bank n 2 0 2 0 00001000 00002000\n").expect("write index.noun");
+//!
+//! let wn = WordNetCorpusReader::new(CorpusRoot::Directory(SafeRoot::new(&dir)?))?;
+//! let sense = lesk_with(&wn, &["deposit", "money", "at", "bank"], "bank", Some(WordNetPos::Noun), None, "eng")?
+//!     .expect("matching synset");
+//! assert!(sense.definition().contains("money"));
+//! let _ = fs::remove_dir_all(&dir);
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::BTreeSet;
 
-use nltk_corpus::loaders::wordnet_with_finder;
-use nltk_corpus::reader::wordnet::{Synset, WordNetCorpusReader, WordNetPos};
-use nltk_infra::Result;
-use nltk_infra::data::DataFinder;
+use nltk_resf_corpus::loaders::wordnet_with_finder;
+use nltk_resf_corpus::reader::wordnet::{Synset, WordNetCorpusReader, WordNetPos};
+use nltk_resf_infra::Result;
+use nltk_resf_infra::data::DataFinder;
 
 // DD:DQ-114 — Implement stateless Tier-1 Lesk WSD matching NLTK first-win tie-breaking and POS filtering.
 /// Disambiguate `ambiguous_word` in `context_sentence` using an explicit [`WordNetCorpusReader`].
@@ -20,6 +50,11 @@ use nltk_infra::data::DataFinder;
 /// - When `pos` is `Some(p)`, candidates are filtered strictly by `ss.pos() == p`.
 /// - Returns `Ok(None)` when no candidate synsets exist.
 /// - On equal overlap counts, returns the **first** candidate synset (matching Python `max()`).
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn lesk_with(
     wn: &WordNetCorpusReader,
     context_sentence: &[&str],
@@ -62,6 +97,11 @@ pub fn lesk_with(
 
 // DD:DQ-114 — Provide Tier-2 Lesk WSD loading WordNet through an explicit DataFinder.
 /// Disambiguate `ambiguous_word` in `context_sentence` by loading WordNet through `finder`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn lesk_with_finder(
     finder: &DataFinder,
     context_sentence: &[&str],
@@ -75,6 +115,11 @@ pub fn lesk_with_finder(
 
 // DD:DQ-114 — Provide Tier-3 Lesk WSD convenience entry point via DataFinder::from_env.
 /// Disambiguate `ambiguous_word` in `context_sentence` using WordNet located via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn lesk(
     context_sentence: &[&str],
     ambiguous_word: &str,

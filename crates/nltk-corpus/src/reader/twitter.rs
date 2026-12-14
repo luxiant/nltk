@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-use nltk_infra::jsontags::{DEFAULT_MAX_JSON_DEPTH, JsonValue, parse_json_str};
-use nltk_infra::{NltkError, Result};
-use nltk_text::tokenize::{TokenizerI, TweetTokenizer};
+use nltk_resf_infra::jsontags::{DEFAULT_MAX_JSON_DEPTH, JsonValue, parse_json_str};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::tokenize::{TokenizerI, TweetTokenizer};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -25,6 +25,11 @@ pub struct TwitterCorpusReader {
 impl TwitterCorpusReader {
     /// Construct a [`TwitterCorpusReader`] with default [`TweetTokenizer`], UTF-8 encoding,
     /// and default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -36,6 +41,11 @@ impl TwitterCorpusReader {
     }
 
     /// Construct a [`TwitterCorpusReader`] with explicit tokenizer, encoding, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -58,6 +68,12 @@ impl TwitterCorpusReader {
     }
 
     /// Parse every non-empty JSON line in `fileids` into a deterministic [`JsonValue`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn docs(&self, fileids: Option<&[&str]>) -> Result<Vec<JsonValue>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let mut docs = Vec::new();
@@ -92,6 +108,12 @@ impl TwitterCorpusReader {
     }
 
     /// Extract the `"text"` string field from each JSON object tweet in `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn strings(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let docs = self.docs(fileids)?;
         let mut out = Vec::new();
@@ -106,6 +128,12 @@ impl TwitterCorpusReader {
     }
 
     /// Tokenize every tweet text string using the configured word tokenizer (default [`TweetTokenizer`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tokenized(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         let texts = self.strings(fileids)?;
         let mut out = Vec::with_capacity(texts.len());

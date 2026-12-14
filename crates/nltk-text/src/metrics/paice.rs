@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Collect the deterministic set of all words appearing as values in `lemmas`.
 // DD:F-3 — Deterministic BTreeSet union of lemma word lists.
@@ -150,6 +150,10 @@ pub struct Paice {
 
 impl Paice {
     /// Compute Paice evaluation statistics from `lemmas` and `stems` groupings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         lemmas: &BTreeMap<String, Vec<String>>,
         stems: &BTreeMap<String, Vec<String>>,

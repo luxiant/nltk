@@ -1,4 +1,21 @@
 //! Bounded regular expression wrapper preventing compile-time and input-size DoS.
+//!
+//! Wraps a linear-time finite-automaton engine behind [`BoundedRegex`] and [`RedosLimits`],
+//! enforcing explicit pattern length, compiled automaton size, DFA cache size, and input byte
+//! caps without exposing external crate types.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let re = BoundedRegex::new(r"\w+", RedosLimits::default())?;
+//! assert!(re.is_match("token")?);
+//! assert_eq!(re.find_all("a b")?, vec![(0, 1), (2, 3)]);
+//! # Ok(())
+//! # }
+//! ```
 
 use regex::RegexBuilder;
 
@@ -62,10 +79,12 @@ pub struct BoundedRegex {
 impl BoundedRegex {
     /// Compile `pattern` under `limits`.
     ///
+    /// # Errors
+    ///
     /// Returns [`NltkError::SecurityViolation`] with
     /// [`SecurityErrorKind::RegexComplexityExceeded`] when `pattern` exceeds
-    /// `limits.max_pattern_len` or `limits.compiled_size_limit`, and [`NltkError::Regex`]
-    /// when `pattern` has invalid syntax.
+    /// `limits.max_pattern_len` or `limits.compiled_size_limit`, or
+    /// [`NltkError::Regex`] when `pattern` has invalid syntax.
     pub fn new(pattern: &str, limits: RedosLimits) -> Result<Self> {
         if pattern.len() > limits.max_pattern_len {
             return Err(NltkError::security_violation(
@@ -122,18 +141,36 @@ impl BoundedRegex {
     }
 
     /// Return `true` if `text` matches anywhere, after enforcing `max_input_len`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::RegexInputTooLarge`] if `text.len()` exceeds
+    /// `self.limits().max_input_len`.
     pub fn is_match(&self, text: &str) -> Result<bool> {
         self.check_input_len(text)?;
         Ok(self.regex.is_match(text))
     }
 
     /// Return the byte range `(start, end)` of the first leftmost match in `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::RegexInputTooLarge`] if `text.len()` exceeds
+    /// `self.limits().max_input_len`.
     pub fn find(&self, text: &str) -> Result<Option<(usize, usize)>> {
         self.check_input_len(text)?;
         Ok(self.regex.find(text).map(|m| (m.start(), m.end())))
     }
 
     /// Return byte ranges `(start, end)` of all non-overlapping matches in `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::RegexInputTooLarge`] if `text.len()` exceeds
+    /// `self.limits().max_input_len`.
     pub fn find_all(&self, text: &str) -> Result<Vec<(usize, usize)>> {
         self.check_input_len(text)?;
         Ok(self
@@ -144,6 +181,12 @@ impl BoundedRegex {
     }
 
     /// Split `text` by all non-overlapping matches of this regular expression.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::RegexInputTooLarge`] if `text.len()` exceeds
+    /// `self.limits().max_input_len`.
     pub fn split<'a>(&self, text: &'a str) -> Result<Vec<&'a str>> {
         self.check_input_len(text)?;
         Ok(self.regex.split(text).collect())
@@ -151,6 +194,12 @@ impl BoundedRegex {
 
     // DD:DQ-13 — Expose bounded capture-group extraction without leaking regex::Captures.
     /// Return the matched slice for capture `group` (1-indexed) of the first match in `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::RegexInputTooLarge`] if `text.len()` exceeds
+    /// `self.limits().max_input_len`.
     pub fn capture_group<'a>(&self, text: &'a str, group: usize) -> Result<Option<&'a str>> {
         self.check_input_len(text)?;
         Ok(self

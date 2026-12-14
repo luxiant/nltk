@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::lm::LanguageModel;
@@ -49,6 +49,10 @@ impl Default for MapLanguageModel {
 
 impl MapLanguageModel {
     /// Create a [`MapLanguageModel`] with `default_log_prob` fallback for unseen phrases.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(default_log_prob: f64) -> Result<Self> {
         if !default_log_prob.is_finite() {
             return Err(NltkError::invalid_argument(
@@ -63,6 +67,10 @@ impl MapLanguageModel {
     }
 
     /// Insert a log probability entry for `phrase`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn insert(&mut self, phrase: Vec<String>, log_prob: f64) -> Result<()> {
         if !log_prob.is_finite() {
             return Err(NltkError::invalid_argument(
@@ -93,7 +101,7 @@ impl PhraseLanguageModel for MapLanguageModel {
     }
 }
 
-/// Adapter exposing any `nltk_nlp::lm::LanguageModel` as a [`PhraseLanguageModel`].
+/// Adapter exposing any `nltk_resf_nlp::lm::LanguageModel` as a [`PhraseLanguageModel`].
 #[derive(Debug, Clone)]
 pub struct NgramPhraseLanguageModel<M: LanguageModel> {
     lm: M,
@@ -102,6 +110,10 @@ pub struct NgramPhraseLanguageModel<M: LanguageModel> {
 
 impl<M: LanguageModel> NgramPhraseLanguageModel<M> {
     /// Wrap an n-gram [`LanguageModel`] with a finite natural-log floor for zero-probability tokens.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(lm: M, floor_log_prob: f64) -> Result<Self> {
         if !floor_log_prob.is_finite() {
             return Err(NltkError::invalid_argument(
@@ -218,6 +230,11 @@ impl StackDecoderConfig {
     }
 
     /// Validate all configuration parameters and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn validate(&self) -> Result<()> {
         self.limits.validate()?;
         if !self.word_penalty.is_finite() {
@@ -356,6 +373,10 @@ pub struct StackDecoder {
 
 impl StackDecoder {
     /// Construct a [`StackDecoder`] with default [`StackDecoderConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         phrase_table: PhraseTable,
         language_model: Arc<dyn PhraseLanguageModel>,
@@ -364,6 +385,11 @@ impl StackDecoder {
     }
 
     /// Construct a [`StackDecoder`] with an explicit [`StackDecoderConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_config(
         phrase_table: PhraseTable,
         language_model: Arc<dyn PhraseLanguageModel>,
@@ -392,6 +418,10 @@ impl StackDecoder {
     /// Translate `src_sentence` into a target token sequence.
     ///
     /// Returns an empty `Vec` if no complete coverage exists in the phrase table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn translate(&self, src_sentence: &[&str]) -> Result<Vec<String>> {
         let sentence_len = src_sentence.len();
         if sentence_len > self.config.limits.max_alignment_sent_len {

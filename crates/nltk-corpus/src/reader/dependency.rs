@@ -1,7 +1,7 @@
 //! CoNLL dependency treebank corpus reader (`DependencyCorpusReader`).
 
-use nltk_core::dependency::DependencyGraph;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::dependency::DependencyGraph;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -20,6 +20,11 @@ pub struct DependencyCorpusReader {
 
 impl DependencyCorpusReader {
     /// Construct a [`DependencyCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -30,6 +35,11 @@ impl DependencyCorpusReader {
     }
 
     /// Construct a [`DependencyCorpusReader`] with explicit encoding and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -59,6 +69,11 @@ impl DependencyCorpusReader {
     }
 
     /// Return POS-tagged sentences `(word, pos)` extracted from 3-, 4-, or 10-column dependency rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<(String, String)>>> {
         let blocks = self.read_sentence_blocks(fileids)?;
         let mut out = Vec::with_capacity(blocks.len());
@@ -92,6 +107,11 @@ impl DependencyCorpusReader {
     }
 
     /// Return flat POS-tagged words across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<(String, String)>> {
         let mut out = Vec::new();
         for sent in self.tagged_sents(fileids)? {
@@ -101,6 +121,11 @@ impl DependencyCorpusReader {
     }
 
     /// Return untagged sentences across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         Ok(self
             .tagged_sents(fileids)?
@@ -110,6 +135,11 @@ impl DependencyCorpusReader {
     }
 
     /// Return flat untagged words across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for sent in self.sents(fileids)? {
@@ -119,11 +149,21 @@ impl DependencyCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words_view(&self, fileids: Option<&[&str]>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(fileids)?))
     }
 
     /// Parse every sentence into a cycle-safe [`DependencyGraph`] under `limits.depgraph_config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parsed_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<DependencyGraph>> {
         let blocks = self.read_sentence_blocks(fileids)?;
         let cfg = &self.base.limits().depgraph_config;

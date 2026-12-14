@@ -1,5 +1,21 @@
-//! Stateless sentiment analysis: rule-based VADER (`vader`), feature/negation utilities (`util`),
-//! and classifier-backed [`SentimentAnalyzer`].
+//! Stateless sentiment analysis: rule-based VADER ([`vader`]), feature and negation
+//! utilities ([`util`]), and classifier-backed [`SentimentAnalyzer`].
+//!
+//! Mirrors Python `nltk.sentiment` without global lexicon state, pickle persistence, or stdout
+//! side effects.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::sentiment::mark_negation;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let marked = mark_negation(&["I", "do", "not", "like", "rain", "."], false)?;
+//! assert_eq!(marked[3], "like_NEG");
+//! assert_eq!(marked[5], ".");
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod sentiment_analyzer;
 pub mod util;

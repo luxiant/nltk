@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::ccg::api::CcgCategory;
 
@@ -127,6 +127,11 @@ impl CcgRuleKind {
     }
 
     /// Return `true` if `left` and `right` satisfy this rule's applicability conditions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn can_combine(
         &self,
         left: &CcgCategory,
@@ -138,6 +143,11 @@ impl CcgRuleKind {
 
     /// Apply this combinator to `(left, right)`, returning resulting categories while enforcing
     /// `max_depth`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn combine(
         &self,
         left: &CcgCategory,

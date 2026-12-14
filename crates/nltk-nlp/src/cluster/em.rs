@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::api::{ClusterI, VectorSpaceConfig, VectorSpaceModel, validate_finite_slice};
 
@@ -188,6 +188,11 @@ pub struct EMClusterer {
 
 impl EMClusterer {
     /// Create a new [`EMClusterer`] from `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(config: EmConfig) -> Result<Self> {
         config.validate()?;
         let vector_space = VectorSpaceModel::new(config.vector_space)?;

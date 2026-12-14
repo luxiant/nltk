@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use nltk_core::dependency::{DependencyGraph, DependencyNode};
-use nltk_core::logic::{Expression, Variable};
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::dependency::{DependencyGraph, DependencyNode};
+use nltk_resf_core::logic::{Expression, Variable};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::inference::api::Prover;
 use crate::inference::tableau::TableauProver;
@@ -61,6 +61,11 @@ impl GlueFormula {
     }
 
     /// Parse `meaning` (FOL) and `glue` (linear logic) from strings with optional `indices`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_strings(
         meaning: &str,
         glue: &str,
@@ -76,6 +81,11 @@ impl GlueFormula {
     }
 
     /// Apply this [`GlueFormula`] to `arg` via linear modus ponens and lambda application.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn applyto(&self, arg: &Self) -> Result<Self> {
         if !self.indices.is_disjoint(&arg.indices) {
             return Err(sem_err(format!(
@@ -102,6 +112,10 @@ impl GlueFormula {
     }
 
     /// Abstract `other` (which must have an atomic variable meaning) out of `self`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn lambda_abstract(&self, other: &Self) -> Result<Self> {
         let Some(var) = other.meaning.as_variable() else {
             return Err(sem_err(format!(
@@ -120,6 +134,11 @@ impl GlueFormula {
     }
 
     /// Compile this formula into linear premises using Iddo Lev's compilation algorithm.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn compile(&self, counter: &mut usize) -> Result<Vec<Self>> {
         let simp_glue = self.glue.simplify(None)?;
         let (compiled_glue, new_entries) = simp_glue.compile_pos(counter)?;
@@ -138,6 +157,11 @@ impl GlueFormula {
     }
 
     /// Simplify both the FOL meaning term and the linear logic glue term.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn simplify(&self) -> Result<Self> {
         Ok(Self {
             meaning: self.meaning.simplify()?,
@@ -188,6 +212,11 @@ impl DrtGlueFormula {
     }
 
     /// Parse `meaning` (DRT) and `glue` (linear logic) from strings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_strings(
         meaning: &str,
         glue: &str,
@@ -203,6 +232,11 @@ impl DrtGlueFormula {
     }
 
     /// Apply this [`DrtGlueFormula`] to `arg`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn applyto(&self, arg: &Self) -> Result<Self> {
         if !self.indices.is_disjoint(&arg.indices) {
             return Err(sem_err(format!(
@@ -229,6 +263,11 @@ impl DrtGlueFormula {
     }
 
     /// Compile this DRT Glue formula into linear premises.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn compile(&self, counter: &mut usize) -> Result<Vec<Self>> {
         let simp_glue = self.glue.simplify(None)?;
         let (compiled_glue, new_entries) = simp_glue.compile_pos(counter)?;
@@ -251,6 +290,11 @@ impl DrtGlueFormula {
     }
 
     /// Simplify both the DRT meaning term and the linear logic glue term.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn simplify(&self) -> Result<Self> {
         Ok(Self {
             meaning: self.meaning.simplify()?,
@@ -284,6 +328,10 @@ pub struct GlueDict {
 
 impl GlueDict {
     /// Parse a `.semtype` lexicon string into a [`GlueDict`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_string(contents: &str) -> Result<Self> {
         let mut dict = Self::default();
         for (line_idx, raw_line) in contents.lines().enumerate() {
@@ -418,12 +466,21 @@ impl GlueDict {
     }
 
     /// Load a `.semtype` resource through an explicit [`DataFinder`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn load_with_finder(finder: &DataFinder, resource: &str) -> Result<Self> {
         let contents = finder.load_text(resource)?;
         Self::from_string(&contents)
     }
 
     /// Load a `.semtype` resource via [`DataFinder::from_env`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn load(resource: &str) -> Result<Self> {
         let finder = DataFinder::from_env();
         Self::load_with_finder(&finder, resource)
@@ -445,6 +502,11 @@ impl GlueDict {
     }
 
     /// Convert a [`DependencyGraph`] into a list of FOL [`GlueFormula`] entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_glueformula_list(&self, depgraph: &DependencyGraph) -> Result<Vec<GlueFormula>> {
         let mut graph = depgraph.clone();
         let root_addr = resolve_depgraph_root(&graph)?;
@@ -454,6 +516,11 @@ impl GlueDict {
     }
 
     /// Convert a [`DependencyGraph`] into a list of DRT [`DrtGlueFormula`] entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_drt_glueformula_list(
         &self,
         depgraph: &DependencyGraph,
@@ -835,11 +902,21 @@ impl Glue {
     }
 
     /// Create a [`Glue`] driver by parsing a `.semtype` string.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_semtype_str(semtype_contents: &str) -> Result<Self> {
         Ok(Self::new(GlueDict::from_string(semtype_contents)?))
     }
 
     /// Load a [`Glue`] driver from a `.semtype` resource via an explicit [`DataFinder`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn load_with_finder(finder: &DataFinder, semtype_resource: &str) -> Result<Self> {
         Ok(Self::new(GlueDict::load_with_finder(
             finder,
@@ -861,6 +938,11 @@ impl Glue {
     }
 
     /// Configure explicit [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(mut self, limits: SemanticsLimits) -> Result<Self> {
         limits.validate()?;
         self.limits = limits;
@@ -878,11 +960,20 @@ impl Glue {
     }
 
     /// Extract uncompiled [`GlueFormula`] entries from a [`DependencyGraph`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn depgraph_to_glue(&self, depgraph: &DependencyGraph) -> Result<Vec<GlueFormula>> {
         self.glue_dict.to_glueformula_list(depgraph)
     }
 
     /// Compile a [`GlueFormula`] list into indexed linear logic premises.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn gfl_to_compiled(&self, gfl: &[GlueFormula]) -> Result<Vec<GlueFormula>> {
         let mut counter = 0usize;
         let mut out = Vec::new();
@@ -900,6 +991,11 @@ impl Glue {
     }
 
     /// Derive all complete FOL readings from a compiled Glue `agenda`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn get_readings(&self, mut agenda: Vec<GlueFormula>) -> Result<Vec<Expression>> {
         self.limits.validate()?;
         let agenda_length = agenda.len();
@@ -986,6 +1082,11 @@ impl Glue {
     }
 
     /// Derive FOL readings directly from a [`DependencyGraph`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn depgraph_to_meaning(&self, depgraph: &DependencyGraph) -> Result<Vec<Expression>> {
         let gfl = self.depgraph_to_glue(depgraph)?;
         let compiled = self.gfl_to_compiled(&gfl)?;
@@ -993,6 +1094,11 @@ impl Glue {
     }
 
     /// Derive FOL readings for `sentence` using a caller-supplied dependency parser closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse_to_meaning_with<F>(
         &self,
         sentence: &[&str],
@@ -1066,11 +1172,21 @@ impl DrtGlue {
     }
 
     /// Create a [`DrtGlue`] driver by parsing a `.semtype` string.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_semtype_str(semtype_contents: &str) -> Result<Self> {
         Ok(Self::new(GlueDict::from_string(semtype_contents)?))
     }
 
     /// Load a [`DrtGlue`] driver from a `.semtype` resource via an explicit [`DataFinder`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn load_with_finder(finder: &DataFinder, semtype_resource: &str) -> Result<Self> {
         Ok(Self::new(GlueDict::load_with_finder(
             finder,
@@ -1091,6 +1207,11 @@ impl DrtGlue {
     }
 
     /// Configure explicit [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(mut self, limits: SemanticsLimits) -> Result<Self> {
         limits.validate()?;
         self.limits = limits;
@@ -1103,11 +1224,20 @@ impl DrtGlue {
     }
 
     /// Extract uncompiled [`DrtGlueFormula`] entries from a [`DependencyGraph`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn depgraph_to_glue(&self, depgraph: &DependencyGraph) -> Result<Vec<DrtGlueFormula>> {
         self.glue_dict.to_drt_glueformula_list(depgraph)
     }
 
     /// Compile a [`DrtGlueFormula`] list into indexed linear logic premises.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn gfl_to_compiled(&self, gfl: &[DrtGlueFormula]) -> Result<Vec<DrtGlueFormula>> {
         let mut counter = 0usize;
         let mut out = Vec::new();
@@ -1125,6 +1255,11 @@ impl DrtGlue {
     }
 
     /// Derive all complete DRT readings from a compiled `agenda`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn get_readings(&self, mut agenda: Vec<DrtGlueFormula>) -> Result<Vec<DrtExpression>> {
         self.limits.validate()?;
         let agenda_length = agenda.len();
@@ -1211,6 +1346,11 @@ impl DrtGlue {
     }
 
     /// Derive DRT readings directly from a [`DependencyGraph`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn depgraph_to_meaning(&self, depgraph: &DependencyGraph) -> Result<Vec<DrtExpression>> {
         let gfl = self.depgraph_to_glue(depgraph)?;
         let compiled = self.gfl_to_compiled(&gfl)?;
@@ -1218,6 +1358,11 @@ impl DrtGlue {
     }
 
     /// Derive DRT readings for `sentence` using a caller-supplied dependency parser closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse_to_meaning_with<F>(
         &self,
         sentence: &[&str],

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::DEFAULT_MAX_TAG_SENTENCE_LEN;
 
@@ -75,6 +75,10 @@ impl Feature {
     ///
     /// Positions are deduplicated and sorted ascending. Returns [`NltkError::InvalidArgument`]
     /// if `positions` is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(kind: FeatureKind, positions: Vec<isize>) -> Result<Self> {
         if positions.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -95,6 +99,10 @@ impl Feature {
     ///
     /// Returns [`NltkError::InvalidArgument`] when `start > end` or the span exceeds
     /// [`DEFAULT_MAX_TAG_SENTENCE_LEN`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn range(kind: FeatureKind, start: isize, end: isize) -> Result<Self> {
         if start > end {
             return Err(NltkError::invalid_argument(
@@ -127,21 +135,37 @@ impl Feature {
     }
 
     /// Convenience constructor for a [`FeatureKind::Word`] feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn word(positions: Vec<isize>) -> Result<Self> {
         Self::new(FeatureKind::Word, positions)
     }
 
     /// Convenience constructor for a [`FeatureKind::Pos`] feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn pos(positions: Vec<isize>) -> Result<Self> {
         Self::new(FeatureKind::Pos, positions)
     }
 
     /// Convenience constructor for a contiguous [`FeatureKind::Word`] range `[start, end]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn word_range(start: isize, end: isize) -> Result<Self> {
         Self::range(FeatureKind::Word, start, end)
     }
 
     /// Convenience constructor for a contiguous [`FeatureKind::Pos`] range `[start, end]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn pos_range(start: isize, end: isize) -> Result<Self> {
         Self::range(FeatureKind::Pos, start, end)
     }
@@ -160,6 +184,11 @@ impl Feature {
     ///
     /// Matches NLTK's `Feature.expand(starts, winlens, excludezero=...)`. Rejects non-positive
     /// (`0`) window lengths with [`NltkError::InvalidArgument`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn expand(
         kind: FeatureKind,
         starts: &[isize],

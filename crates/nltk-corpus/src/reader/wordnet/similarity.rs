@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::ic::WordNetIc;
 use super::store::WordNetStore;
@@ -229,6 +229,10 @@ fn tax_node_name(store: &WordNetStore, node: TaxNode) -> &str {
 
 // DD:DQ-86 — Compute WordNet information content with explicit validation against missing POS and zero root count.
 /// Compute `-ln(count(synset) / count(root))`, returning [`WORDNET_INF`] when `count(synset) == 0.0`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn information_content(synset: &Synset, ic: &WordNetIc) -> Result<f64> {
     let pos = if synset.pos() == WordNetPos::AdjectiveSatellite {
         WordNetPos::Adjective

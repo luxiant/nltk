@@ -1,10 +1,31 @@
 //! Deterministic frequency distributions, statistical probability estimators,
 //! and base-2 logarithmic information utilities.
+//!
+//! Mirrors Python `nltk.probability` ([`FreqDist`], [`ConditionalFreqDist`], [`ProbDistI`],
+//! [`MLEProbDist`], [`LidstoneProbDist`], [`LaplaceProbDist`], [`SimpleGoodTuringProbDist`],
+//! [`KneserNeyProbDist`]), replacing `dict`-based iteration with `BTreeMap` for reproducible
+//! tie-breaking and validating finite floating-point arguments with [`NltkError::InvalidArgument`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::probability::{FreqDist, MLEProbDist, ProbDistI};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let fd = FreqDist::from_iter_checked(["dog", "cat", "dog", "dog"])?;
+//! assert_eq!(fd.n(), 4);
+//! assert_eq!(fd.b(), 2);
+//!
+//! let mle = MLEProbDist::new(fd);
+//! assert!((mle.prob(&"dog") - 0.75).abs() < 1e-12);
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-32 — Match NLTK base-2 log-probability floor constant (-1e300).
 /// Base-2 log-probability sentinel representing zero probability without returning `-inf`.
@@ -46,6 +67,11 @@ fn validate_unit_quantile(u: f64) -> Result<f64> {
 
 // DD:DQ-32 — Implement numerically stable base-2 log-space addition matching NLTK.
 /// Return $\log_2(2^{\text{logx}} + 2^{\text{logy}})$ without overflow or underflow.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn add_logs(logx: f64, logy: f64) -> Result<f64> {
     validate_finite("logx", logx)?;
     validate_finite("logy", logy)?;
@@ -65,6 +91,11 @@ pub fn add_logs(logx: f64, logy: f64) -> Result<f64> {
 
 // DD:DQ-32 — Sum a slice of base-2 log probabilities, returning NINF for empty slices.
 /// Return the base-2 log of the sum of `2.0.powf(x)` across `logs`, or [`NINF`] if empty.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn sum_logs(logs: &[f64]) -> Result<f64> {
     let Some((&first, rest)) = logs.split_first() else {
         return Ok(NINF);
@@ -79,6 +110,11 @@ pub fn sum_logs(logs: &[f64]) -> Result<f64> {
 // DD:DQ-29 — Validate probability values before computing information-theoretic metrics.
 // DD:DQ-32 — Compute base-2 Shannon entropy in bits with 0 * log2(0) == 0.
 /// Compute the base-2 Shannon entropy (in bits) of a probability distribution.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn entropy<T: Ord, D: ProbDistI<T> + ?Sized>(pdist: &D) -> Result<f64> {
     let mut total = 0.0_f64;
     for sample in pdist.samples() {
@@ -102,6 +138,10 @@ pub fn entropy<T: Ord, D: ProbDistI<T> + ?Sized>(pdist: &D) -> Result<f64> {
 
 // DD:DQ-32 — Compute base-2 cross-entropy / log-likelihood over observed actual distribution support.
 /// Compute the base-2 log-likelihood of `test_pdist` weighted by `actual_pdist`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn log_likelihood<T: Ord, D1: ProbDistI<T> + ?Sized, D2: ProbDistI<T> + ?Sized>(
     test_pdist: &D1,
     actual_pdist: &D2,
@@ -155,6 +195,11 @@ impl<T: Ord + Clone> FreqDist<T> {
     }
 
     /// Build a frequency distribution from an iterator of observed samples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_iter_checked<I>(samples: I) -> Result<Self>
     where
         I: IntoIterator<Item = T>,
@@ -168,6 +213,11 @@ impl<T: Ord + Clone> FreqDist<T> {
     ///
     /// Zero-count entries are ignored; duplicate keys have their counts summed using checked
     /// arithmetic.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_counts<I>(pairs: I) -> Result<Self>
     where
         I: IntoIterator<Item = (T, u64)>,
@@ -182,11 +232,20 @@ impl<T: Ord + Clone> FreqDist<T> {
     }
 
     /// Increment the count for `sample` by `1`, returning the updated count.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn increment(&mut self, sample: T) -> Result<u64> {
         self.increment_by(sample, 1)
     }
 
     /// Increment the count for `sample` by `count`, returning the updated count.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn increment_by(&mut self, sample: T, count: u64) -> Result<u64> {
         if count == 0 {
             return Ok(self.count(&sample));
@@ -204,6 +263,11 @@ impl<T: Ord + Clone> FreqDist<T> {
     }
 
     /// Record all samples from an iterator into this distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn update<I>(&mut self, samples: I) -> Result<()>
     where
         I: IntoIterator<Item = T>,
@@ -215,6 +279,11 @@ impl<T: Ord + Clone> FreqDist<T> {
     }
 
     /// Add all counts from `other` into `self` with overflow validation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn update_counts(&mut self, other: &Self) -> Result<()> {
         let mut next = self.clone();
         for (sample, &count) in &other.counts {
@@ -329,6 +398,10 @@ impl<T: Ord + Clone> FreqDist<T> {
     ///
     /// When `bins` is `Some(b)`, `b` must be at least [`Self::b`], and `r_nr[0]` is set to
     /// `b - self.b()`. When `bins` is `None`, `r_nr[0]` is `0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn r_nr(&self, bins: Option<usize>) -> Result<BTreeMap<u64, usize>> {
         let unseen = match bins {
             Some(b) if b < self.b() => {
@@ -352,12 +425,22 @@ impl<T: Ord + Clone> FreqDist<T> {
     }
 
     /// Return the number of sample types that occurred `r` times (`Nr(r)`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn nr(&self, r: u64, bins: Option<usize>) -> Result<usize> {
         let map = self.r_nr(bins)?;
         Ok(map.get(&r).copied().unwrap_or(0))
     }
 
     /// Return a new distribution containing the sum of counts from `self` and `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn add(&self, other: &Self) -> Result<Self> {
         let mut result = self.clone();
         result.update_counts(other)?;
@@ -393,6 +476,11 @@ impl<T: Ord + Clone> FreqDist<T> {
     }
 
     /// Return the multiset union (maximum count across both distributions for every key).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn union(&self, other: &Self) -> Result<Self> {
         let mut result = Self::new();
         for (sample, &count) in &self.counts {
@@ -510,6 +598,11 @@ impl<C: Ord + Clone, T: Ord + Clone> ConditionalFreqDist<C, T> {
     }
 
     /// Construct a conditional frequency distribution from `(condition, sample)` pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_pairs<I>(pairs: I) -> Result<Self>
     where
         I: IntoIterator<Item = (C, T)>,
@@ -552,11 +645,19 @@ impl<C: Ord + Clone, T: Ord + Clone> ConditionalFreqDist<C, T> {
     }
 
     /// Increment `(condition, sample)` by `1`, creating the condition entry if needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn increment(&mut self, condition: C, sample: T) -> Result<u64> {
         self.increment_by(condition, sample, 1)
     }
 
     /// Increment `(condition, sample)` by `count`, creating the condition entry if needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn increment_by(&mut self, condition: C, sample: T, count: u64) -> Result<u64> {
         self.conditions
             .entry(condition)
@@ -565,6 +666,11 @@ impl<C: Ord + Clone, T: Ord + Clone> ConditionalFreqDist<C, T> {
     }
 
     /// Return the total number of outcomes recorded across all conditions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn n(&self) -> Result<u64> {
         let mut total = 0u64;
         for fdist in self.conditions.values() {
@@ -579,6 +685,11 @@ impl<C: Ord + Clone, T: Ord + Clone> ConditionalFreqDist<C, T> {
     }
 
     /// Return the sum of two conditional frequency distributions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn add(&self, other: &Self) -> Result<Self> {
         let mut result = self.clone();
         for (cond, rhs) in &other.conditions {
@@ -604,6 +715,11 @@ impl<C: Ord + Clone, T: Ord + Clone> ConditionalFreqDist<C, T> {
     }
 
     /// Return the element-wise union (maximum count) of two conditional frequency distributions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn union(&self, other: &Self) -> Result<Self> {
         let mut result = Self::new();
         for (cond, lhs) in &self.conditions {
@@ -775,6 +891,11 @@ pub trait ProbDistI<T: Ord>: Send + Sync {
     ///
     /// Rejects non-finite or out-of-range quantiles with [`NltkError::InvalidArgument`] and
     /// returns `Ok(None)` only when the distribution has no support samples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     fn sample_at(&self, u: f64) -> Result<Option<&T>> {
         let quantile = validate_unit_quantile(u)?;
         let samples = self.samples();
@@ -820,6 +941,11 @@ pub struct ConditionalProbDist<C: Ord + Clone, T: Ord + Clone, D: ProbDistI<T>> 
 
 impl<C: Ord + Clone, T: Ord + Clone, D: ProbDistI<T>> ConditionalProbDist<C, T, D> {
     /// Build a [`ConditionalProbDist`] by applying `factory` to each condition's [`FreqDist`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new<F>(cfdist: &ConditionalFreqDist<C, T>, mut factory: F) -> Result<Self>
     where
         F: FnMut(&FreqDist<T>) -> Result<D>,
@@ -931,6 +1057,11 @@ impl<T: Ord + Clone> DictionaryProbDist<T> {
     /// When `log` is `true`, values are interpreted as base-2 log-probabilities. When
     /// `normalize` is `true`, the distribution is scaled to sum to `1.0` (or uniform when
     /// all masses are zero / `<= NINF`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(mut prob_dict: BTreeMap<T, f64>, log: bool, normalize: bool) -> Result<Self> {
         for &value in prob_dict.values() {
             validate_finite("prob_dict", value)?;
@@ -1027,6 +1158,10 @@ pub struct UniformProbDist<T: Ord + Clone> {
 
 impl<T: Ord + Clone> UniformProbDist<T> {
     /// Construct a uniform probability distribution over `samples`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new<I>(samples: I) -> Result<Self>
     where
         I: IntoIterator<Item = T>,
@@ -1106,6 +1241,11 @@ pub struct LidstoneProbDist<T: Ord + Clone> {
 
 impl<T: Ord + Clone> LidstoneProbDist<T> {
     /// Construct a [`LidstoneProbDist`] with additive smoothing `gamma` and optional `bins`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(freqdist: FreqDist<T>, gamma: f64, bins: Option<usize>) -> Result<Self> {
         validate_finite("gamma", gamma)?;
         if gamma < 0.0 {
@@ -1195,6 +1335,11 @@ pub struct LaplaceProbDist<T: Ord + Clone> {
 
 impl<T: Ord + Clone> LaplaceProbDist<T> {
     /// Construct a [`LaplaceProbDist`] from `freqdist` and optional `bins`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(freqdist: FreqDist<T>, bins: Option<usize>) -> Result<Self> {
         Ok(Self {
             inner: LidstoneProbDist::new(freqdist, 1.0, bins)?,
@@ -1234,6 +1379,11 @@ pub struct ELEProbDist<T: Ord + Clone> {
 
 impl<T: Ord + Clone> ELEProbDist<T> {
     /// Construct an [`ELEProbDist`] from `freqdist` and optional `bins`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(freqdist: FreqDist<T>, bins: Option<usize>) -> Result<Self> {
         Ok(Self {
             inner: LidstoneProbDist::new(freqdist, 0.5, bins)?,
@@ -1279,6 +1429,10 @@ impl<T: Ord + Clone> WittenBellProbDist<T> {
     ///
     /// Rejects `bins < freqdist.b()`. When `bins` equals `freqdist.b()` (or is `None`),
     /// zero unseen bins exist and unseen events safely receive probability `0.0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(freqdist: FreqDist<T>, bins: Option<usize>) -> Result<Self> {
         let t_types = freqdist.b();
         let total_bins = match bins {
@@ -1363,6 +1517,11 @@ impl<T: Ord + Clone> SimpleGoodTuringProbDist<T> {
     ///
     /// When `bins` is `None`, it defaults to `freqdist.b() + 1` so unseen events receive smoothed
     /// probability mass. Explicit `bins <= freqdist.b()` is rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(freqdist: FreqDist<T>, bins: Option<usize>) -> Result<Self> {
         let b_obs = freqdist.b();
         let total_bins = match bins {
@@ -1504,6 +1663,10 @@ impl<T: Ord + Clone> SimpleGoodTuringProbDist<T> {
     }
 
     /// Evaluate the smoothed frequency-of-frequencies curve $S(r)$ for `r >= 1`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn smoothed_nr(&self, r: u64) -> Result<f64> {
         if r == 0 {
             return Err(NltkError::invalid_argument(
@@ -1574,6 +1737,11 @@ impl<T: Ord + Clone> KneserNeyProbDist<T> {
     ///
     /// When `discount` is `None`, [`DEFAULT_KNESER_NEY_DISCOUNT`] (`0.75`) is used. Discounts
     /// outside `[0.0, 1.0]` or non-finite values are rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(trigrams: FreqDist<(T, T, T)>, discount: Option<f64>) -> Result<Self> {
         let d = discount.unwrap_or(DEFAULT_KNESER_NEY_DISCOUNT);
         validate_finite("discount", d)?;

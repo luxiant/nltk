@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use nltk_core::probability::{DictionaryProbDist, ELEProbDist, FreqDist, ProbDistI};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::{DictionaryProbDist, ELEProbDist, FreqDist, ProbDistI};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -25,6 +25,10 @@ pub struct PositiveNaiveBayesClassifier {
 
 impl PositiveNaiveBayesClassifier {
     /// Train a positive-unlabeled Naive Bayes classifier with default prior `0.5` and default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn train(
         positive_featuresets: &[FeatureSet],
         unlabeled_featuresets: &[FeatureSet],
@@ -40,6 +44,11 @@ impl PositiveNaiveBayesClassifier {
     /// Train a positive-unlabeled Naive Bayes classifier with explicit `positive_prob_prior` and `limits`.
     ///
     /// Rejects empty positive or unlabeled inputs, non-finite priors, or priors outside `(0.0, 1.0)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_options(
         positive_featuresets: &[FeatureSet],
         unlabeled_featuresets: &[FeatureSet],

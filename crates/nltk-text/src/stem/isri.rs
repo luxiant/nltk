@@ -1,6 +1,6 @@
 //! ISRI Arabic root stemmer (Taghva, Elkhoury & Coombs, 2005).
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
 

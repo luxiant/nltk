@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::data::{DataFinder, PathPointer};
-use nltk_infra::error::{NltkError, Result, SecurityErrorKind};
-use nltk_infra::tabdata::{
+use nltk_resf_infra::data::{DataFinder, PathPointer};
+use nltk_resf_infra::error::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_infra::tabdata::{
     decode_int_map, decode_string_set, decode_table, encode_int_map, encode_string_set,
     encode_table,
 };
@@ -32,6 +32,11 @@ pub struct PunktTabFiles {
 
 impl PunktTabFiles {
     /// Decode four raw byte slices as strict UTF-8 into [`PunktTabFiles`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] when malformed encoded or textual formats occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_utf8_bytes(
         abbrev_types: &[u8],
         sent_starters: &[u8],
@@ -77,6 +82,11 @@ impl PunktDecoder {
     /// Empty files (such as `russian/collocations.tab` or `russian/sent_starters.txt`) are
     /// accepted as empty collections, while malformed column counts or non-integer masks are
     /// rejected with [`NltkError::Domain`] or [`NltkError::Serialization`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn decode(&self, files: &PunktTabFiles) -> Result<PunktParameters> {
         let abbrev_types = decode_string_set(&files.abbrev_types)?;
         let sent_starters = decode_string_set(&files.sent_starters)?;
@@ -125,6 +135,11 @@ impl PunktDecoder {
     }
 
     /// Encode [`PunktParameters`] deterministically into a [`PunktTabFiles`] bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn encode(&self, params: &PunktParameters) -> Result<PunktTabFiles> {
         let abbrev_types = encode_string_set(&params.abbrev_types)?;
         let sent_starters = encode_string_set(&params.sent_starters)?;

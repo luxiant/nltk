@@ -1,5 +1,24 @@
-//! Safe Rust arena-graph feature structures (`FeatStruct`, `FeatDict`, `FeatList`),
+//! Safe Rust arena-graph feature structures ([`FeatStruct`], [`FeatDict`], [`FeatList`]),
 //! reentrance and cycle detection, unification, subsumption, and string codecs.
+//!
+//! Mirrors Python `nltk.featstruct` using an index-addressed arena graph instead of cyclic
+//! heap pointers, enforcing deterministic variable bindings ([`Bindings`]) and explicit depth,
+//! node, and step bounds ([`DEFAULT_MAX_FSTRUCT_DEPTH`], [`DEFAULT_MAX_FSTRUCT_NODES`],
+//! [`DEFAULT_MAX_UNIFY_STEPS`]).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::featstruct::{FeatStruct, unify};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let a = FeatStruct::from_string("[AGR=[NUM=sg, PER=3]]")?;
+//! let b = FeatStruct::from_string("[AGR=[NUM=?n], CAT=NP]")?;
+//! let unified = unify(&a, &b, None)?.expect("compatible feature structures");
+//! assert!(unified.to_string().contains("CAT='NP'") || unified.to_string().contains("CAT=NP"));
+//! # Ok(())
+//! # }
+//! ```
 
 mod format;
 mod parser;
@@ -10,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::logic::{Expression, Variable};
 
@@ -189,11 +208,19 @@ impl FeatStruct {
     }
 
     /// Parse a feature structure from string notation using [`FeatStructParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &FeatStructParseConfig::default())
     }
 
     /// Parse a feature structure from string notation under an explicit [`FeatStructParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_string_with_config(input: &str, config: &FeatStructParseConfig) -> Result<Self> {
         parser::parse_featstruct(input, config)
     }
@@ -264,6 +291,10 @@ impl FeatStruct {
     }
 
     /// Insert a top-level atomic feature into a dictionary root.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn insert_feature(&mut self, key: FeatKey, value: FeatValue) -> Result<()> {
         if let FeatValue::Ref(id) = value
             && !self.nodes.contains_key(&id)
@@ -286,6 +317,10 @@ impl FeatStruct {
 
     /// Insert a nested [`FeatStruct`] under `key` on a dictionary root, copying its subgraph
     /// into this arena and returning the new root [`NodeId`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn insert_substruct(&mut self, key: FeatKey, child: &FeatStruct) -> Result<NodeId> {
         if !self.is_dict() {
             return Err(fs_err(
@@ -350,11 +385,21 @@ impl FeatStruct {
     }
 
     /// Unify `self` with `other` using [`UnifyConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn unify(&self, other: &Self, bindings: Option<&mut Bindings>) -> Result<Option<Self>> {
         unify(self, other, bindings)
     }
 
     /// Unify `self` with `other` using an explicit [`UnifyConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn unify_with_config(
         &self,
         other: &Self,
@@ -365,11 +410,21 @@ impl FeatStruct {
     }
 
     /// Return `true` if `self` subsumes `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn subsumes(&self, other: &Self) -> Result<bool> {
         subsumes(self, other)
     }
 
     /// Substitute bound variables from `bindings` into `self`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn substitute_bindings(&self, bindings: &Bindings) -> Result<Self> {
         substitute_bindings(self, bindings)
     }
@@ -380,6 +435,11 @@ impl FeatStruct {
     }
 
     /// Rename variables in `self` to avoid collisions with `used_vars`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn rename_variables(
         &self,
         vars_to_rename: Option<&BTreeSet<Variable>>,
@@ -671,11 +731,20 @@ impl FeatDict {
     }
 
     /// Parse a dictionary feature structure using [`FeatStructParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &FeatStructParseConfig::default())
     }
 
     /// Parse a dictionary feature structure under an explicit [`FeatStructParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_string_with_config(input: &str, config: &FeatStructParseConfig) -> Result<Self> {
         let fs = FeatStruct::from_string_with_config(input, config)?;
         Self::try_from(fs)
@@ -697,6 +766,10 @@ impl FeatDict {
     }
 
     /// Insert a top-level feature into this dictionary.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn insert(&mut self, key: FeatKey, value: FeatValue) -> Result<()> {
         self.0.insert_feature(key, value)
     }
@@ -762,11 +835,20 @@ impl FeatList {
     }
 
     /// Parse a list feature structure using [`FeatStructParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &FeatStructParseConfig::default())
     }
 
     /// Parse a list feature structure under an explicit [`FeatStructParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_string_with_config(input: &str, config: &FeatStructParseConfig) -> Result<Self> {
         let fs = FeatStruct::from_string_with_config(input, config)?;
         if fs.is_dict() && matches!(fs.node(fs.root()), Some(FeatNode::Dict(m)) if m.is_empty()) {
@@ -794,6 +876,10 @@ impl FeatList {
     }
 
     /// Append a value to this feature list.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn push(&mut self, value: FeatValue) -> Result<()> {
         if let FeatValue::Ref(id) = value
             && !self.0.nodes.contains_key(&id)

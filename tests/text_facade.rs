@@ -2,15 +2,15 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nltk::data::DataFinder;
-use nltk::tokenize::{
+use nltk_resf::data::DataFinder;
+use nltk_resf::tokenize::{
     BlanklineTokenizer, Blanklines, CharTokenizer, LegalitySyllableTokenizer, LineTokenizer,
     MWETokenizer, PunktDecoder, PunktParameters, PunktTabFiles, PunktTrainer, SExprTokenizer,
     SpaceTokenizer, SyllableTokenizer, TabTokenizer, ToktokTokenizer, TreebankWordDetokenizer,
     align_tokens, byte_spans_to_char_spans, punkt_model_available_with_finder, sent_tokenize_with,
     sent_tokenize_with_finder, word_tokenize_with, word_tokenize_with_finder,
 };
-use nltk::{
+use nltk_resf::{
     NLTKWordTokenizer, NltkError, PunktSentenceTokenizer, RegexpTokenizer, SecurityErrorKind,
     TokenizerI, TreebankWordTokenizer, TweetTokenizer, WhitespaceTokenizer, WordPunctTokenizer,
     word_tokenize,
@@ -326,14 +326,14 @@ fn facade_e2e_stem_metrics_collocations_and_full_text_pipeline() {
     use std::str::FromStr;
 
     // Root convenience re-exports (all 22 DQ-68 symbols exercised).
-    use nltk::metrics::{
+    use nltk_resf::metrics::{
         BigramMeasure, CustomDistance, EvaluateOptions, Paice, PrettyFormatOptions,
         QuadgramMeasure, TrigramMeasure, ghd_str, jaro_winkler_similarity, ranks_from_sequence,
         spearman_correlation,
     };
-    use nltk::probability::{FreqDist, MLEProbDist};
-    use nltk::stem::{ARLSTem, ARLSTem2, Cistem, ISRIStemmer, PorterMode, SnowballLanguage};
-    use nltk::{
+    use nltk_resf::probability::{FreqDist, MLEProbDist};
+    use nltk_resf::stem::{ARLSTem, ARLSTem2, Cistem, ISRIStemmer, PorterMode, SnowballLanguage};
+    use nltk_resf::{
         AnnotationTask, BigramAssocMeasures, BigramCollocationFinder, ConfusionMatrix,
         LancasterStemmer, PorterStemmer, QuadgramAssocMeasures, QuadgramCollocationFinder,
         RegexpStemmer, SnowballStemmer, StemmerI, TrigramAssocMeasures, TrigramCollocationFinder,
@@ -341,7 +341,7 @@ fn facade_e2e_stem_metrics_collocations_and_full_text_pipeline() {
         windowdiff,
     };
 
-    // 1. Stemmers via root & nltk::stem.
+    // 1. Stemmers via root & nltk_resf::stem.
     let porter = PorterStemmer::with_mode(PorterMode::NltkExtensions);
     let snowball = SnowballStemmer::new(SnowballLanguage::English);
     let lancaster = LancasterStemmer::new();
@@ -471,13 +471,13 @@ fn facade_e2e_stem_metrics_collocations_and_full_text_pipeline() {
     let paice = Paice::new(&lemmas, &stems).unwrap();
     assert!((paice.ui - 0.0).abs() < 1e-12);
 
-    // Verify both nltk::metrics::log_likelihood and nltk::probability::log_likelihood coexist cleanly.
+    // Verify both nltk_resf::metrics::log_likelihood and nltk_resf::probability::log_likelihood coexist cleanly.
     let mut fd = FreqDist::new();
     fd.increment("x".to_owned()).unwrap();
     fd.increment("y".to_owned()).unwrap();
     let mle = MLEProbDist::new(fd);
-    let m_ll = nltk::metrics::scores::log_likelihood(&["x".to_owned()], &[&mle]).unwrap();
-    let p_ll = nltk::probability::log_likelihood(&mle, &mle).unwrap();
+    let m_ll = nltk_resf::metrics::scores::log_likelihood(&["x".to_owned()], &[&mle]).unwrap();
+    let p_ll = nltk_resf::probability::log_likelihood(&mle, &mle).unwrap();
     assert!((m_ll - (-1.0)).abs() < 1e-12);
     assert!((p_ll - (-1.0)).abs() < 1e-12);
 }

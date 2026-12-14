@@ -1,6 +1,6 @@
 //! Chomsky Normal Form (CNF), un-CNF, and unary collapsing tree transformations.
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::{DEFAULT_MAX_TREE_DEPTH, Tree, TreeNode};
 
@@ -231,6 +231,10 @@ fn binarised_depth(tree: &Tree<String, String>, factor: CnfFactor) -> usize {
 ///
 /// Pre-computes the post-binarization nesting depth before mutating `tree` and returns
 /// [`NltkError::Domain`] if the resulting depth would exceed `options.max_depth`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn chomsky_normal_form(tree: &mut Tree<String, String>, options: &CnfOptions) -> Result<()> {
     let projected = binarised_depth(tree, options.factor);
     if projected > options.max_depth {

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::tag::api::{TaggedToken, TaggerI};
@@ -200,6 +200,10 @@ pub struct BrillTagger {
 
 impl BrillTagger {
     /// Construct a [`BrillTagger`] from an `initial_tagger` and ordered transformation `rules`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(initial_tagger: Arc<dyn TaggerI>, rules: Vec<TagRule>) -> Result<Self> {
         Self::with_limits(
             initial_tagger,
@@ -212,6 +216,11 @@ impl BrillTagger {
 
     /// Construct a [`BrillTagger`] carrying template metadata, optional training statistics, and
     /// explicit [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(
         initial_tagger: Arc<dyn TaggerI>,
         rules: Vec<TagRule>,
@@ -265,6 +274,11 @@ impl BrillTagger {
     }
 
     /// Tag `sequences` incrementally rule-by-rule against `gold` to compute per-rule test scores.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn batch_tag_incremental(
         &self,
         sequences: &[&[&str]],
@@ -350,6 +364,11 @@ impl BrillTagger {
     }
 
     /// Format template efficiency statistics as a deterministic string (no stdout side effects).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn format_template_statistics(
         &self,
         test_stats: Option<&BrillTrainStats>,

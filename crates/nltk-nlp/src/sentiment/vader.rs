@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-113 — Expose empirically derived VADER intensity constants matching NLTK vader.py.
 /// Empirically derived mean sentiment intensity rating increase for booster words.
@@ -371,6 +371,10 @@ pub struct SentimentIntensityAnalyzer {
 
 impl SentimentIntensityAnalyzer {
     /// Construct an analyzer from a pre-built deterministic lexicon map.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_lexicon(lexicon: BTreeMap<String, f64>) -> Result<Self> {
         for (word, &score) in &lexicon {
             if !score.is_finite() {
@@ -384,6 +388,11 @@ impl SentimentIntensityAnalyzer {
     }
 
     /// Parse a VADER TSV lexicon string (`word\tmeasure[\t...]`, accepting LF and CRLF).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_lexicon_str(content: &str) -> Result<Self> {
         let mut lexicon = BTreeMap::new();
         for (line_idx, raw_line) in content.lines().enumerate() {
@@ -434,12 +443,21 @@ impl SentimentIntensityAnalyzer {
     }
 
     /// Load the VADER lexicon through an explicit [`DataFinder`] (`sentiment/vader_lexicon`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn load(finder: &DataFinder) -> Result<Self> {
         let text = finder.load_text(VADER_LEXICON_RESOURCE)?;
         Self::from_lexicon_str(&text)
     }
 
     /// Load the VADER lexicon using [`DataFinder::from_env`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_env() -> Result<Self> {
         Self::load(&DataFinder::from_env())
     }

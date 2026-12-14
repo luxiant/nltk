@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::probability::{DictionaryProbDist, FreqDist, MLEProbDist, entropy};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::{DictionaryProbDist, FreqDist, MLEProbDist, entropy};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -154,11 +154,22 @@ impl<L: Ord + Clone + Send + Sync> DecisionTreeClassifier<L> {
     }
 
     /// Train a decision tree classifier with [`DecisionTreeConfig::default()`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn train(labeled_featuresets: &[(FeatureSet, L)]) -> Result<Self> {
         Self::train_with_config(labeled_featuresets, &DecisionTreeConfig::default())
     }
 
     /// Train a decision tree classifier according to `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train_with_config(
         labeled_featuresets: &[(FeatureSet, L)],
         config: &DecisionTreeConfig,
@@ -259,6 +270,11 @@ impl<L: Ord + Clone + Send + Sync> DecisionTreeClassifier<L> {
     }
 
     /// Construct a single-leaf classifier predicting the most frequent label in `labeled_featuresets`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn leaf(labeled_featuresets: &[(FeatureSet, L)]) -> Result<Self> {
         let mut fdist: FreqDist<L> = FreqDist::new();
         for (_, label) in labeled_featuresets {
@@ -274,6 +290,11 @@ impl<L: Ord + Clone + Send + Sync> DecisionTreeClassifier<L> {
     }
 
     /// Construct an n-way decision stump splitting on `feature_name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn stump(feature_name: &str, labeled_featuresets: &[(FeatureSet, L)]) -> Result<Self> {
         let leaf = Self::leaf(labeled_featuresets)?;
         let mut freqs: BTreeMap<FeatureValue, FreqDist<L>> = BTreeMap::new();
@@ -299,6 +320,11 @@ impl<L: Ord + Clone + Send + Sync> DecisionTreeClassifier<L> {
     }
 
     /// Construct a binary decision stump testing whether `feature_name == feature_value`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn binary_stump(
         feature_name: &str,
         feature_value: &FeatureValue,
@@ -379,6 +405,12 @@ impl<L: Ord + Clone + Send + Sync> DecisionTreeClassifier<L> {
     }
 
     /// Recursively refine this decision tree using `labeled_featuresets` and `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn refine(
         &mut self,
         labeled_featuresets: &[(FeatureSet, L)],
@@ -503,6 +535,10 @@ impl<L: Ord + Clone + Send + Sync> DecisionTreeClassifier<L> {
     }
 
     /// Compute the misclassification error rate on `labeled_featuresets`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn error(&self, labeled_featuresets: &[(FeatureSet, L)]) -> Result<f64> {
         if labeled_featuresets.is_empty() {
             return Err(NltkError::invalid_argument(

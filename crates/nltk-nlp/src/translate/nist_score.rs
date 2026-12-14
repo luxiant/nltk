@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -28,6 +28,11 @@ pub fn nist_length_penalty(ref_len: usize, hyp_len: usize) -> f64 {
 
 // DD:DQ-116 — Implement Doddington (2002) sentence_nist and corpus_nist bounded by NlpLimits.
 /// Compute corpus-level NIST score with explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn corpus_nist_with_limits(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],
@@ -170,6 +175,10 @@ pub fn corpus_nist_with_limits(
 }
 
 /// Compute corpus-level NIST score using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn corpus_nist(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],
@@ -179,6 +188,10 @@ pub fn corpus_nist(
 }
 
 /// Compute sentence-level NIST score using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn sentence_nist(references: &[Vec<String>], hypothesis: &[String], n: usize) -> Result<f64> {
     let refs = [references.to_vec()];
     let hyps = [hypothesis.to_vec()];

@@ -1,15 +1,15 @@
 [package]
-name = "nltk-semantics"
+name = "nltk-resf-semantics"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-nltk-infra.workspace = true
-nltk-core.workspace = true
-nltk-text.workspace = true
-nltk-corpus.workspace = true
-nltk-parse.workspace = true
+nltk-resf-infra.workspace = true
+nltk-resf-core.workspace = true
+nltk-resf-text.workspace = true
+nltk-resf-corpus.workspace = true
+nltk-resf-parse.workspace = true
 
 [lints]
 workspace = true

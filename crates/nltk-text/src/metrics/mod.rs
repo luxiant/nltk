@@ -1,5 +1,25 @@
 //! Evaluation metrics for strings, classification, inter-annotator agreement,
 //! text segmentation, rank correlation, stemmer quality, and N-gram association.
+//!
+//! Mirrors Python `nltk.metrics` ([`edit_distance`], [`jaro_winkler_similarity`],
+//! [`ConfusionMatrix`], [`AnnotationTask`], [`windowdiff`], [`pk`], [`spearman_correlation`],
+//! [`Paice`], [`BigramAssocMeasures`]) with explicit input bounds and deterministic seeded
+//! randomization ([`approxrand`]).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_text::metrics::{ConfusionMatrix, edit_distance, f_measure};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! assert_eq!(edit_distance("rain", "shine")?, 3);
+//! let cm = ConfusionMatrix::new(&["A", "B", "A"], &["A", "A", "A"])?;
+//! assert_eq!(cm.count(&"A", &"A"), 2);
+//! let score = f_measure(&["a", "b"].into_iter().collect(), &["b", "c"].into_iter().collect(), 0.5)?;
+//! assert!((score.unwrap_or(0.0) - 0.5).abs() < 1e-12);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod agreement;
 pub mod association;

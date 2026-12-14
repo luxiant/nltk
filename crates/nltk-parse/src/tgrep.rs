@@ -1,11 +1,30 @@
-//! Pure safe Rust TGrep2 tree-pattern search engine backed by `nltk_core::tree::ParentedView`,
+//! Pure safe Rust TGrep2 tree-pattern search engine backed by `nltk_resf_core::tree::ParentedView`,
 //! `TreePosition`, and ReDoS-bounded `BoundedRegex` matching.
+//!
+//! Mirrors Python `nltk.tgrep` ([`tgrep_compile`], [`tgrep_nodes`], [`tgrep_positions`]) with
+//! bounded pattern length and AST depth via [`ParseLimits`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::tree::Tree;
+//! use nltk_resf_parse::tgrep::{tgrep_compile, tgrep_positions};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let tree = Tree::from_string("(S (NP (DT the) (NN cat)) (VP (VBD sat)))")?;
+//! let pattern = tgrep_compile("NP < NN")?;
+//! let positions = tgrep_positions(&pattern, &[tree], true)?;
+//! assert_eq!(positions.len(), 1);
+//! assert_eq!(positions[0].len(), 1);
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_core::tree::{ParentedView, Tree, TreeNodeRef, TreePosition, TreePositionOrder};
-use nltk_infra::redos::{BoundedRegex, DEFAULT_MAX_PATTERN_LEN, RedosLimits};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::tree::{ParentedView, Tree, TreeNodeRef, TreePosition, TreePositionOrder};
+use nltk_resf_infra::redos::{BoundedRegex, DEFAULT_MAX_PATTERN_LEN, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 
@@ -54,6 +73,11 @@ impl<'a> TgrepMatch<'a> {
 /// Trait accepting either a precompiled [`TgrepNode`] or a raw TGrep pattern string.
 pub trait TgrepPattern {
     /// Compile or borrow a [`TgrepNode`] under `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn resolve(&self, limits: &ParseLimits) -> Result<std::borrow::Cow<'_, TgrepNode>>;
 }
 
@@ -427,11 +451,22 @@ fn lex_tgrep(pattern: &str, limits: &ParseLimits) -> Result<Vec<LexToken>> {
 
 // DD:DQ-135 — Tokenize TGrep2 pattern strings with ParseLimits pattern-length and depth bounds.
 /// Tokenize a TGrep2 search pattern using [`ParseLimits::default`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn tgrep_tokenize(pattern: &str) -> Result<Vec<String>> {
     tgrep_tokenize_with_limits(pattern, &ParseLimits::default())
 }
 
 /// Tokenize a TGrep2 search pattern under explicit [`ParseLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn tgrep_tokenize_with_limits(pattern: &str, limits: &ParseLimits) -> Result<Vec<String>> {
     let lexed = lex_tgrep(pattern, limits)?;
     Ok(lexed.into_iter().map(|t| t.text).collect())
@@ -969,11 +1004,22 @@ fn compile_tgrep_regex(pattern: &str, limits: RedosLimits) -> Result<BoundedRege
 
 // DD:DQ-135 — Compile TGrep2 patterns into thread-safe TgrepNode with BoundedRegex guards.
 /// Compile a TGrep2 search string into a [`TgrepNode`] using [`ParseLimits::default`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn tgrep_compile(pattern: &str) -> Result<TgrepNode> {
     tgrep_compile_with_limits(pattern, &ParseLimits::default())
 }
 
 /// Compile a TGrep2 search string into a [`TgrepNode`] under explicit [`ParseLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn tgrep_compile_with_limits(pattern: &str, limits: &ParseLimits) -> Result<TgrepNode> {
     let tokens = lex_tgrep(pattern, limits)?;
     let redos_limits = RedosLimits {
@@ -1584,6 +1630,11 @@ fn non_leaf_positions(all_positions: &[TreePosition]) -> Vec<TreePosition> {
 
 impl TgrepNode {
     /// Return all matching [`TreePosition`]s in `tree` in deterministic pre-order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn match_positions(
         &self,
         tree: &Tree<String, String>,
@@ -1622,6 +1673,11 @@ impl TgrepNode {
     }
 
     /// Return all matching [`TgrepMatch`] references in `tree` in deterministic pre-order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn match_nodes<'a>(
         &self,
         tree: &'a Tree<String, String>,
@@ -1643,6 +1699,11 @@ impl TgrepNode {
 
 // DD:DQ-135 — Return deterministic pre-order matching TreePositions across a slice of trees.
 /// Search `trees` for all positions matching `pattern` using [`ParseLimits::default`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn tgrep_positions<P: TgrepPattern + ?Sized>(
     pattern: &P,
     trees: &[Tree<String, String>],
@@ -1652,6 +1713,12 @@ pub fn tgrep_positions<P: TgrepPattern + ?Sized>(
 }
 
 /// Search `trees` for all positions matching `pattern` under explicit [`ParseLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn tgrep_positions_with_limits<P: TgrepPattern + ?Sized>(
     pattern: &P,
     trees: &[Tree<String, String>],
@@ -1668,6 +1735,11 @@ pub fn tgrep_positions_with_limits<P: TgrepPattern + ?Sized>(
 
 // DD:DQ-135 — Return matched subtree/leaf references via TgrepMatch across a slice of trees.
 /// Search `trees` for all nodes matching `pattern` using [`ParseLimits::default`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn tgrep_nodes<'a, P: TgrepPattern + ?Sized>(
     pattern: &P,
     trees: &'a [Tree<String, String>],
@@ -1677,6 +1749,12 @@ pub fn tgrep_nodes<'a, P: TgrepPattern + ?Sized>(
 }
 
 /// Search `trees` for all nodes matching `pattern` under explicit [`ParseLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn tgrep_nodes_with_limits<'a, P: TgrepPattern + ?Sized>(
     pattern: &P,
     trees: &'a [Tree<String, String>],
@@ -1693,7 +1771,7 @@ pub fn tgrep_nodes_with_limits<'a, P: TgrepPattern + ?Sized>(
 
 #[cfg(test)]
 mod tests {
-    use nltk_infra::SecurityErrorKind;
+    use nltk_resf_infra::SecurityErrorKind;
 
     use super::*;
 

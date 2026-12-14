@@ -1,5 +1,28 @@
-//! Part-of-speech taggers (`TaggerI`, sequential backoff, Brill, HMM, TnT, `PerceptronTagger`),
-//! stateless tagset mapping (`TagsetMapping`, `map_tag*`), and 3-tier `pos_tag*` entry points.
+//! Part-of-speech taggers ([`TaggerI`], sequential backoff, Brill, HMM, TnT,
+//! [`PerceptronTagger`]), stateless tagset mapping ([`TagsetMapping`], `map_tag*`), and
+//! three-tier `pos_tag*` entry points.
+//!
+//! Mirrors Python `nltk.tag` with `Send + Sync` taggers, explicit backoff depth bounds,
+//! deterministic `BTreeMap` tables, and non-pickle JSON weights for [`PerceptronTagger`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use std::sync::Arc;
+//! use nltk_resf_nlp::tag::{DefaultTagger, TaggerI, UnigramTagger};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let train = vec![vec![
+//!     ("the".to_owned(), Some("DT".to_owned())),
+//!     ("cat".to_owned(), Some("NN".to_owned())),
+//! ]];
+//! let tagger = UnigramTagger::train(&train, Some(Arc::new(DefaultTagger::new("UNK"))), 0)?;
+//! let out = tagger.tag(&["the", "dog"])?;
+//! assert_eq!(out[0].1.as_deref(), Some("DT"));
+//! assert_eq!(out[1].1.as_deref(), Some("UNK"));
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod brill;
@@ -11,8 +34,8 @@ pub mod sequential;
 pub mod tnt;
 pub mod util;
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
 
 pub use api::{TagMetrics, TaggedToken, TaggerI};
 pub use brill::{BrillTagger, BrillTrainStats, brill24, fntbl37, nltkdemo18, nltkdemo18plus};
@@ -89,6 +112,11 @@ fn apply_tagset_mapping(
 // DD:DQ-109 — Tier 1 stateless pos_tag reusing a caller-owned PerceptronTagger and optional TagsetMapping.
 /// Tag a single tokenized sentence using a pre-loaded [`PerceptronTagger`] and optional
 /// [`TagsetMapping`] (Tier 1 stateless entry point; zero global cache).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn pos_tag_with(
     tagger: &PerceptronTagger,
     tokens: &[&str],
@@ -106,6 +134,11 @@ pub fn pos_tag_with(
 // DD:DQ-109 — Tier 1 stateless pos_tag_sents reusing a caller-owned PerceptronTagger.
 /// Tag multiple tokenized sentences using a pre-loaded [`PerceptronTagger`] and optional
 /// [`TagsetMapping`] (Tier 1 stateless entry point).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn pos_tag_sents_with(
     tagger: &PerceptronTagger,
     sentences: &[&[&str]],
@@ -123,6 +156,11 @@ pub fn pos_tag_sents_with(
 // DD:DQ-109 — Tier 2 stateless pos_tag loading PerceptronTagger and TagsetMapping via injected DataFinder.
 /// Tag a single tokenized sentence by loading the pretrained `averaged_perceptron_tagger_<lang>`
 /// model (and optional `tagset` mapping) through `finder` (Tier 2 stateless entry point).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn pos_tag_with_finder(
     finder: &DataFinder,
     tokens: &[&str],
@@ -143,6 +181,11 @@ pub fn pos_tag_with_finder(
 // DD:DQ-109 — Tier 2 stateless pos_tag_sents sharing a single load across all input sentences.
 /// Tag multiple tokenized sentences by loading the pretrained model once through `finder`
 /// (Tier 2 stateless entry point).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn pos_tag_sents_with_finder(
     finder: &DataFinder,
     sentences: &[&[&str]],
@@ -165,6 +208,10 @@ pub fn pos_tag_sents_with_finder(
 /// Tag a single tokenized sentence using `DataFinder::from_env()` (Tier 3 convenience entry point).
 ///
 /// Supported languages are `"eng"` (Penn Treebank) and `"rus"` (Russian National Corpus).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn pos_tag(tokens: &[&str], tagset: Option<&str>, lang: &str) -> Result<Vec<(String, String)>> {
     let finder = DataFinder::from_env();
     pos_tag_with_finder(&finder, tokens, tagset, lang)
@@ -172,6 +219,10 @@ pub fn pos_tag(tokens: &[&str], tagset: Option<&str>, lang: &str) -> Result<Vec<
 
 // DD:DQ-109 — Tier 3 convenience pos_tag_sents backed by DataFinder::from_env().
 /// Tag multiple tokenized sentences using `DataFinder::from_env()` (Tier 3 convenience entry point).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn pos_tag_sents(
     sentences: &[&[&str]],
     tagset: Option<&str>,
@@ -187,10 +238,10 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use nltk_core::probability::{DictionaryProbDist, LidstoneProbDist, ProbDistI};
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::pathsec::SafeRoot;
-    use nltk_infra::{NltkError, SecurityErrorKind};
+    use nltk_resf_core::probability::{DictionaryProbDist, LidstoneProbDist, ProbDistI};
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::pathsec::SafeRoot;
+    use nltk_resf_infra::{NltkError, SecurityErrorKind};
 
     use super::*;
     use crate::limits::NlpLimits;

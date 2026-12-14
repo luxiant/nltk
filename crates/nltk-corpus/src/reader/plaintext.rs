@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use nltk_infra::Result;
-use nltk_infra::data::DataFinder;
-use nltk_text::tokenize::{PunktSentenceTokenizer, TokenizerI, WordPunctTokenizer};
+use nltk_resf_infra::Result;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_text::tokenize::{PunktSentenceTokenizer, TokenizerI, WordPunctTokenizer};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -85,11 +85,21 @@ pub struct PlaintextCorpusReader {
 
 impl PlaintextCorpusReader {
     /// Construct a new [`PlaintextCorpusReader`] with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, PlaintextOptions::default())
     }
 
     /// Construct a new [`PlaintextCorpusReader`] with explicit [`PlaintextOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -104,6 +114,11 @@ impl PlaintextCorpusReader {
     }
 
     /// Return all words and punctuation tokens for `fileids` (or all files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let mut out = Vec::new();
@@ -119,11 +134,21 @@ impl PlaintextCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`] implementing `LazySequence`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words_view(&self, fileids: Option<&[&str]>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(fileids)?))
     }
 
     /// Segment paragraphs into tokenized sentences using an explicitly provided `sent_tokenizer`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents_with(
         &self,
         sent_tokenizer: &dyn TokenizerI,
@@ -148,6 +173,11 @@ impl PlaintextCorpusReader {
 
     /// Segment paragraphs into tokenized sentences, loading English `punkt_tab` from `finder`
     /// if no sentence tokenizer was configured on this reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents_with_finder(
         &self,
         finder: &DataFinder,
@@ -162,6 +192,11 @@ impl PlaintextCorpusReader {
 
     /// Segment paragraphs into tokenized sentences using the configured sentence tokenizer, or
     /// attempting to load English `punkt_tab` via [`DataFinder::from_env`] when none is configured.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         if let Some(ref tok) = self.sent_tokenizer {
             return self.sents_with(tok.as_ref(), fileids);
@@ -172,6 +207,11 @@ impl PlaintextCorpusReader {
     }
 
     /// Segment documents into paragraphs of tokenized sentences using an explicit `sent_tokenizer`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn paras_with(
         &self,
         sent_tokenizer: &dyn TokenizerI,
@@ -200,6 +240,11 @@ impl PlaintextCorpusReader {
 
     /// Segment documents into paragraphs using the configured sentence tokenizer, or loading
     /// English `punkt_tab` from `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn paras_with_finder(
         &self,
         finder: &DataFinder,
@@ -214,6 +259,11 @@ impl PlaintextCorpusReader {
 
     /// Segment documents into paragraphs using the configured sentence tokenizer, or loading
     /// English `punkt_tab` via [`DataFinder::from_env`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn paras(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<String>>>> {
         if let Some(ref tok) = self.sent_tokenizer {
             return self.paras_with(tok.as_ref(), fileids);
@@ -269,6 +319,11 @@ pub struct CategorizedPlaintextCorpusReader {
 
 impl CategorizedPlaintextCorpusReader {
     /// Construct a categorized plaintext corpus reader with default [`PlaintextOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -278,6 +333,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Construct a categorized plaintext corpus reader with custom [`PlaintextOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -290,6 +350,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return concatenated raw text matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn raw_filtered(&self, filter: CorpusFilter<'_>) -> Result<String> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -297,6 +362,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return tokenized words matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, filter: CorpusFilter<'_>) -> Result<Vec<String>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -304,11 +374,21 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words_view(&self, filter: CorpusFilter<'_>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(filter)?))
     }
 
     /// Return tokenized sentences matching `filter` using an explicit `sent_tokenizer`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents_with(
         &self,
         sent_tokenizer: &dyn TokenizerI,
@@ -320,6 +400,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return tokenized sentences matching `filter` using `finder` for `punkt_tab` when needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents_with_finder(
         &self,
         finder: &DataFinder,
@@ -331,6 +416,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return tokenized sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<String>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -338,6 +428,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return paragraphs of tokenized sentences matching `filter` using an explicit `sent_tokenizer`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn paras_with(
         &self,
         sent_tokenizer: &dyn TokenizerI,
@@ -349,6 +444,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return paragraphs of tokenized sentences matching `filter` using `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn paras_with_finder(
         &self,
         finder: &DataFinder,
@@ -360,6 +460,11 @@ impl CategorizedPlaintextCorpusReader {
     }
 
     /// Return paragraphs of tokenized sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn paras(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<Vec<String>>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();

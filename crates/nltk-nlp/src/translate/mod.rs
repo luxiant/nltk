@@ -1,8 +1,25 @@
-//! Statistical machine translation models (`IBMModel1`–`IBMModel5`, `StackDecoder`),
-//! alignment structures (`Alignment`, `AlignedSent`, `PhraseTable`, `phrase_extraction`),
-//! alignment evaluation (`translate::metrics::alignment_error_rate`), and translation metrics
-//! (`bleu_score`, `nist_score`, `chrf_score`, `meteor_score`, `gleu_score`, `ribes_score`,
-//! `gale_church`).
+//! Statistical machine translation models ([`IBMModel1`]–[`IBMModel5`], [`StackDecoder`]),
+//! alignment structures ([`Alignment`], [`AlignedSent`], [`PhraseTable`],
+//! [`phrase_extraction`]), alignment evaluation (`translate::metrics::alignment_error_rate`),
+//! and translation metrics ([`bleu_score`], [`nist_score`], [`chrf_score`], [`mod@meteor_score`],
+//! [`gleu_score`], [`ribes_score`], [`gale_church`]).
+//!
+//! Isolates alignment evaluation under [`metrics`] so the top-level facade's `metrics` module
+//! is never shadowed.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::translate::bleu_score::sentence_bleu;
+//! use nltk_resf_nlp::translate::chrf_score::sentence_chrf;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let tokens: Vec<String> = ["the", "cat", "is", "on", "the", "mat"].iter().map(|s| (*s).to_owned()).collect();
+//! assert!((sentence_bleu(&[tokens.clone()], &tokens, &[0.25; 4], None, false)? - 1.0).abs() < 1e-12);
+//! assert!((sentence_chrf("the cat is on the mat", "the cat is on the mat", 1, 6, 3.0, false)? - 1.0).abs() < 1e-12);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod bleu_score;

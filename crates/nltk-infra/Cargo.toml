@@ -1,5 +1,5 @@
 [package]
-name = "nltk-infra"
+name = "nltk-resf-infra"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

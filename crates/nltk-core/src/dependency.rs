@@ -1,9 +1,28 @@
 //! Deterministic dependency graph model, CoNLL codecs, cycle detection, and DOT serialization.
+//!
+//! Mirrors Python `nltk.parse.dependencygraph` ([`DependencyGraph`], [`DependencyNode`],
+//! [`ConllStyle`]) with explicit node and traversal depth caps ([`DEFAULT_MAX_DEPGRAPH_NODES`],
+//! [`DEFAULT_MAX_DEPGRAPH_DEPTH`]), cycle detection, and sanitized DOT output.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::dependency::{ConllStyle, DependencyGraph};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let conll = "Cats\tNNS\t2\tNSUBJ\nsleep\tVBP\t0\tROOT\n";
+//! let graph = DependencyGraph::from_conll(conll)?;
+//! assert!(graph.contains_cycle().is_none());
+//! let exported = graph.to_conll(ConllStyle::FourColumn)?;
+//! assert!(exported.contains("Cats\tNNS\t2\tNSUBJ"));
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::tree::{Tree, TreeNode};
 
@@ -200,6 +219,10 @@ impl DependencyGraph {
 
     // DD:DQ-37 — Parse 3-, 4-, 7-, and 10-column CoNLL / Malt-TAB inputs using default config.
     /// Parse a single dependency graph from CoNLL / Malt-TAB text using default [`ConllParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_conll(input: &str) -> Result<Self> {
         Self::from_conll_with_config(input, &ConllParseConfig::default())
     }
@@ -211,6 +234,11 @@ impl DependencyGraph {
     /// Accepts 3-, 4-, 7-, and 10-column tabular inputs. Cyclic head references are loaded so
     /// callers can inspect them with [`Self::contains_cycle`]; traversal methods [`Self::to_tree`]
     /// and [`Self::triples`] reject cycles without unbounded recursion.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_conll_with_config(input: &str, config: &ConllParseConfig) -> Result<Self> {
         let mut graph = Self::new();
         graph.top_relation_label = config.top_relation_label.clone();
@@ -369,6 +397,11 @@ impl DependencyGraph {
     }
 
     /// Add a directed dependency arc from `head_address` to `mod_address` using the modifier's `rel`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn add_arc(&mut self, head_address: usize, mod_address: usize) -> Result<()> {
         let relation = self
             .nodes
@@ -550,6 +583,11 @@ impl DependencyGraph {
     ///
     /// Rejects rootless graphs, cycles reachable from the root, and trees deeper than `max_depth`
     /// with [`NltkError::Domain`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_tree(&self) -> Result<Tree<String, String>> {
         let root_addr = self
             .root
@@ -635,6 +673,11 @@ impl DependencyGraph {
     ///
     /// Rejects rootless graphs, cycles reachable from the root, and depths exceeding `max_depth`
     /// with [`NltkError::Domain`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn triples(&self) -> Result<Vec<DependencyTriple>> {
         let root_addr = self
             .root
@@ -701,6 +744,11 @@ impl DependencyGraph {
     ///
     /// Rejects fields containing tabs, line breaks, NUL bytes, or other control characters to
     /// prevent CoNLL column/row injection (CWE-93).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_conll(&self, style: ConllStyle) -> Result<String> {
         let mut out = String::new();
         for (&addr, node) in &self.nodes {
@@ -753,6 +801,11 @@ impl DependencyGraph {
     /// Render the dependency graph as a pure Graphviz DOT digraph string.
     ///
     /// Rejects NUL bytes inside labels and escapes `\`, `"`, `\n`, and `\r` (CWE-116).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_dot(&self) -> Result<String> {
         let mut out = String::from("digraph G{\nedge [dir=forward]\nnode [shape=plaintext]\n");
         for (&addr, node) in &self.nodes {

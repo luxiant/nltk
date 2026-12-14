@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::distance::binary_distance;
 
@@ -40,6 +40,10 @@ pub struct AnnotationTask<C: Ord + Clone, I: Ord + Clone, L: Ord + Clone, D = fn
 
 impl<C: Ord + Clone, I: Ord + Clone, L: Ord + Clone> AnnotationTask<C, I, L, fn(&L, &L) -> f64> {
     /// Create a new `AnnotationTask` using the default [`binary_distance`] metric.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new<It>(data: It) -> Result<Self>
     where
         It: IntoIterator<Item = (C, I, L)>,
@@ -49,6 +53,10 @@ impl<C: Ord + Clone, I: Ord + Clone, L: Ord + Clone> AnnotationTask<C, I, L, fn(
 
     /// Create a new `AnnotationTask` using [`binary_distance`] and a set of missing-value
     /// placeholder labels that are ignored during loading (Issues #2865/#2732).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_missing_values<It>(data: It, missing_values: BTreeSet<L>) -> Result<Self>
     where
         It: IntoIterator<Item = (C, I, L)>,
@@ -69,6 +77,10 @@ where
     D: Fn(&L, &L) -> f64,
 {
     /// Create an `AnnotationTask` with a custom pairwise label distance function.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_distance<It>(data: It, distance: D) -> Result<Self>
     where
         It: IntoIterator<Item = (C, I, L)>,
@@ -77,6 +89,11 @@ where
     }
 
     /// Create an `AnnotationTask` with both a custom distance function and missing-value placeholders.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_distance_and_missing<It>(
         data: It,
         distance: D,
@@ -99,6 +116,10 @@ where
 
     /// Append `(coder, item, label)` triples to this task, dropping any `missing_values`
     /// and enforcing [`MAX_AGREEMENT_LABELS`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn load_array<It>(&mut self, array: It) -> Result<()>
     where
         It: IntoIterator<Item = (C, I, L)>,
@@ -250,6 +271,12 @@ where
     }
 
     /// Observed agreement between two coders `c_a` and `c_b` across all items (`Ao`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     // DD:DQ-65 — Preserve Artstein & Poesio / NLTK Ao method name.
     #[allow(non_snake_case)]
     pub fn Ao(&self, c_a: &C, c_b: &C) -> Result<f64> {
@@ -262,6 +289,11 @@ where
     }
 
     /// Average observed agreement across all coder pairs (`avg_Ao`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     // DD:DQ-65 — Preserve NLTK AnnotationTask::avg_Ao method name.
     #[allow(non_snake_case)]
     pub fn avg_Ao(&self) -> Result<f64> {
@@ -269,6 +301,12 @@ where
     }
 
     /// Bennett, Albert & Goldstein (1954) `S` coefficient.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     // DD:DQ-65 — Preserve NLTK AnnotationTask::S method name.
     #[allow(non_snake_case)]
     pub fn S(&self) -> Result<f64> {
@@ -283,6 +321,12 @@ where
     }
 
     /// Scott (1955) / Siegel & Castellan (1988) multi-coder `pi` coefficient.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     // DD:DQ-65 — Implement AnnotationTask::pi.
     pub fn pi(&self) -> Result<f64> {
         if self.items.is_empty() || self.coders.len() < 2 {
@@ -302,6 +346,11 @@ where
     }
 
     /// Expected agreement between `c_a` and `c_b` for Cohen's kappa (`Ae_kappa`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     #[allow(non_snake_case)]
     pub fn Ae_kappa(&self, c_a: &C, c_b: &C) -> Result<f64> {
         if self.items.is_empty() {
@@ -330,18 +379,35 @@ where
     }
 
     /// Cohen (1960) kappa between a single pair of coders.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn kappa_pairwise(&self, c_a: &C, c_b: &C) -> Result<f64> {
         let ae = self.Ae_kappa(c_a, c_b)?;
         Self::chance_corrected_agreement(self.Ao(c_a, c_b)?, ae)
     }
 
     /// Cohen (1960) kappa averaged across all pairs of coders.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     // DD:DQ-65 — Implement AnnotationTask::kappa.
     pub fn kappa(&self) -> Result<f64> {
         self.pairwise_average(|a, b| self.kappa_pairwise(a, b))
     }
 
     /// Davies & Fleiss (1982) multi-coder kappa.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     // DD:DQ-65 — Implement AnnotationTask::multi_kappa.
     pub fn multi_kappa(&self) -> Result<f64> {
         let ae = self.pairwise_average(|a, b| self.Ae_kappa(a, b))?;
@@ -349,6 +415,12 @@ where
     }
 
     /// Observed disagreement between two coders for weighted kappa (`Do_Kw_pairwise`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     #[allow(non_snake_case)]
     pub fn Do_Kw_pairwise(&self, c_a: &C, c_b: &C, max_distance: f64) -> Result<f64> {
         if !max_distance.is_finite() || max_distance <= 0.0 {
@@ -366,12 +438,23 @@ where
     }
 
     /// Observed disagreement averaged over all coder pairs (`Do_Kw`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     #[allow(non_snake_case)]
     pub fn Do_Kw(&self, max_distance: f64) -> Result<f64> {
         self.pairwise_average(|a, b| self.Do_Kw_pairwise(a, b, max_distance))
     }
 
     /// Cohen (1968) weighted kappa between a single pair of coders.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn weighted_kappa_pairwise(&self, c_a: &C, c_b: &C, max_distance: f64) -> Result<f64> {
         if !max_distance.is_finite() || max_distance <= 0.0 {
             return Err(NltkError::invalid_argument(
@@ -423,6 +506,11 @@ where
     }
 
     /// Cohen (1968) weighted kappa averaged over all coder pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn weighted_kappa(&self, max_distance: f64) -> Result<f64> {
         self.pairwise_average(|a, b| self.weighted_kappa_pairwise(a, b, max_distance))
     }
@@ -446,6 +534,12 @@ where
 
     /// Krippendorff's (1980) `alpha`, tolerating missing annotations by ignoring items
     /// annotated by fewer than 2 coders.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     // DD:DQ-65 — Implement AnnotationTask::alpha with missing-value support.
     pub fn alpha(&self) -> Result<f64> {
         if self.labels.is_empty() {

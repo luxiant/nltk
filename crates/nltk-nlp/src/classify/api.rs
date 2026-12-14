@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use nltk_core::probability::DictionaryProbDist;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::DictionaryProbDist;
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:F-3 — Reject NaN/Inf at construction time so float keys are totally ordered and panic-free.
 // DD:DQ-94 — Define FiniteF64 normalizing -0.0 to 0.0 with total Eq, Ord, Hash, Send, Sync.
@@ -22,6 +22,10 @@ impl FiniteF64 {
     /// Wrap a finite floating-point number, normalizing `-0.0` to `0.0`.
     ///
     /// Returns [`NltkError::InvalidArgument`] when `value` is `NaN` or infinite.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(value: f64) -> Result<Self> {
         if !value.is_finite() {
             return Err(NltkError::invalid_argument(
@@ -184,12 +188,27 @@ pub trait ClassifierI<L: Ord + Clone>: Send + Sync {
     fn labels(&self) -> Vec<L>;
 
     /// Predict the single most appropriate label for `featureset`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn classify(&self, featureset: &FeatureSet) -> Result<L>;
 
     /// Compute a normalized probability distribution over labels for `featureset`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn prob_classify(&self, featureset: &FeatureSet) -> Result<DictionaryProbDist<L>>;
 
     /// Apply [`Self::classify`] to each feature set in `featuresets`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn classify_many(&self, featuresets: &[FeatureSet]) -> Result<Vec<L>> {
         let mut results = Vec::with_capacity(featuresets.len());
         for fs in featuresets {
@@ -199,6 +218,11 @@ pub trait ClassifierI<L: Ord + Clone>: Send + Sync {
     }
 
     /// Apply [`Self::prob_classify`] to each feature set in `featuresets`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn prob_classify_many(&self, featuresets: &[FeatureSet]) -> Result<Vec<DictionaryProbDist<L>>> {
         let mut results = Vec::with_capacity(featuresets.len());
         for fs in featuresets {
@@ -217,12 +241,27 @@ pub trait MultiClassifierI<L: Ord + Clone>: Send + Sync {
     fn labels(&self) -> Vec<L>;
 
     /// Predict the set of labels applicable to `featureset`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn classify(&self, featureset: &FeatureSet) -> Result<BTreeSet<L>>;
 
     /// Compute a normalized probability distribution over label sets for `featureset`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn prob_classify(&self, featureset: &FeatureSet) -> Result<DictionaryProbDist<BTreeSet<L>>>;
 
     /// Apply [`Self::classify`] to each feature set in `featuresets`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn classify_many(&self, featuresets: &[FeatureSet]) -> Result<Vec<BTreeSet<L>>> {
         let mut results = Vec::with_capacity(featuresets.len());
         for fs in featuresets {
@@ -232,6 +271,11 @@ pub trait MultiClassifierI<L: Ord + Clone>: Send + Sync {
     }
 
     /// Apply [`Self::prob_classify`] to each feature set in `featuresets`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn prob_classify_many(
         &self,
         featuresets: &[FeatureSet],

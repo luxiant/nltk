@@ -2,8 +2,8 @@
 
 use std::io::Cursor;
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -20,6 +20,10 @@ pub type ChunkNode = TreeNode<String, TaggedWord>;
 // DD:DQ-78 — Pure-Rust linear bracket parser matching nltk.chunk.tagstr2tree semantics.
 /// Parse bracketed tagged text (such as `"[ Pierre/NNP Vinken/NNP ] ,/, old/JJ"`) into a shallow
 /// [`ChunkTree`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn tagstr2tree(s: &str, chunk_label: &str, root_label: &str, sep: &str) -> Result<ChunkTree> {
     let mut root_children: Vec<ChunkNode> = Vec::new();
     let mut active_chunk: Option<Vec<ChunkNode>> = None;
@@ -268,11 +272,21 @@ pub struct ChunkedCorpusReader {
 
 impl ChunkedCorpusReader {
     /// Construct a [`ChunkedCorpusReader`] with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, ChunkedOptions::default())
     }
 
     /// Construct a [`ChunkedCorpusReader`] with explicit [`ChunkedOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -319,6 +333,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return chunked paragraphs (each paragraph is a list of shallow [`ChunkTree`]s).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn chunked_paras(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<ChunkTree>>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let mut out_paras = Vec::new();
@@ -342,6 +361,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return chunked sentences as shallow [`ChunkTree`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn chunked_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<ChunkTree>> {
         let mut out = Vec::new();
         for para in self.chunked_paras(fileids)? {
@@ -351,6 +375,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return flat sequence of top-level [`ChunkNode`] items (chunks and unchunked tagged words).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn chunked_words(&self, fileids: Option<&[&str]>) -> Result<Vec<ChunkNode>> {
         let mut out = Vec::new();
         for tree in self.chunked_sents(fileids)? {
@@ -360,6 +389,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return tagged paragraphs (stripping chunk brackets).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_paras(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<TaggedWord>>>> {
         Ok(self
             .chunked_paras(fileids)?
@@ -373,6 +407,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return tagged sentences (stripping chunk brackets).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<TaggedWord>>> {
         Ok(self
             .chunked_sents(fileids)?
@@ -382,6 +421,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return tagged words (stripping chunk brackets).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<TaggedWord>> {
         let mut out = Vec::new();
         for sent in self.tagged_sents(fileids)? {
@@ -391,6 +435,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return untagged paragraphs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn paras(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<String>>>> {
         Ok(self
             .tagged_paras(fileids)?
@@ -404,6 +453,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return untagged sentences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         Ok(self
             .tagged_sents(fileids)?
@@ -413,6 +467,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return untagged words.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         Ok(self
             .tagged_words(fileids)?
@@ -422,6 +481,11 @@ impl ChunkedCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words_view(&self, fileids: Option<&[&str]>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(fileids)?))
     }

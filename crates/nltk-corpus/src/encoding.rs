@@ -1,9 +1,25 @@
 //! Pure-Rust safe character encoding decoders for NLTK corpus files.
+//!
+//! Decodes corpus byte streams without external encoding libraries across 9 encodings
+//! ([`CorpusEncoding`]) and supports per-file pattern overrides via [`EncodingSpec`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_corpus::encoding::CorpusEncoding;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let enc = CorpusEncoding::from_name("iso-8859-15")?;
+//! assert_eq!(enc.decode_bytes(&[0xA4])?, "€");
+//! assert_eq!(CorpusEncoding::Utf8.decode_bytes(b"hello")?, "hello");
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::BTreeMap;
 
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::jis0208::JIS0208_TO_UCS2;
 
@@ -111,6 +127,10 @@ impl CorpusEncoding {
     }
 
     /// Parse a standard encoding alias (case-insensitive) into [`CorpusEncoding`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_name(label: &str) -> Result<Self> {
         let norm: String = label
             .trim()
@@ -138,6 +158,10 @@ impl CorpusEncoding {
     // DD:DQ-71 — Decode raw bytes strictly in safe Rust without external crates.
     // DD:DQ-73 — Map character decoding failures to NltkError::Serialization.
     /// Strictly decode `bytes` into a Rust `String` using this encoding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] when malformed encoded or textual formats occur.
     pub fn decode_bytes(self, bytes: &[u8]) -> Result<String> {
         match self {
             Self::Utf8 => std::str::from_utf8(bytes)
@@ -360,6 +384,11 @@ impl From<CorpusEncoding> for EncodingSpec {
 
 impl EncodingSpec {
     /// Construct a pattern-based [`EncodingSpec`] compiled through [`BoundedRegex`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn from_patterns(
         patterns: &[(&str, CorpusEncoding)],
         default: CorpusEncoding,

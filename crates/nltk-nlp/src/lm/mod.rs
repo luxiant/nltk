@@ -1,6 +1,25 @@
-//! Pure-Rust deterministic n-gram language models (`MLE`, `Lidstone`, `Laplace`, `StupidBackoff`,
-//! `AbsoluteDiscountingInterpolated`, `WittenBellInterpolated`, `KneserNeyInterpolated`),
-//! [`Vocabulary`], [`NgramCounter`], preprocessing utilities, and [`smoothing`] estimators.
+//! Pure-Rust deterministic n-gram language models ([`MLE`], [`Lidstone`], [`Laplace`],
+//! [`StupidBackoff`], [`AbsoluteDiscountingInterpolated`], [`WittenBellInterpolated`],
+//! [`KneserNeyInterpolated`]), [`Vocabulary`], [`NgramCounter`], preprocessing utilities,
+//! and [`smoothing`] estimators.
+//!
+//! Mirrors Python `nltk.lm` with bounded distinct n-gram counts, explicit PRNG seeds for text
+//! generation, and deterministic `BTreeMap` backing tables.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::lm::{LanguageModel, MLE, padded_everygram_pipeline};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let corpus = vec![vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]];
+//! let (train, vocab) = padded_everygram_pipeline(2, &corpus)?;
+//! let mut lm = MLE::new(2)?;
+//! lm.fit(&train, Some(&vocab))?;
+//! assert!((lm.score("b", Some(&["a"]))? - 1.0).abs() < 1e-12);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod counter;
@@ -27,7 +46,7 @@ pub use vocabulary::{DEFAULT_UNK_CUTOFF, DEFAULT_UNK_LABEL, Vocabulary, Vocabula
 
 #[cfg(test)]
 mod tests {
-    use nltk_infra::NltkError;
+    use nltk_resf_infra::NltkError;
 
     use super::*;
     use crate::limits::NlpLimits;

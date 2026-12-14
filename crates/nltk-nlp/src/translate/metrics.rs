@@ -1,6 +1,6 @@
-//! Alignment evaluation metrics isolated under `nltk::translate::metrics` (Issue #4044).
+//! Alignment evaluation metrics isolated under `nltk_resf::translate::metrics` (Issue #4044).
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::translate::api::Alignment;
 
@@ -11,6 +11,10 @@ use crate::translate::api::Alignment;
 /// Formula: `1.0 - (|H ∩ S| + |H ∩ P|) / (|H| + |S|)`.
 /// Returns an error if `possible` does not contain `reference` or if both `hypothesis` and
 /// `reference` are empty.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn alignment_error_rate(
     reference: &Alignment,
     hypothesis: &Alignment,

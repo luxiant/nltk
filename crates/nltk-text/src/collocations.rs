@@ -1,10 +1,29 @@
 //! Deterministic bigram, trigram, and quadgram collocation finders combining
-//! `nltk_core::probability::FreqDist` with `nltk_text::metrics::association`.
+//! `nltk_resf_core::probability::FreqDist` with `nltk_resf_text::metrics::association`.
+//!
+//! Mirrors Python `nltk.collocations` ([`BigramCollocationFinder`],
+//! [`TrigramCollocationFinder`], [`QuadgramCollocationFinder`]) with bounded window sizes
+//! ([`MAX_COLLOCATION_WINDOW_SIZE`]) and deterministic `(score desc, ngram asc)` ranking.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_text::collocations::BigramCollocationFinder;
+//! use nltk_resf_text::metrics::association::BigramMeasure;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let words = ["new", "york", "is", "in", "new", "york", "city"];
+//! let finder = BigramCollocationFinder::from_words(&words)?;
+//! let top = finder.nbest(BigramMeasure::Pmi, 1)?;
+//! assert_eq!(top.len(), 1);
+//! # Ok(())
+//! # }
+//! ```
 
 use std::cmp::Ordering;
 
-use nltk_core::probability::FreqDist;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::FreqDist;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::metrics::association::{
     BigramAssocMeasures, BigramMeasure, QuadgramAssocMeasures, QuadgramMeasure,
@@ -77,6 +96,11 @@ pub struct BigramCollocationFinder<T: Ord + Clone> {
 
 impl<T: Ord + Clone> BigramCollocationFinder<T> {
     /// Construct from precomputed word and bigram frequency distributions with `window_size`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(
         word_fd: FreqDist<T>,
         bigram_fd: FreqDist<(T, T)>,
@@ -93,11 +117,20 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Construct from a slice of words using the default contiguous `window_size = 2`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_words(words: &[T]) -> Result<Self> {
         Self::from_words_with_window(words, 2)
     }
 
     /// Construct from a slice of words with a custom `window_size >= 2`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_words_with_window(words: &[T], window_size: usize) -> Result<Self> {
         validate_window_size(window_size, 2)?;
         let mut word_fd = FreqDist::new();
@@ -114,11 +147,20 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Construct from multiple documents without crossing document boundaries (`window_size = 2`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_documents<D: AsRef<[T]>>(documents: &[D]) -> Result<Self> {
         Self::from_documents_with_window(documents, 2)
     }
 
     /// Construct from multiple documents with a custom `window_size >= 2` without crossing boundaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_documents_with_window<D: AsRef<[T]>>(
         documents: &[D],
         window_size: usize,
@@ -188,6 +230,10 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
 
     /// Score a single bigram `(w1, w2)` with a built-in [`BigramMeasure`], returning `Ok(None)`
     /// if the bigram is absent from `ngram_fd`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn score_ngram(&self, measure: BigramMeasure, w1: &T, w2: &T) -> Result<Option<f64>> {
         self.score_ngram_with(w1, w2, |n_ii, marginals, n_xx| {
             BigramAssocMeasures::score(measure, n_ii, marginals, n_xx)
@@ -195,6 +241,11 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Score a single bigram `(w1, w2)` with a custom scoring closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn score_ngram_with<F>(&self, w1: &T, w2: &T, mut score_fn: F) -> Result<Option<f64>>
     where
         F: FnMut(f64, (f64, f64), f64) -> Result<f64>,
@@ -213,6 +264,10 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Score all candidate bigrams using a built-in [`BigramMeasure`] in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn score_ngrams(&self, measure: BigramMeasure) -> Result<Vec<((T, T), f64)>> {
         self.score_ngrams_with(|n_ii, marginals, n_xx| {
             BigramAssocMeasures::score(measure, n_ii, marginals, n_xx)
@@ -220,6 +275,11 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Score all candidate bigrams using a custom closure in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn score_ngrams_with<F>(&self, mut score_fn: F) -> Result<Vec<((T, T), f64)>>
     where
         F: FnMut(f64, (f64, f64), f64) -> Result<f64>,
@@ -235,6 +295,11 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Return the top `n` bigrams under a built-in [`BigramMeasure`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn nbest(&self, measure: BigramMeasure, n: usize) -> Result<Vec<(T, T)>> {
         let mut scored = self.score_ngrams(measure)?;
         scored.truncate(n);
@@ -242,6 +307,11 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Return the top `n` bigrams under a custom scoring closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn nbest_with<F>(&self, n: usize, score_fn: F) -> Result<Vec<(T, T)>>
     where
         F: FnMut(f64, (f64, f64), f64) -> Result<f64>,
@@ -252,6 +322,11 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Return bigrams whose score strictly exceeds `min_score`, ordered by decreasing score.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn above_score(&self, measure: BigramMeasure, min_score: f64) -> Result<Vec<(T, T)>> {
         self.above_score_with(min_score, |n_ii, marginals, n_xx| {
             BigramAssocMeasures::score(measure, n_ii, marginals, n_xx)
@@ -259,6 +334,12 @@ impl<T: Ord + Clone> BigramCollocationFinder<T> {
     }
 
     /// Return bigrams whose custom closure score strictly exceeds `min_score`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn above_score_with<F>(&self, min_score: f64, score_fn: F) -> Result<Vec<(T, T)>>
     where
         F: FnMut(f64, (f64, f64), f64) -> Result<f64>,
@@ -343,11 +424,20 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Construct from a slice of words using default `window_size = 3`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_words(words: &[T]) -> Result<Self> {
         Self::from_words_with_window(words, 3)
     }
 
     /// Construct from a slice of words with a custom `window_size >= 3`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_words_with_window(words: &[T], window_size: usize) -> Result<Self> {
         validate_window_size(window_size, 3)?;
         let mut wfd = FreqDist::new();
@@ -366,11 +456,20 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Construct from multiple documents without crossing document boundaries (`window_size = 3`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_documents<D: AsRef<[T]>>(documents: &[D]) -> Result<Self> {
         Self::from_documents_with_window(documents, 3)
     }
 
     /// Construct from multiple documents with a custom `window_size >= 3`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_documents_with_window<D: AsRef<[T]>>(
         documents: &[D],
         window_size: usize,
@@ -458,6 +557,10 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Score a single trigram using a built-in [`TrigramMeasure`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn score_ngram(
         &self,
         measure: TrigramMeasure,
@@ -471,6 +574,11 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Score a single trigram using a custom scoring closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn score_ngram_with<F>(
         &self,
         w1: &T,
@@ -504,6 +612,10 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Score all candidate trigrams under a built-in [`TrigramMeasure`] in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     #[allow(clippy::type_complexity)]
     pub fn score_ngrams(&self, measure: TrigramMeasure) -> Result<Vec<((T, T, T), f64)>> {
         self.score_ngrams_with(|n_iii, pairs, unis, n_all| {
@@ -512,6 +624,11 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Score all candidate trigrams under a custom closure in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     #[allow(clippy::type_complexity)]
     pub fn score_ngrams_with<F>(&self, mut score_fn: F) -> Result<Vec<((T, T, T), f64)>>
     where
@@ -528,6 +645,11 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Return the top `n` trigrams under a built-in [`TrigramMeasure`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn nbest(&self, measure: TrigramMeasure, n: usize) -> Result<Vec<(T, T, T)>> {
         let mut scored = self.score_ngrams(measure)?;
         scored.truncate(n);
@@ -535,6 +657,11 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Return the top `n` trigrams under a custom scoring closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn nbest_with<F>(&self, n: usize, score_fn: F) -> Result<Vec<(T, T, T)>>
     where
         F: FnMut(f64, (f64, f64, f64), (f64, f64, f64), f64) -> Result<f64>,
@@ -545,6 +672,11 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Return trigrams whose score strictly exceeds `min_score`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn above_score(&self, measure: TrigramMeasure, min_score: f64) -> Result<Vec<(T, T, T)>> {
         self.above_score_with(min_score, |n_iii, pairs, unis, n_all| {
             TrigramAssocMeasures::score(measure, n_iii, pairs, unis, n_all)
@@ -552,6 +684,12 @@ impl<T: Ord + Clone> TrigramCollocationFinder<T> {
     }
 
     /// Return trigrams whose custom closure score strictly exceeds `min_score`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn above_score_with<F>(&self, min_score: f64, score_fn: F) -> Result<Vec<(T, T, T)>>
     where
         F: FnMut(f64, (f64, f64, f64), (f64, f64, f64), f64) -> Result<f64>,
@@ -664,11 +802,20 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Construct from a slice of words using default `window_size = 4`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_words(words: &[T]) -> Result<Self> {
         Self::from_words_with_window(words, 4)
     }
 
     /// Construct from a slice of words with a custom `window_size >= 4`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_words_with_window(words: &[T], window_size: usize) -> Result<Self> {
         validate_window_size(window_size, 4)?;
         let mut ixxx = FreqDist::new();
@@ -695,11 +842,20 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Construct from multiple documents without crossing document boundaries (`window_size = 4`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_documents<D: AsRef<[T]>>(documents: &[D]) -> Result<Self> {
         Self::from_documents_with_window(documents, 4)
     }
 
     /// Construct from multiple documents with a custom `window_size >= 4`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_documents_with_window<D: AsRef<[T]>>(
         documents: &[D],
         window_size: usize,
@@ -774,6 +930,10 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Score a single quadgram using a built-in [`QuadgramMeasure`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn score_ngram(
         &self,
         measure: QuadgramMeasure,
@@ -788,6 +948,11 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Score a single quadgram using a custom scoring closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     #[allow(clippy::type_complexity)]
     pub fn score_ngram_with<F>(
         &self,
@@ -841,6 +1006,10 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Score all candidate quadgrams under a built-in [`QuadgramMeasure`] in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     #[allow(clippy::type_complexity)]
     pub fn score_ngrams(&self, measure: QuadgramMeasure) -> Result<Vec<((T, T, T, T), f64)>> {
         self.score_ngrams_with(|n_iiii, triplets, pairs, unis, n_all| {
@@ -849,6 +1018,11 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Score all candidate quadgrams under a custom closure in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     #[allow(clippy::type_complexity)]
     pub fn score_ngrams_with<F>(&self, mut score_fn: F) -> Result<Vec<((T, T, T, T), f64)>>
     where
@@ -871,6 +1045,11 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Return the top `n` quadgrams under a built-in [`QuadgramMeasure`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn nbest(&self, measure: QuadgramMeasure, n: usize) -> Result<Vec<(T, T, T, T)>> {
         let mut scored = self.score_ngrams(measure)?;
         scored.truncate(n);
@@ -878,6 +1057,11 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Return the top `n` quadgrams under a custom scoring closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     #[allow(clippy::type_complexity)]
     pub fn nbest_with<F>(&self, n: usize, score_fn: F) -> Result<Vec<(T, T, T, T)>>
     where
@@ -895,6 +1079,11 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Return quadgrams whose score strictly exceeds `min_score`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn above_score(
         &self,
         measure: QuadgramMeasure,
@@ -906,6 +1095,12 @@ impl<T: Ord + Clone> QuadgramCollocationFinder<T> {
     }
 
     /// Return quadgrams whose custom closure score strictly exceeds `min_score`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     #[allow(clippy::type_complexity)]
     pub fn above_score_with<F>(&self, min_score: f64, score_fn: F) -> Result<Vec<(T, T, T, T)>>
     where

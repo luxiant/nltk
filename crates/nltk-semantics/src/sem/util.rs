@@ -3,14 +3,14 @@
 
 use std::path::Path;
 
-use nltk_core::featstruct::{FeatKey, FeatValue};
-use nltk_core::grammar::FeatureGrammar;
-use nltk_core::logic::Expression;
-use nltk_infra::data::DataFinder;
-use nltk_infra::pathsec::SafeRoot;
-use nltk_infra::{NltkError, Result};
-use nltk_parse::parse::featurechart::{FeatureEarleyChartParser, FeatureParserI, FeatureTree};
-use nltk_parse::parse::util::{LoadedParser, load_parser_with_finder};
+use nltk_resf_core::featstruct::{FeatKey, FeatValue};
+use nltk_resf_core::grammar::FeatureGrammar;
+use nltk_resf_core::logic::Expression;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::pathsec::SafeRoot;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_parse::parse::featurechart::{FeatureEarleyChartParser, FeatureParserI, FeatureTree};
+use nltk_resf_parse::parse::util::{LoadedParser, load_parser_with_finder};
 
 use crate::sem::evaluate::{Assignment, EvalValue, Model};
 
@@ -22,6 +22,11 @@ fn sem_err(msg: impl Into<String>) -> NltkError {
 }
 
 /// Extract the semantic [`Expression`] stored under `semkey` (default `"SEM"`) at the root of `tree`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn root_semrep(tree: &FeatureTree, semkey: &str) -> Result<Expression> {
     let root = tree.label();
     match root.get(&FeatKey::name(semkey)) {
@@ -46,6 +51,11 @@ pub fn read_sents_str(content: &str) -> Vec<String> {
 }
 
 /// Read sentences from a path confined within a [`SafeRoot`] sandbox (GHSA-8mgp-746c-j5xp).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Io`] when filesystem or stream I/O failures occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn read_sents_from_root(root: &SafeRoot, rel_path: impl AsRef<Path>) -> Result<Vec<String>> {
     let safe_path = root.resolve(rel_path)?;
     let content = std::fs::read_to_string(safe_path.as_path()).map_err(|err| {
@@ -58,12 +68,20 @@ pub fn read_sents_from_root(root: &SafeRoot, rel_path: impl AsRef<Path>) -> Resu
 }
 
 /// Read sentences from a resource resolved via an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn read_sents_with_finder(finder: &DataFinder, resource_url: &str) -> Result<Vec<String>> {
     let content = finder.load_text(resource_url)?;
     Ok(read_sents_str(&content))
 }
 
 /// Parse `inputs` into feature parse trees using a pre-constructed [`FeatureParserI`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn parse_sents_with<P: FeatureParserI + ?Sized>(
     inputs: &[&str],
     parser: &P,
@@ -77,6 +95,10 @@ pub fn parse_sents_with<P: FeatureParserI + ?Sized>(
 }
 
 /// Parse `inputs` into feature parse trees directly from a [`FeatureGrammar`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn parse_sents_with_grammar(
     inputs: &[&str],
     grammar: FeatureGrammar,
@@ -86,6 +108,11 @@ pub fn parse_sents_with_grammar(
 }
 
 /// Parse `inputs` into feature parse trees by loading a `.fcfg` resource via `finder`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn parse_sents_with_finder(
     inputs: &[&str],
     grammar_resource: &str,
@@ -101,12 +128,21 @@ pub fn parse_sents_with_finder(
 }
 
 /// Parse `inputs` using a `.fcfg` resource resolved via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn parse_sents(inputs: &[&str], grammar_resource: &str) -> Result<Vec<Vec<FeatureTree>>> {
     let finder = DataFinder::from_env();
     parse_sents_with_finder(inputs, grammar_resource, &finder)
 }
 
 /// Parse `inputs` and extract `(FeatureTree, Expression)` pairs using `parser` and `semkey`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn interpret_sents_with<P: FeatureParserI + ?Sized>(
     inputs: &[&str],
     parser: &P,
@@ -126,6 +162,10 @@ pub fn interpret_sents_with<P: FeatureParserI + ?Sized>(
 }
 
 /// Parse `inputs` and extract `(FeatureTree, Expression)` pairs using a [`FeatureGrammar`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn interpret_sents_with_grammar(
     inputs: &[&str],
     grammar: FeatureGrammar,
@@ -136,6 +176,11 @@ pub fn interpret_sents_with_grammar(
 }
 
 /// Parse `inputs` and extract `(FeatureTree, Expression)` pairs via an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn interpret_sents_with_finder(
     inputs: &[&str],
     grammar_resource: &str,
@@ -152,6 +197,10 @@ pub fn interpret_sents_with_finder(
 }
 
 /// Parse `inputs` and extract `(FeatureTree, Expression)` pairs via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn interpret_sents(
     inputs: &[&str],
     grammar_resource: &str,
@@ -162,6 +211,11 @@ pub fn interpret_sents(
 }
 
 /// Parse, interpret, and evaluate `inputs` against `model` and `assignment` using `parser`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn evaluate_sents_with<P: FeatureParserI + ?Sized>(
     inputs: &[&str],
     parser: &P,
@@ -183,6 +237,10 @@ pub fn evaluate_sents_with<P: FeatureParserI + ?Sized>(
 }
 
 /// Parse, interpret, and evaluate `inputs` against `model` and `assignment` using `grammar`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn evaluate_sents_with_grammar(
     inputs: &[&str],
     grammar: FeatureGrammar,
@@ -195,6 +253,11 @@ pub fn evaluate_sents_with_grammar(
 }
 
 /// Parse, interpret, and evaluate `inputs` by loading a `.fcfg` resource via `finder`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn evaluate_sents_with_finder(
     inputs: &[&str],
     grammar_resource: &str,
@@ -215,6 +278,10 @@ pub fn evaluate_sents_with_finder(
 }
 
 /// Parse, interpret, and evaluate `inputs` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn evaluate_sents(
     inputs: &[&str],
     grammar_resource: &str,

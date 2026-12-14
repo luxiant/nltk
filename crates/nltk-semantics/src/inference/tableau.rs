@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use nltk_core::logic::{Expression, Variable, unique_variable};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{Expression, Variable, unique_variable};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::inference::api::{ProofResult, Prover};
 use crate::limits::SemanticsLimits;
@@ -127,6 +127,11 @@ pub struct Context {
 
 impl Context {
     /// Initialize a per-call [`Context`] seeded with all identifiers appearing in the proof problem.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn new(limits: SemanticsLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -206,6 +211,11 @@ impl Agenda {
     }
 
     /// Insert `expr` with optional higher-order `lambda_ctx` into its priority category.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn put(
         &mut self,
         expr: Expression,
@@ -226,6 +236,11 @@ impl Agenda {
     }
 
     /// Insert a slice of expressions into the agenda.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn put_all(&mut self, exprs: &[Expression], max_size: usize) -> Result<()> {
         for expr in exprs {
             self.put(expr.clone(), None, max_size)?;
@@ -360,6 +375,11 @@ impl TableauProver {
     }
 
     /// Create a [`TableauProver`] with explicit [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(limits: SemanticsLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { limits })

@@ -8,11 +8,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use nltk_core::probability::{DictionaryProbDist, NINF, ProbDistI};
-use nltk_infra::data::{ArchiveLimits, DataFinder, PathPointer, ResourceDecoder};
-use nltk_infra::pathsec::{SafePath, SafeRoot};
-use nltk_infra::tabdata::{decode_lines, decode_table, encode_lines, encode_table};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_core::probability::{DictionaryProbDist, NINF, ProbDistI};
+use nltk_resf_infra::data::{ArchiveLimits, DataFinder, PathPointer, ResourceDecoder};
+use nltk_resf_infra::pathsec::{SafePath, SafeRoot};
+use nltk_resf_infra::tabdata::{decode_lines, decode_table, encode_lines, encode_table};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::limits::NlpLimits;
 
@@ -47,6 +47,11 @@ pub trait MaxentFeatureEncoding<L: Ord + Clone>: Send + Sync {
     fn labels(&self) -> &[L];
 
     /// Human-readable description of joint feature `fid`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn describe(&self, fid: usize) -> Result<String>;
 }
 
@@ -66,6 +71,10 @@ impl<L: Ord + Clone + fmt::Display> BinaryMaxentFeatureEncoding<L> {
     /// Construct a binary encoding from explicit `labels` and `(fname, fval, label) -> fid` mapping.
     ///
     /// Mapping feature IDs must be exactly the contiguous integers `0..mapping.len()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         labels: Vec<L>,
         mapping: BTreeMap<(String, FeatureValue, L), usize>,
@@ -126,6 +135,11 @@ impl<L: Ord + Clone + fmt::Display> BinaryMaxentFeatureEncoding<L> {
     /// Construct a binary encoding with explicit feature IDs for both `mapping` and `alwayson`.
     ///
     /// Used by [`MaxentDecoder`] to preserve exact feature IDs from shipped `alwayson.tab` files.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Serialization`] when invalid or
+    /// out-of-range arguments or malformed encoded or textual formats occur.
     pub fn from_explicit_parts(
         labels: Vec<L>,
         mapping: BTreeMap<(String, FeatureValue, L), usize>,
@@ -170,6 +184,11 @@ impl<L: Ord + Clone + fmt::Display> BinaryMaxentFeatureEncoding<L> {
     }
 
     /// Learn a [`BinaryMaxentFeatureEncoding`] from labeled training feature sets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train_toks: &[(FeatureSet, L)],
         count_cutoff: usize,
@@ -378,6 +397,11 @@ pub struct TypedMaxentFeatureEncoding<L: Ord + Clone> {
 
 impl<L: Ord + Clone + fmt::Display> TypedMaxentFeatureEncoding<L> {
     /// Learn a [`TypedMaxentFeatureEncoding`] from labeled training feature sets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train_toks: &[(FeatureSet, L)],
         count_cutoff: usize,
@@ -862,6 +886,10 @@ impl<L: Ord + Clone + Send + Sync + 'static> MaxentClassifier<L> {
     /// Construct a [`MaxentClassifier`] from an encoding and weight vector.
     ///
     /// Rejects weight length mismatches and `NaN` weights (`-inf` is normalized to [`NINF`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         encoding: Arc<dyn MaxentFeatureEncoding<L>>,
         weights: Vec<f64>,
@@ -904,6 +932,10 @@ impl<L: Ord + Clone + Send + Sync + 'static> MaxentClassifier<L> {
     }
 
     /// Replace the feature weight vector after validating length and finiteness.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn set_weights(&mut self, new_weights: Vec<f64>) -> Result<()> {
         if self.encoding.length() != new_weights.len() {
             return Err(NltkError::invalid_argument(
@@ -960,6 +992,11 @@ impl<L: Ord + Clone + Send + Sync + 'static> MaxentClassifier<L> {
     }
 
     /// Format the `n` most informative features and their weights as a deterministic string table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn format_most_informative_features(&self, n: usize) -> Result<String> {
         let fids = self.most_informative_features(n);
         let mut lines = Vec::with_capacity(fids.len());
@@ -971,6 +1008,11 @@ impl<L: Ord + Clone + Send + Sync + 'static> MaxentClassifier<L> {
     }
 
     /// Train a [`MaxentClassifier`] with [`MaxentTrainConfig::default()`] (IIS, 100 iterations).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn train(train_toks: &[(FeatureSet, L)]) -> Result<Self>
     where
         L: fmt::Display,
@@ -979,6 +1021,12 @@ impl<L: Ord + Clone + Send + Sync + 'static> MaxentClassifier<L> {
     }
 
     /// Train a [`MaxentClassifier`] using `config` and an automatically built binary encoding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train_with_config(
         train_toks: &[(FeatureSet, L)],
         config: &MaxentTrainConfig,
@@ -1009,6 +1057,12 @@ impl<L: Ord + Clone + Send + Sync + 'static> MaxentClassifier<L> {
     }
 
     /// Train a [`MaxentClassifier`] with a caller-supplied [`MaxentFeatureEncoding`] and `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train_with_encoding(
         train_toks: &[(FeatureSet, L)],
         encoding: Arc<dyn MaxentFeatureEncoding<L>>,
@@ -1445,6 +1499,11 @@ pub struct MaxentTabFiles {
 
 impl MaxentTabFiles {
     /// Decode four raw byte slices as strict UTF-8 into [`MaxentTabFiles`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] when malformed encoded or textual formats occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_utf8_bytes(
         weights: &[u8],
         mapping: &[u8],
@@ -1484,6 +1543,11 @@ impl MaxentEncoder {
     /// Matches upstream `nltk.tabdata.MaxentEncoder.tupdict2tab`: `wordlen` writes a bare integer,
     /// `None` writes `repr-None`, `bool` writes `repr-True`/`repr-False`, `int` writes
     /// `repr-<int>`, and strings are written verbatim after rejecting tabs and line breaks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] when malformed encoded or textual formats occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn encode_mapping(
         mapping: &BTreeMap<(String, FeatureValue, String), usize>,
     ) -> Result<String> {
@@ -1501,6 +1565,12 @@ impl MaxentEncoder {
     ///
     /// Rejects non-finite weights, `Float` mapping values, and any tab or Unicode line break
     /// (CWE-93) before producing LF-delimited UTF-8 strings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Serialization`] when invalid or
+    /// out-of-range arguments or malformed encoded or textual formats occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn encode_tab_files(
         weights: &[f64],
         encoding: &BinaryMaxentFeatureEncoding<String>,
@@ -1604,6 +1674,12 @@ impl MaxentDecoder {
     }
 
     /// Decode a `mapping.tab` string into `(fname, fval, label) -> fid`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Serialization`] when invalid or
+    /// out-of-range arguments or malformed encoded or textual formats occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn decode_mapping(
         input: &str,
         max_features: usize,
@@ -1663,6 +1739,12 @@ impl MaxentDecoder {
     }
 
     /// Decode a [`MaxentTabFiles`] bundle into a ready-to-use [`MaxentClassifier<String>`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Serialization`] when invalid or
+    /// out-of-range arguments or malformed encoded or textual formats occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn decode_tab_files(
         files: &MaxentTabFiles,
         limits: &NlpLimits,
@@ -1875,6 +1957,12 @@ fn read_tab_member(
 /// Works transparently for both extracted filesystem directories and ZIP archives (such as
 /// `taggers/maxent_treebank_pos_tagger_tab/english/` or
 /// `chunkers/maxent_ne_chunker_tab/english_ace_binary/`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], [`NltkError::Io`],
+/// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation, security/resource
+/// limits, or processing constraints fail.
 pub fn load_maxent_params(
     finder: &DataFinder,
     resource_dir: &str,
@@ -1883,6 +1971,12 @@ pub fn load_maxent_params(
 }
 
 /// Load a [`MaxentClassifier<String>`] from a 4-file Maxent `tab` directory while enforcing `limits`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], [`NltkError::Io`],
+/// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation, security/resource
+/// limits, or processing constraints fail.
 pub fn load_maxent_params_with_limits(
     finder: &DataFinder,
     resource_dir: &str,
@@ -1908,6 +2002,12 @@ pub fn load_maxent_params_with_limits(
 ///
 /// Validates all weights, feature names, values, and labels (CWE-93) before creating any
 /// directory or writing any file, and refuses path traversal or symlink escapes via [`SafeRoot`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], [`NltkError::Io`],
+/// or [`NltkError::Serialization`] if input validation, security/resource limits, or processing
+/// constraints fail.
 pub fn save_maxent_params(
     root: &SafeRoot,
     rel_dir: impl AsRef<Path>,

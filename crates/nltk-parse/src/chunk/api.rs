@@ -1,7 +1,7 @@
 //! Core chunk parsing interface (`ChunkParserI`) and standard `ChunkTree` type aliases.
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::Result;
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::Result;
 
 use crate::chunk::util::ChunkScore;
 
@@ -18,6 +18,11 @@ pub type ChunkNode = TreeNode<String, (String, String)>;
 /// Thread-safe interface for identifying non-overlapping linguistic chunks in POS-tagged text.
 pub trait ChunkParserI: Send + Sync {
     /// Chunk a single POS-tagged sentence into a [`ChunkTree`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn parse(&self, tokens: &[(String, String)]) -> Result<ChunkTree>;
 
     /// Chunk (or further cascade-chunk) an existing [`ChunkTree`].
@@ -25,12 +30,22 @@ pub trait ChunkParserI: Send + Sync {
     /// The default implementation flattens `tree` to its `(word, pos)` leaves and delegates to
     /// [`Self::parse`]. Cascading chunkers such as [`crate::chunk::RegexpParser`] override this
     /// to preserve existing subtrees.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn parse_tree(&self, tree: &ChunkTree) -> Result<ChunkTree> {
         let leaves: Vec<(String, String)> = tree.leaves().into_iter().cloned().collect();
         self.parse(&leaves)
     }
 
     /// Apply [`Self::parse`] to each POS-tagged sentence in `sents`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn parse_sents(&self, sents: &[&[(String, String)]]) -> Result<Vec<ChunkTree>> {
         let mut out = Vec::with_capacity(sents.len());
         for sent in sents {
@@ -40,6 +55,11 @@ pub trait ChunkParserI: Send + Sync {
     }
 
     /// Evaluate this chunk parser against gold-standard chunk trees and return a [`ChunkScore`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn evaluate(&self, gold: &[ChunkTree]) -> Result<ChunkScore> {
         let mut score = ChunkScore::new();
         for correct in gold {
@@ -51,6 +71,11 @@ pub trait ChunkParserI: Send + Sync {
     }
 
     /// Alias for [`Self::evaluate`], matching upstream `ChunkParserI.accuracy(gold)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn accuracy(&self, gold: &[ChunkTree]) -> Result<ChunkScore> {
         self.evaluate(gold)
     }

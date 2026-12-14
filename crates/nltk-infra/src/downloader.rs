@@ -1,4 +1,39 @@
 //! Deterministic offline-safe NLTK data package downloader and index parser.
+//!
+//! Parses `index.xml` with the crate's bounded XML parser ([`parse_index_xml`]), verifies
+//! SHA-256 and MD5 checksums in constant time, and installs archives into a [`SafeRoot`] via
+//! an injected [`HttpTransport`] ([`MemoryTransport`], [`OfflineTransport`], or
+//! `HttpClientTransport` when the `http` feature is enabled).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::downloader::{
+//!     DEFAULT_INDEX_URL, DownloadConfig, Downloader, MemoryTransport, parse_index_xml,
+//! };
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let xml = r#"
+//! <nltk_data>
+//!   <packages>
+//!     <package id="demo" name="Demo" subdir="corpora" size="10" unzipped_size="10"
+//!              url="https://example.org/demo.txt" unzip="0"/>
+//!   </packages>
+//!   <collections>
+//!     <collection id="all" name="All"><item ref="demo"/></collection>
+//!   </collections>
+//! </nltk_data>
+//! "#;
+//! let index = parse_index_xml(xml)?;
+//! assert_eq!(index.resolve_collection_packages("all")?, vec!["demo"]);
+//!
+//! let mut transport = MemoryTransport::new();
+//! transport.insert(DEFAULT_INDEX_URL, xml.as_bytes().to_vec());
+//! let downloader = Downloader::new(transport, DownloadConfig::default());
+//! assert!(downloader.fetch_index()?.packages.contains_key("demo"));
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -61,6 +96,12 @@ pub struct Package {
 
 impl Package {
     /// Return the validated relative installation file path (`<subdir>/<id><ext>`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::InvalidArchiveEntry`] if the constructed path fails archive member
+    /// path validation.
     pub fn archive_rel_path(&self) -> Result<PathBuf> {
         let ext = url_file_extension(&self.url);
         let filename = format!("{}{ext}", self.id);
@@ -73,6 +114,12 @@ impl Package {
     }
 
     /// Return the validated relative extraction directory (`<subdir>/<id>`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::InvalidArchiveEntry`] if the constructed directory path fails
+    /// archive member path validation.
     pub fn extracted_dir_rel_path(&self) -> Result<PathBuf> {
         let rel = if self.subdir.is_empty() {
             self.id.clone()
@@ -112,6 +159,11 @@ pub struct DownloadIndex {
 
 impl DownloadIndex {
     /// Recursively expand a collection into a cycle-safe, deduplicated list of package IDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Lookup`] if `collection_id` or a
+    /// referenced member is missing from this index.
     pub fn resolve_collection_packages(&self, collection_id: &str) -> Result<Vec<String>> {
         if !self.collections.contains_key(collection_id) {
             return Err(NltkError::lookup(
@@ -175,6 +227,12 @@ pub enum InstallStatus {
 // DD:DQ-22 — Parse NLTK index.xml using the internal safe pure-Rust XML parser.
 // DD:DQ-23 — Validate package identifiers, subdirs, sizes, and hex digest formats deterministically.
 /// Parse an NLTK `index.xml` document into a deterministic [`DownloadIndex`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::SecurityViolation`] if the XML
+/// violates safety limits, or [`NltkError::Serialization`] if
+/// the root element, package attributes, sizes, or checksum digests are malformed.
 pub fn parse_index_xml(xml_input: &str) -> Result<DownloadIndex> {
     let root = xml::parse_xml(xml_input, DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH)?;
     if root.name != "nltk_data" {
@@ -368,6 +426,13 @@ fn url_file_extension(url: &str) -> String {
 /// Synchronous transport abstraction used by [`Downloader`] to fetch remote bytes.
 pub trait HttpTransport: Send + Sync {
     /// Fetch bytes from `url`, refusing payloads larger than `max_bytes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] for invalid or
+    /// disallowed URLs, [`NltkError::Lookup`] if a mock/offline
+    /// transport has no entry for `url`, or [`NltkError::Domain`] on
+    /// transport failures, redirect violations, or payloads exceeding `max_bytes`.
     fn get_bytes(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>>;
 }
 
@@ -435,6 +500,11 @@ impl HttpTransport for OfflineTransport {
 }
 
 /// Resolve the default NLTK data download directory (`NLTK_DATA` first entry or `~/nltk_data`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] if neither `NLTK_DATA` nor a home
+/// directory environment variable (`HOME` or `USERPROFILE`) is set.
 pub fn default_download_dir() -> Result<PathBuf> {
     if let Some(env_paths) = env::var_os("NLTK_DATA") {
         for entry in env::split_paths(&env_paths) {
@@ -539,6 +609,14 @@ impl<T: HttpTransport> Downloader<T> {
     }
 
     /// Fetch and safely parse the server XML index configured in [`DownloadConfig::index_url`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] if the index URL scheme is
+    /// disallowed or transport fetching fails, or
+    /// [`NltkError::Serialization`] /
+    /// [`NltkError::SecurityViolation`] if the fetched
+    /// bytes are not valid UTF-8 or fail [`parse_index_xml`].
     pub fn fetch_index(&self) -> Result<DownloadIndex> {
         self.validate_url(&self.config.index_url)?;
         let cap = self.config.max_download_bytes.min(DEFAULT_MAX_XML_BYTES);
@@ -560,6 +638,14 @@ impl<T: HttpTransport> Downloader<T> {
 
     // DD:DQ-23 — Evaluate local package state into Installed, NotInstalled, OutOfDate, or Stale.
     /// Determine the local [`InstallStatus`] of `package_id` inside `download_dir`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Lookup`] if `package_id` is absent from
+    /// `index`, [`NltkError::SecurityViolation`] if package
+    /// paths escape `download_dir`, [`NltkError::Io`] if installed files
+    /// cannot be inspected, or [`NltkError::Domain`] if checksum
+    /// verification cannot proceed.
     pub fn status(
         &self,
         index: &DownloadIndex,
@@ -649,6 +735,15 @@ impl<T: HttpTransport> Downloader<T> {
 
     // DD:DQ-24 — Validate URL scheme, payload size, checksum, and safe extraction before committing.
     /// Download, verify, and safely install `package_id` into `download_dir`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Lookup`] if `package_id` is not in `index`,
+    /// [`NltkError::Domain`] if the URL scheme is rejected, transport
+    /// fails, or checksum verification mismatches,
+    /// [`NltkError::SecurityViolation`] if archive paths or
+    /// extraction limits are violated, or [`NltkError::Io`] on disk write
+    /// failures.
     pub fn download_package(
         &self,
         index: &DownloadIndex,
@@ -764,6 +859,11 @@ impl<T: HttpTransport> Downloader<T> {
 
     // DD:DQ-24 — Expand recursive collections safely against cycles and install deterministically.
     /// Download all packages belonging to `collection_id` in cycle-safe deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Propagates lookup, transport, verification, extraction, and I/O errors from
+    /// [`DownloadIndex::resolve_collection_packages`] and [`Downloader::download_package`].
     pub fn download_collection(
         &self,
         index: &DownloadIndex,
@@ -784,6 +884,12 @@ impl<T: HttpTransport> Downloader<T> {
     ///
     /// When `force` is `false`, packages already reporting [`InstallStatus::Installed`] are
     /// skipped without re-fetching. Returns the deterministic list of target package IDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Lookup`] if `id` is neither a known
+    /// collection nor a package in `index`, or propagates errors from [`Downloader::status`] and
+    /// [`Downloader::download_package`].
     pub fn download(
         &self,
         index: &DownloadIndex,

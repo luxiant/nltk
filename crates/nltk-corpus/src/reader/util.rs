@@ -4,10 +4,10 @@ use std::io::BufRead;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use nltk_infra::collections::LazySequence;
-use nltk_infra::redos::BoundedRegex;
-use nltk_infra::{NltkError, Result};
-use nltk_text::tokenize::{TokenizerI, WordPunctTokenizer};
+use nltk_resf_infra::collections::LazySequence;
+use nltk_resf_infra::redos::BoundedRegex;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::tokenize::{TokenizerI, WordPunctTokenizer};
 
 use crate::limits::{CorpusLimits, DEFAULT_CORPUS_MAX_LINE_BYTES};
 
@@ -60,11 +60,21 @@ pub(crate) fn read_bounded_line<R: BufRead>(
 
 // DD:DQ-75 — Provide standard blank-line paragraph block reader matching NLTK semantics.
 /// Read the next non-empty paragraph block separated by blank lines from `reader`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn read_blankline_block<R: BufRead>(reader: &mut R) -> Result<Vec<String>> {
     read_blankline_block_with_limit(reader, DEFAULT_CORPUS_MAX_LINE_BYTES)
 }
 
 /// Read the next blank-line-delimited block enforcing `max_line_bytes`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn read_blankline_block_with_limit<R: BufRead>(
     reader: &mut R,
     max_line_bytes: usize,
@@ -94,11 +104,21 @@ pub fn read_blankline_block_with_limit<R: BufRead>(
 
 // DD:DQ-75 — Provide 20-line batch block reader stripping trailing `\n`.
 /// Read up to 20 lines from `reader`, stripping trailing `\n` (and `\r\n`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn read_line_block<R: BufRead>(reader: &mut R) -> Result<Vec<String>> {
     read_line_block_with_limit(reader, DEFAULT_CORPUS_MAX_LINE_BYTES)
 }
 
 /// Read up to 20 lines enforcing `max_line_bytes`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn read_line_block_with_limit<R: BufRead>(
     reader: &mut R,
     max_line_bytes: usize,
@@ -119,6 +139,11 @@ pub fn read_line_block_with_limit<R: BufRead>(
 
 // DD:DQ-75 — Provide 20-line whitespace token block reader matching NLTK semantics.
 /// Read up to 20 lines from `reader` and split each line on Unicode whitespace.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn read_whitespace_block<R: BufRead>(reader: &mut R) -> Result<Vec<String>> {
     let mut toks = Vec::new();
     for _ in 0..20 {
@@ -134,6 +159,11 @@ pub fn read_whitespace_block<R: BufRead>(reader: &mut R) -> Result<Vec<String>> 
 
 // DD:DQ-75 — Provide 20-line WordPunct token block reader matching NLTK semantics.
 /// Read up to 20 lines from `reader` and tokenize each line with [`WordPunctTokenizer`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn read_wordpunct_block<R: BufRead>(reader: &mut R) -> Result<Vec<String>> {
     let tokenizer = WordPunctTokenizer::new();
     let mut toks = Vec::new();
@@ -151,6 +181,11 @@ pub fn read_wordpunct_block<R: BufRead>(reader: &mut R) -> Result<Vec<String>> {
 
 // DD:DQ-75 — Read Penn Treebank tagged-file paragraphs delimited by `======+` lines.
 /// Read the next Treebank tagged-format paragraph delimited by a line of 6+ `=` characters.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::Io`], or [`NltkError::Serialization`] if
+/// input validation, security/resource limits, or processing constraints fail.
 pub fn tagged_treebank_para_block_reader<R: BufRead>(reader: &mut R) -> Result<Vec<String>> {
     let mut para = String::new();
     loop {
@@ -179,6 +214,11 @@ pub fn tagged_treebank_para_block_reader<R: BufRead>(reader: &mut R) -> Result<V
 // DD:DQ-75 — Read regexp-delimited blocks safely using BoundedRegex without backtracking DoS.
 /// Split `text` into blocks starting on lines matching `start_re` and optionally ending on lines
 /// matching `end_re`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+/// corpus limits fail.
 pub fn read_regexp_block(
     text: &str,
     start_re: &BoundedRegex,
@@ -216,6 +256,11 @@ pub fn read_regexp_block(
 // DD:DQ-75 — Extract top-level parenthesized s-expression blocks in O(n) time.
 /// Extract all top-level s-expressions from `text`, optionally stripping comment lines beginning
 /// with `comment_char`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+/// corpus limits fail.
 pub fn read_sexpr_block(text: &str, comment_char: Option<char>) -> Result<Vec<String>> {
     let cleaned = match comment_char {
         Some(cc) => strip_comment_lines(text, cc),

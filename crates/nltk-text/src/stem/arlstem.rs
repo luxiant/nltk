@@ -1,6 +1,6 @@
 //! ARLSTem Arabic light stemmer (Abainia, Ouamour & Sayoud, 2017).
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
 

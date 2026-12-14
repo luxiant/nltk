@@ -1,6 +1,24 @@
-//! Formal grammar data structures (`CFG`, `PCFG`, `FeatureGrammar`, `DependencyGrammar`,
-//! `ProbabilisticDependencyGrammar`), separated plain/feature symbols and productions,
-//! `induce_pcfg`, CNF conversion, and `ResourceDecoder` adapters.
+//! Formal grammar data structures ([`CFG`], [`PCFG`], [`FeatureGrammar`],
+//! [`DependencyGrammar`], [`ProbabilisticDependencyGrammar`]), separated plain and feature
+//! symbols/productions, [`induce_pcfg`], CNF conversion, and `ResourceDecoder` adapters.
+//!
+//! Separates plain string symbols from feature-bearing nonterminals at the type level and
+//! provides pure `ResourceDecoder` implementations ([`CfgDecoder`], [`PcfgDecoder`],
+//! [`FeatureGrammarDecoder`], [`DependencyGrammarDecoder`]) that break Python NLTK's
+//! `data <-> grammar` import cycle.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::grammar::{CFG, Nonterminal};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let cfg = CFG::from_string("S -> NP VP\nNP -> 'dogs'\nVP -> 'bark'")?;
+//! assert_eq!(cfg.start(), &Nonterminal::new("S")?);
+//! assert_eq!(cfg.productions().len(), 3);
+//! # Ok(())
+//! # }
+//! ```
 
 mod cnf;
 mod parser;
@@ -8,8 +26,8 @@ mod parser;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::data::ResourceDecoder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::data::ResourceDecoder;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::featstruct::{FeatStruct, FeatValue};
 use crate::probability::{FreqDist, NINF};
@@ -41,6 +59,11 @@ pub struct Nonterminal(String);
 
 impl Nonterminal {
     /// Construct a validated non-empty [`Nonterminal`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(symbol: impl Into<String>) -> Result<Self> {
         let symbol = symbol.into();
         if symbol.is_empty() {
@@ -75,6 +98,12 @@ impl fmt::Display for Nonterminal {
 
 /// Split a whitespace- or comma-separated list of symbol names into [`Nonterminal`]s
 /// (matching `nltk.grammar.nonterminals`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn nonterminals(symbols: &str) -> Result<Vec<Nonterminal>> {
     let mut out = Vec::new();
     for part in symbols.split(|c: char| c.is_ascii_whitespace() || c == ',') {
@@ -215,11 +244,20 @@ pub struct ProbabilisticProduction {
 
 impl ProbabilisticProduction {
     /// Construct a [`ProbabilisticProduction`], rejecting non-finite or out-of-range probabilities.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(lhs: Nonterminal, rhs: Vec<Symbol>, prob: f64) -> Result<Self> {
         Self::from_production(Production::new(lhs, rhs), prob)
     }
 
     /// Wrap an existing [`Production`] with a validated probability in `[0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_production(production: Production, prob: f64) -> Result<Self> {
         if !prob.is_finite() || !(0.0..=1.0).contains(&prob) {
             return Err(NltkError::invalid_argument(
@@ -520,11 +558,22 @@ impl CFG {
     }
 
     /// Parse a [`CFG`] from string notation using [`GrammarParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &GrammarParseConfig::default())
     }
 
     /// Parse a [`CFG`] from string notation under an explicit [`GrammarParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn from_string_with_config(input: &str, config: &GrammarParseConfig) -> Result<Self> {
         let (start, prods) = parser::parse_cfg(input, config)?;
         Ok(Self::new(start, prods))
@@ -589,6 +638,10 @@ impl CFG {
     }
 
     /// Verify that every token in `tokens` appears as a terminal in at least one production.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn check_coverage<S: AsRef<str>>(&self, tokens: &[S]) -> Result<()> {
         let missing = self.missing_tokens(tokens);
         if !missing.is_empty() {
@@ -641,6 +694,11 @@ impl CFG {
     }
 
     /// Convert this grammar into Chomsky Normal Form (or flexible CNF when `flexible` is `true`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn chomsky_normal_form(&self, new_token_padding: &str, flexible: bool) -> Result<Self> {
         cnf::to_chomsky_normal_form(self, new_token_padding, flexible)
     }
@@ -676,11 +734,21 @@ impl PCFG {
     pub const EPSILON: f64 = DEFAULT_PROB_TOLERANCE;
 
     /// Construct a [`PCFG`] validating per-LHS probability sums against [`PCFG::EPSILON`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(start: Nonterminal, productions: Vec<ProbabilisticProduction>) -> Result<Self> {
         Self::new_with_tolerance(start, productions, Self::EPSILON)
     }
 
     /// Construct a [`PCFG`] validating per-LHS probability sums against an explicit `tolerance`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new_with_tolerance(
         start: Nonterminal,
         productions: Vec<ProbabilisticProduction>,
@@ -724,11 +792,22 @@ impl PCFG {
     }
 
     /// Parse a [`PCFG`] from string notation using [`GrammarParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &GrammarParseConfig::default())
     }
 
     /// Parse a [`PCFG`] from string notation under an explicit [`GrammarParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn from_string_with_config(input: &str, config: &GrammarParseConfig) -> Result<Self> {
         let (start, prods) = parser::parse_pcfg(input, config)?;
         Self::new_with_tolerance(start, prods, config.prob_tolerance())
@@ -753,6 +832,10 @@ impl PCFG {
     }
 
     /// Verify that every token in `tokens` is covered by at least one lexical production.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn check_coverage<S: AsRef<str>>(&self, tokens: &[S]) -> Result<()> {
         let missing: Vec<&str> = tokens
             .iter()
@@ -787,6 +870,12 @@ impl fmt::Display for PCFG {
 // DD:DQ-46 — Induce maximum-likelihood PCFG from observed productions using FreqDist.
 /// Induce a maximum-likelihood [`PCFG`] from a start symbol and a slice of observed
 /// [`Production`]s (such as those extracted via `Tree::productions`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn induce_pcfg(start: Nonterminal, productions: &[Production]) -> Result<PCFG> {
     let mut lhs_counts: FreqDist<Nonterminal> = FreqDist::new();
     let mut prod_counts: FreqDist<Production> = FreqDist::new();
@@ -848,11 +937,22 @@ impl FeatureGrammar {
     }
 
     /// Parse a [`FeatureGrammar`] from string notation using [`GrammarParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &GrammarParseConfig::default())
     }
 
     /// Parse a [`FeatureGrammar`] from string notation under an explicit [`GrammarParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn from_string_with_config(input: &str, config: &GrammarParseConfig) -> Result<Self> {
         let (start, prods) = parser::parse_feature_grammar(input, config)?;
         Ok(Self::new(start, prods))
@@ -878,6 +978,10 @@ impl FeatureGrammar {
     }
 
     /// Verify that every token in `tokens` is covered by at least one lexical production.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn check_coverage<S: AsRef<str>>(&self, tokens: &[S]) -> Result<()> {
         let missing: Vec<&str> = tokens
             .iter()
@@ -934,11 +1038,22 @@ impl DependencyGrammar {
     }
 
     /// Parse a [`DependencyGrammar`] from string notation using [`GrammarParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &GrammarParseConfig::default())
     }
 
     /// Parse a [`DependencyGrammar`] from string notation under an explicit [`GrammarParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn from_string_with_config(input: &str, config: &GrammarParseConfig) -> Result<Self> {
         let prods = parser::parse_dependency_grammar(input, config)?;
         Ok(Self::new(prods))
@@ -994,6 +1109,11 @@ impl ProbabilisticDependencyGrammar {
     ///
     /// Rejects any non-finite probability or probability outside `[0.0, 1.0]` with
     /// [`NltkError::InvalidArgument`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(
         productions: Vec<DependencyProduction>,
         events: BTreeMap<DependencyProduction, f64>,
@@ -1190,8 +1310,8 @@ mod tests {
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use nltk_infra::SecurityErrorKind;
-    use nltk_infra::data::DataFinder;
+    use nltk_resf_infra::SecurityErrorKind;
+    use nltk_resf_infra::data::DataFinder;
 
     use super::*;
     use crate::logic::LogicDecoder;

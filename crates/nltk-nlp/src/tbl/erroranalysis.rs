@@ -1,6 +1,6 @@
 //! Error analysis formatting for transformation-based learning (`error_list`).
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-103 — Provide NLTK-compatible error_list analysis with UTF-8 safe context slicing.
 /// Return human-readable strings summarizing every tagging mismatch between `train_sents`
@@ -9,6 +9,10 @@ use nltk_infra::{NltkError, Result};
 /// The first entry is the column header matching NLTK's `nltk.tbl.erroranalysis.error_list`.
 /// Returns [`NltkError::InvalidArgument`] if the sentence counts or any sentence's token count
 /// differ between `train_sents` and `test_sents`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn error_list(
     train_sents: &[Vec<(String, Option<String>)>],
     test_sents: &[Vec<(String, Option<String>)>],

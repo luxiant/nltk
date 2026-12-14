@@ -1,6 +1,22 @@
 //! Configurable resource limits protecting NLP training, inference, clustering, and LM generation.
+//!
+//! Groups iteration caps, feature/label ceilings, beam sizes, and sequence length bounds in
+//! [`NlpLimits`], validated before algorithm execution.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::limits::NlpLimits;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let limits = NlpLimits::new().with_max_iterations(500);
+//! limits.validate()?;
+//! assert_eq!(limits.max_iterations, 500);
+//! # Ok(())
+//! # }
+//! ```
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-93 — Define explicit default resource bounds for classify, cluster, and lm algorithms.
 /// Default maximum iterative-optimization steps for Maxent GIS/IIS, K-Means, and EM.
@@ -73,9 +89,9 @@ pub const DEFAULT_MAX_TRANSLATE_NGRAMS: usize = 1_000_000;
 // DD:DQ-93 — Consolidate all layer-4 NLP resource bounds in NlpLimits.
 // DD:DQ-102 — Extend NlpLimits with six tbl and tag resource ceilings.
 // DD:DQ-112 — Extend NlpLimits with five translate and text resource ceilings.
-/// Resource bounds enforced across `nltk_nlp::classify`, `nltk_nlp::cluster`, `nltk_nlp::lm`,
-/// `nltk_nlp::tbl`, `nltk_nlp::tag`, `nltk_nlp::sentiment`, `nltk_nlp::wsd`, `nltk_nlp::translate`,
-/// `nltk_nlp::text`, and `nltk_nlp::tokenize`.
+/// Resource bounds enforced across `nltk_resf_nlp::classify`, `nltk_resf_nlp::cluster`, `nltk_resf_nlp::lm`,
+/// `nltk_resf_nlp::tbl`, `nltk_resf_nlp::tag`, `nltk_resf_nlp::sentiment`, `nltk_resf_nlp::wsd`, `nltk_resf_nlp::translate`,
+/// `nltk_resf_nlp::text`, and `nltk_resf_nlp::tokenize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NlpLimits {
     /// Maximum optimization iterations (Maxent, K-Means, EM, Baum-Welch, IBM EM).
@@ -283,6 +299,10 @@ impl NlpLimits {
     }
 
     /// Validate that all configured bounds are strictly positive.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn validate(&self) -> Result<()> {
         let checks = [
             ("max_iterations", self.max_iterations),

@@ -4,11 +4,11 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use nltk_core::tree::{ImmutableTree, Tree, TreeNode};
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result};
-use nltk_nlp::tag::util::str2tuple;
-use nltk_text::metrics::scores::accuracy as sequence_accuracy;
+use nltk_resf_core::tree::{ImmutableTree, Tree, TreeNode};
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_nlp::tag::util::str2tuple;
+use nltk_resf_text::metrics::scores::accuracy as sequence_accuracy;
 
 use crate::chunk::api::{ChunkNode, ChunkParserI, ChunkTree};
 
@@ -37,6 +37,11 @@ fn chunk_err(msg: impl Into<String>) -> NltkError {
 // DD:F-1 — Preserve Python NLTK chunk.util.accuracy over flattened gold chunk trees.
 // DD:DQ-123 — Compute token-level IOB accuracy via nltk_text::metrics::accuracy.
 /// Score token-level IOB accuracy of `chunker` against `gold` chunk trees.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn accuracy<P: ChunkParserI + ?Sized>(chunker: &P, gold: &[ChunkTree]) -> Result<f64> {
     let mut gold_tags: Vec<(String, String, String)> = Vec::new();
     let mut test_tags: Vec<(String, String, String)> = Vec::new();
@@ -89,6 +94,11 @@ impl ChunkScore {
     /// Construct a [`ChunkScore`] that only compares chunks whose label matches `chunk_label`.
     ///
     /// Anchors `chunk_label` at the start of the label string to match upstream Python `re.match`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_chunk_label(chunk_label: &str, limits: RedosLimits) -> Result<Self> {
         let anchored = format!("\\A(?:{chunk_label})");
         let rx = BoundedRegex::new(&anchored, limits)?;
@@ -103,6 +113,11 @@ impl ChunkScore {
     }
 
     /// Accumulate a `(correct, guessed)` pair of chunk trees for one sentence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn score(&mut self, correct: &ChunkTree, guessed: &ChunkTree) -> Result<()> {
         extract_chunksets(
             correct,
@@ -165,6 +180,10 @@ impl ChunkScore {
     }
 
     /// Return weighted F-measure for `alpha` in `[0.0, 1.0]` (`0.5` is F1).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn f_measure(&self, alpha: f64) -> Result<f64> {
         if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
             return Err(NltkError::invalid_argument(
@@ -276,6 +295,10 @@ fn extract_chunksets(
 /// Convert a shallow [`ChunkTree`] to a sequence of `(word, pos, iob_tag)` triples.
 ///
 /// Rejects trees nested deeper than one chunk level below the root.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn tree2conlltags(tree: &ChunkTree) -> Result<Vec<(String, String, String)>> {
     let mut tags = Vec::new();
     for child in tree.children() {
@@ -311,6 +334,10 @@ pub fn tree2conlltags(tree: &ChunkTree) -> Result<Vec<(String, String, String)>>
 /// When `chunk_types` is `Some(allowed)`, any chunk tag whose category is not in `allowed` is
 /// treated as `"O"`. When `strict` is `false`, a stray `"I-X"` tag without a matching preceding
 /// chunk is promoted to `"B-X"`; when `strict` is `true`, it returns an error.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn conlltags2tree(
     sentence: &[(String, String, String)],
     chunk_types: Option<&[&str]>,
@@ -326,6 +353,10 @@ pub fn conlltags2tree(
 
 /// Variant of [`conlltags2tree`] accepting optional IOB tags (`None` is treated as `"O"` when
 /// `strict == false` and rejected when `strict == true`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn conlltags2tree_opt(
     sentence: &[(String, String, Option<String>)],
     chunk_types: Option<&[&str]>,
@@ -402,6 +433,11 @@ fn conlltags2tree_impl(
 
 // DD:DQ-123 — Parse CoNLL 2000 IOB multiline text into a shallow ChunkTree.
 /// Parse a CoNLL-2000 style multiline string (`word pos IOB`) into a [`ChunkTree`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn conllstr2tree(s: &str, chunk_types: Option<&[&str]>, root_label: &str) -> Result<ChunkTree> {
     let mut children: Vec<ChunkNode> = Vec::new();
     let mut active_chunk: Option<Tree<String, (String, String)>> = None;
@@ -485,6 +521,11 @@ fn parse_iob_field(iob: &str, lineno: usize) -> Result<(char, Option<&str>)> {
 
 // DD:DQ-123 — Render a shallow ChunkTree into CoNLL IOB multiline text.
 /// Convert a shallow [`ChunkTree`] into CoNLL IOB multiline text (`"word pos IOB"` per line).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn tree2conllstr(tree: &ChunkTree) -> Result<String> {
     let tags = tree2conlltags(tree)?;
     let lines: Vec<String> = tags
@@ -498,6 +539,10 @@ pub fn tree2conllstr(tree: &ChunkTree) -> Result<String> {
 /// Parse bracketed tagged text (such as `"[ The/DT cat/NN ] sat/VBD"`) into a [`ChunkTree`].
 ///
 /// Tokens without `sep` receive an empty POS tag (`""`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn tagstr2tree(s: &str, chunk_label: &str, root_label: &str, sep: &str) -> Result<ChunkTree> {
     let mut root_children: Vec<ChunkNode> = Vec::new();
     let mut active_chunk: Option<Vec<ChunkNode>> = None;
@@ -557,13 +602,13 @@ pub fn tagstr2tree(s: &str, chunk_label: &str, root_label: &str, sep: &str) -> R
     Ok(Tree::new(root_label.to_owned(), root_children))
 }
 
-/// Losslessly convert a [`nltk_corpus::reader::ChunkTree`] (with `Option<String>` POS tags) into a
+/// Losslessly convert a [`nltk_resf_corpus::reader::ChunkTree`] (with `Option<String>` POS tags) into a
 /// [`ChunkTree`], substituting `default_tag` when a leaf has `None`.
 pub fn from_corpus_chunk_tree(
-    tree: &nltk_corpus::reader::ChunkTree,
+    tree: &nltk_resf_corpus::reader::ChunkTree,
     default_tag: &str,
 ) -> ChunkTree {
-    fn convert_node(node: &nltk_corpus::reader::ChunkNode, default_tag: &str) -> ChunkNode {
+    fn convert_node(node: &nltk_resf_corpus::reader::ChunkNode, default_tag: &str) -> ChunkNode {
         match node {
             TreeNode::Node(sub) => TreeNode::Node(from_corpus_chunk_tree(sub, default_tag)),
             TreeNode::Leaf((w, t)) => {
@@ -579,8 +624,8 @@ pub fn from_corpus_chunk_tree(
     Tree::new(tree.label().clone(), children)
 }
 
-/// Convert a [`ChunkTree`] back into a [`nltk_corpus::reader::ChunkTree`] (`Some(tag)` leaves).
-pub fn to_corpus_chunk_tree(tree: &ChunkTree) -> nltk_corpus::reader::ChunkTree {
+/// Convert a [`ChunkTree`] back into a [`nltk_resf_corpus::reader::ChunkTree`] (`Some(tag)` leaves).
+pub fn to_corpus_chunk_tree(tree: &ChunkTree) -> nltk_resf_corpus::reader::ChunkTree {
     let children = tree
         .children()
         .iter()
@@ -624,6 +669,11 @@ pub enum IeerResult {
 ///
 /// Uses linear-time tag scanning (`<[^<>]{1,400}>|[^\s<]+` equivalent) to prevent CWE-407
 /// quadratic re-anchoring on unclosed `<` sequences.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn ieerstr2tree(s: &str, root_label: &str) -> Result<IeerResult> {
     let trimmed = s.trim();
     if let Some(doc) = try_parse_ieer_doc(trimmed, root_label)? {

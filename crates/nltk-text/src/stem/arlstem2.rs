@@ -1,6 +1,6 @@
 //! ARLSTem2 Arabic light stemmer v2 (Abainia & Rebbani, 2019).
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
 
@@ -75,6 +75,11 @@ impl ARLSTem2 {
     }
 
     /// Run only the first stemming pass (`stem1`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn stem1(&self, word: &str) -> Result<String> {
         check_stem_token_len(word, self.max_token_len, "ARLSTem2")?;
         if word.is_empty() {

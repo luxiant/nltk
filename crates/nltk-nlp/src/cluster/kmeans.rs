@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::rng::SplitMix64;
 
@@ -162,6 +162,11 @@ pub struct KMeansClusterer {
 
 impl KMeansClusterer {
     /// Construct a [`KMeansClusterer`] using a built-in [`DistanceMetric`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(config: KMeansConfig, metric: DistanceMetric) -> Result<Self> {
         config.validate()?;
         let vector_space = VectorSpaceModel::new(config.vector_space)?;
@@ -175,6 +180,11 @@ impl KMeansClusterer {
     }
 
     /// Construct a [`KMeansClusterer`] using a custom thread-safe distance closure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_distance_fn<F>(config: KMeansConfig, distance_fn: F) -> Result<Self>
     where
         F: Fn(&[f64], &[f64]) -> Result<f64> + Send + Sync + 'static,

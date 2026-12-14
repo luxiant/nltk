@@ -1,10 +1,25 @@
 //! Resource ceilings and parser configurations for safe corpus loading.
+//!
+//! Centralizes file count, file byte size, line length, XML size/depth, archive extraction,
+//! and WordNet traversal bounds in [`CorpusLimits`] and [`WordNetLimits`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_corpus::limits::{CorpusLimits, WordNetLimits};
+//!
+//! let limits = CorpusLimits::new().with_max_files(500).with_max_file_bytes(1024 * 1024);
+//! assert_eq!(limits.max_files, 500);
+//!
+//! let wn = WordNetLimits::default();
+//! assert!(wn.max_closure_depth > 0);
+//! ```
 
-use nltk_core::dependency::ConllParseConfig;
-use nltk_core::tree::TreeParseConfig;
-use nltk_infra::data::ArchiveLimits;
-use nltk_infra::redos::RedosLimits;
-use nltk_infra::xml::{DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH, XmlParseConfig};
+use nltk_resf_core::dependency::ConllParseConfig;
+use nltk_resf_core::tree::TreeParseConfig;
+use nltk_resf_infra::data::ArchiveLimits;
+use nltk_resf_infra::redos::RedosLimits;
+use nltk_resf_infra::xml::{DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH, XmlParseConfig};
 
 // DD:DQ-73 — Define explicit default resource ceilings for corpus readers.
 /// Default maximum single corpus file size in bytes (64 MiB).

@@ -4,11 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use nltk_core::probability::{
+use nltk_resf_core::probability::{
     ConditionalFreqDist, DictionaryProbDist, FreqDist, LidstoneProbDist, MLEProbDist, NINF,
     ProbDistI,
 };
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::rng::SplitMix64;
@@ -42,6 +42,10 @@ pub struct MutableProbDist<T: Ord + Clone> {
 
 impl<T: Ord + Clone> MutableProbDist<T> {
     /// Construct a [`MutableProbDist`] by copying probabilities for `samples` from `prob_dist`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_prob_dist<D: ProbDistI<T> + ?Sized>(
         prob_dist: &D,
         samples: &[T],
@@ -78,6 +82,11 @@ impl<T: Ord + Clone> MutableProbDist<T> {
     }
 
     /// Construct a [`MutableProbDist`] directly from a pre-populated `BTreeMap`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_map(values: BTreeMap<T, f64>, store_logs: bool) -> Result<Self> {
         let mut normalized = BTreeMap::new();
         for (sample, val) in values {
@@ -97,6 +106,11 @@ impl<T: Ord + Clone> MutableProbDist<T> {
 
     /// Update the stored probability (or base-2 log probability when `is_log` is `true`) for
     /// an existing `sample` in the support set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn update(&mut self, sample: &T, prob: f64, is_log: bool) -> Result<()> {
         if !self.values.contains_key(sample) {
             return Err(NltkError::invalid_argument(
@@ -278,6 +292,11 @@ impl HmmBaumWelchConfig {
     }
 
     /// Validate all configuration parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn validate(&self) -> Result<()> {
         self.limits.validate()?;
         if self.max_iterations == 0 || self.max_iterations > self.limits.max_iterations {
@@ -318,6 +337,10 @@ pub struct HiddenMarkovModelTagger {
 
 impl HiddenMarkovModelTagger {
     /// Construct a [`HiddenMarkovModelTagger`] with default [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         symbols: Vec<String>,
         states: Vec<String>,
@@ -336,6 +359,11 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Construct a [`HiddenMarkovModelTagger`] with explicit [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(
         symbols: Vec<String>,
         states: Vec<String>,
@@ -389,6 +417,11 @@ impl HiddenMarkovModelTagger {
 
     /// Construct a [`HiddenMarkovModelTagger`] directly from explicit probability matrices
     /// `(A, B, pi)` (matching NLTK's `_create_hmm_tagger` helper).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_matrices(
         states: Vec<String>,
         symbols: Vec<String>,
@@ -457,6 +490,11 @@ impl HiddenMarkovModelTagger {
 
     /// Train a [`HiddenMarkovModelTagger`] from labeled sequences using NLTK's default
     /// Lidstone(0.1) smoothed estimator.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(labeled_sequences: &[Vec<TaggedToken>]) -> Result<Self> {
         let trainer = HiddenMarkovModelTrainer::new(Vec::new(), Vec::new());
         trainer.train_supervised_with_estimator(labeled_sequences, |fd, bins| {
@@ -515,6 +553,11 @@ impl HiddenMarkovModelTagger {
 
     /// Decode the highest-probability state sequence using Viterbi dynamic programming in
     /// base-2 `f64` log space.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn best_path(&self, tokens: &[&str]) -> Result<Vec<String>> {
         self.check_sentence_len(tokens.len())?;
         let t_len = tokens.len();
@@ -580,6 +623,11 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Compute the forward base-2 log-probability trellis `alpha[t][s]` (`T x N`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn forward_probability(&self, tokens: &[&str]) -> Result<Vec<Vec<f64>>> {
         self.check_sentence_len(tokens.len())?;
         let t_len = tokens.len();
@@ -609,6 +657,11 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Compute the backward base-2 log-probability trellis `beta[t][s]` (`T x N`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn backward_probability(&self, tokens: &[&str]) -> Result<Vec<Vec<f64>>> {
         self.check_sentence_len(tokens.len())?;
         let t_len = tokens.len();
@@ -640,6 +693,11 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Return the marginal base-2 log-probability $\log_2 P(O)$ of an unlabeled observation sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn log_probability(&self, tokens: &[&str]) -> Result<f64> {
         if tokens.is_empty() {
             return Ok(0.0);
@@ -649,6 +707,11 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Return the joint base-2 log-probability $\log_2 P(O, S)$ of a labeled `(token, state)` sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn log_probability_labeled(&self, tagged: &[(&str, &str)]) -> Result<f64> {
         self.check_sentence_len(tagged.len())?;
         let Some(&(first_tok, first_state)) = tagged.first() else {
@@ -664,18 +727,34 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Return the marginal probability $P(O) = 2^{\log_2 P(O)}$ of an unlabeled sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn probability(&self, tokens: &[&str]) -> Result<f64> {
         let lp = self.log_probability(tokens)?;
         Ok(exp2_safe(lp))
     }
 
     /// Return the joint probability $P(O, S)$ of a labeled `(token, state)` sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn probability_labeled(&self, tagged: &[(&str, &str)]) -> Result<f64> {
         let lp = self.log_probability_labeled(tagged)?;
         Ok(exp2_safe(lp))
     }
 
     /// Compute the base-2 entropy $H(S \mid O)$ over all hidden state labellings of `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn entropy(&self, tokens: &[&str]) -> Result<f64> {
         if tokens.is_empty() {
             return Ok(0.0);
@@ -731,6 +810,12 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Compute pointwise base-2 state entropy $H(S_t \mid O)$ at each token index `t`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn point_entropy(&self, tokens: &[&str]) -> Result<Vec<f64>> {
         if tokens.is_empty() {
             return Ok(Vec::new());
@@ -763,6 +848,12 @@ impl HiddenMarkovModelTagger {
     }
 
     /// Deterministically generate a `(symbol, state)` sequence of `length` using `SplitMix64(seed)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn random_sample(&self, seed: u64, length: usize) -> Result<Vec<(String, String)>> {
         self.check_sentence_len(length)?;
         if length == 0 {
@@ -853,6 +944,11 @@ impl HiddenMarkovModelTrainer {
     }
 
     /// Override [`NlpLimits`] enforced during training.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(mut self, limits: NlpLimits) -> Result<Self> {
         limits.validate()?;
         self.limits = limits;
@@ -860,6 +956,10 @@ impl HiddenMarkovModelTrainer {
     }
 
     /// Supervised training using the default Maximum Likelihood Estimate ([`MLEProbDist`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn train_supervised(
         &self,
         labeled_sequences: &[Vec<TaggedToken>],
@@ -871,6 +971,11 @@ impl HiddenMarkovModelTrainer {
     }
 
     /// Supervised training using a caller-supplied probability estimator `estimator(fdist, bins)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_supervised_with_estimator<E>(
         &self,
         labeled_sequences: &[Vec<TaggedToken>],
@@ -969,6 +1074,12 @@ impl HiddenMarkovModelTrainer {
     }
 
     /// Unsupervised Baum-Welch EM training using [`MutableProbDist`] and explicit `SplitMix64` seeding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train_unsupervised(
         &self,
         unlabeled_sequences: &[Vec<String>],

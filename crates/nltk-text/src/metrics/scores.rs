@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use nltk_core::probability::ProbDistI;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::ProbDistI;
+use nltk_resf_infra::{NltkError, Result};
 
 /// Maximum number of shuffles accepted by [`approxrand`] to prevent CPU exhaustion.
 // DD:DQ-60 — Named upper bound for Monte Carlo permutation shuffles.
@@ -13,6 +13,10 @@ pub const MAX_APPROXRAND_SHUFFLES: usize = 1_000_000;
 /// Compute the fraction of positions where `reference[i] == test[i]`.
 ///
 /// Rejects unequal lengths or empty slices with [`NltkError::InvalidArgument`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-64 — Implement accuracy with explicit empty and length-mismatch validation.
 pub fn accuracy<T: PartialEq>(reference: &[T], test: &[T]) -> Result<f64> {
     if reference.len() != test.len() {
@@ -40,6 +44,10 @@ pub fn accuracy<T: PartialEq>(reference: &[T], test: &[T]) -> Result<f64> {
 }
 
 /// Compute set precision `|reference ∩ test| / |test|`, returning `Ok(None)` if `test` is empty.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 // DD:DQ-64 — Return Result<Option<f64>> on empty denominator instead of NaN or silent zero.
 pub fn precision<T: Ord>(reference: &BTreeSet<T>, test: &BTreeSet<T>) -> Result<Option<f64>> {
     if test.is_empty() {
@@ -50,6 +58,10 @@ pub fn precision<T: Ord>(reference: &BTreeSet<T>, test: &BTreeSet<T>) -> Result<
 }
 
 /// Compute set recall `|reference ∩ test| / |reference|`, returning `Ok(None)` if `reference` is empty.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 // DD:DQ-64 — Return Result<Option<f64>> on empty denominator.
 pub fn recall<T: Ord>(reference: &BTreeSet<T>, test: &BTreeSet<T>) -> Result<Option<f64>> {
     if reference.is_empty() {
@@ -63,6 +75,11 @@ pub fn recall<T: Ord>(reference: &BTreeSet<T>, test: &BTreeSet<T>) -> Result<Opt
 ///
 /// Rejects non-finite or out-of-range `alpha` (outside `[0.0, 1.0]`), returns `Ok(None)` if either
 /// set is empty, and returns `Ok(Some(0.0))` when precision or recall is `0.0`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 // DD:DQ-64 — Implement f_measure with alpha validation and Result<Option<f64>> return contract.
 pub fn f_measure<T: Ord>(
     reference: &BTreeSet<T>,
@@ -88,6 +105,11 @@ pub fn f_measure<T: Ord>(
 }
 
 /// Compute the average base-2 log-likelihood `mean(dist.logprob(val))` across aligned slices.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 // DD:DQ-64 — Implement scores::log_likelihood over ProbDistI slices without root name collision.
 pub fn log_likelihood<T: Ord, D: ProbDistI<T> + ?Sized>(
     reference: &[T],
@@ -175,6 +197,11 @@ fn saturating_factorial(n: usize) -> usize {
 ///
 /// Computes `actual_stat = |statistic(a) - statistic(b)|` and evaluates `shuffles` random
 /// permutations of the combined pool using a pure-Rust SplitMix64 Fisher-Yates shuffle.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 // DD:F-3 — Eliminate global RNG state via explicit seed: u64 and pure-Rust SplitMix64 PRNG.
 // DD:DQ-64 — Implement deterministic seeded approxrand with shuffle upper bound.
 pub fn approxrand<F>(

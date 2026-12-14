@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::TokenizeLimits;
 
@@ -95,6 +95,10 @@ impl MWETokenizer {
     }
 
     /// Merge registered multi-word expressions in `tokens` using greedy longest-match semantics.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn tokenize(&self, tokens: &[&str]) -> Result<Vec<String>> {
         let total_bytes: usize = tokens.iter().map(|t| t.len()).sum();
         if total_bytes > self.limits.max_input_bytes {

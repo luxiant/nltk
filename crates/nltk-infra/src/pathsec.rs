@@ -1,4 +1,21 @@
 //! Filesystem sandbox containment and archive member path validation.
+//!
+//! Replaces Python string-based path checks with typed containment handles ([`SafeRoot`] and
+//! [`SafePath`]) and portable member path validation ([`validate_archive_member_path`]) that
+//! rejects path traversal, symbolic-link escapes, NUL bytes, and Windows reserved device names.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::pathsec::validate_archive_member_path;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let safe = validate_archive_member_path("corpora/sample/readme.txt")?;
+//! assert_eq!(safe.to_string_lossy(), "corpora/sample/readme.txt");
+//! assert!(validate_archive_member_path("../escape.txt").is_err());
+//! # Ok(())
+//! # }
+//! ```
 
 use std::ffi::OsStr;
 use std::fs;
@@ -42,6 +59,12 @@ impl SafePath {
 
 impl SafeRoot {
     /// Validate that `root` is an existing directory and canonicalize it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`] if `root` cannot be inspected or
+    /// canonicalized, or [`NltkError::InvalidArgument`] if
+    /// `root` is not a directory.
     pub fn new(root: impl AsRef<Path>) -> Result<Self> {
         let raw = root.as_ref();
         let meta = fs::metadata(raw).map_err(|err| {
@@ -73,10 +96,12 @@ impl SafeRoot {
     // DD:DQ-12 — Reject traversal components and symlink escapes when resolving within SafeRoot.
     /// Resolve `relative` inside this sandbox root, rejecting traversal and symlink escapes.
     ///
-    /// Rejects NUL bytes, root/prefix components, and `..` components with
-    /// [`SecurityErrorKind::PathTraversal`]. Any symbolic link whose canonical target escapes
-    /// this root (or cannot be resolved safely) is rejected with
-    /// [`SecurityErrorKind::SymlinkEscape`].
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::PathTraversal`] for NUL bytes, absolute/prefix paths, or `..`
+    /// components, [`SecurityErrorKind::SymlinkEscape`] if a symbolic link escapes this root,
+    /// or [`NltkError::Io`] if filesystem metadata cannot be inspected.
     pub fn resolve(&self, relative: impl AsRef<Path>) -> Result<SafePath> {
         let rel = relative.as_ref();
         if rel.as_os_str().as_encoded_bytes().contains(&0) {
@@ -207,9 +232,13 @@ fn has_drive_prefix(segment: &str) -> bool {
 // DD:DQ-12 — Validate archive member paths against traversal, control chars, and Windows hazards.
 /// Validate and normalize an archive member path into a safe relative [`PathBuf`].
 ///
-/// Rejects empty or whitespace-only names, NUL and ASCII control characters (`< 0x20` or `0x7F`),
-/// backslashes, drive prefixes, leading slashes, `..` components, segments ending with `.` or
-/// ASCII space, and Windows reserved device names with [`SecurityErrorKind::InvalidArchiveEntry`].
+/// # Errors
+///
+/// Returns [`NltkError::SecurityViolation`] with
+/// [`SecurityErrorKind::InvalidArchiveEntry`] if `member` is empty or whitespace-only, contains
+/// NUL or ASCII control characters (`< 0x20` or `0x7F`), uses backslashes, drive prefixes,
+/// leading slashes, or `..` components, ends a segment with `.` or space, or uses a Windows
+/// reserved device name.
 pub fn validate_archive_member_path(member: &str) -> Result<PathBuf> {
     validate_archive_member_path_impl(member, true)
 }

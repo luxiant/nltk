@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::porter::PorterStemmer;
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
@@ -164,6 +164,11 @@ impl SnowballStemmer {
     }
 
     /// Construct a `SnowballStemmer` from a language name string (e.g., `"english"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_language_name(language: &str) -> Result<Self> {
         Ok(Self::new(SnowballLanguage::from_str(language)?))
     }

@@ -1,6 +1,6 @@
 //! CISTEM German stemmer (Weissweiler & Fraser, 2017) with O(n) suffix stripping.
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
 
@@ -43,6 +43,11 @@ impl Cistem {
     }
 
     /// Segment `word` into `(stem, removed_suffix)` without umlaut/prefix normalization.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn segment(&self, word: &str) -> Result<(String, String)> {
         check_stem_token_len(word, self.max_token_len, "Cistem")?;
         if word.is_empty() {

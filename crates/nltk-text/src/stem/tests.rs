@@ -3,9 +3,9 @@ mod suite {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::redos::RedosLimits;
-    use nltk_infra::{NltkError, SecurityErrorKind};
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::redos::RedosLimits;
+    use nltk_resf_infra::{NltkError, SecurityErrorKind};
 
     use crate::stem::{
         ARLSTem, ARLSTem2, Cistem, DEFAULT_LANCASTER_MAX_WORD_LEN, ISRIStemmer, LancasterStemmer,

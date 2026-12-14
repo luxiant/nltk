@@ -6,12 +6,14 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::fs;
 
-use nltk_core::dependency::{DependencyGraph, DependencyNode};
-use nltk_infra::data::DataFinder;
-use nltk_infra::jsontags::{DEFAULT_MAX_JSON_DEPTH, JsonTagRegistry, JsonValue, parse_json_str};
-use nltk_infra::pathsec::SafeRoot;
-use nltk_infra::tabdata::{decode_table, encode_table};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_core::dependency::{DependencyGraph, DependencyNode};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::jsontags::{
+    DEFAULT_MAX_JSON_DEPTH, JsonTagRegistry, JsonValue, parse_json_str,
+};
+use nltk_resf_infra::pathsec::SafeRoot;
+use nltk_resf_infra::tabdata::{decode_table, encode_table};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::limits::ParseLimits;
 use crate::rng::SplitMix64;
@@ -67,6 +69,10 @@ impl TransitionMode {
     }
 
     /// Parse `"arc-standard"` or `"arc-eager"` into a [`TransitionMode`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn parse_mode(name: &str) -> Result<Self> {
         match name {
             "arc-standard" => Ok(Self::ArcStandard),
@@ -116,6 +122,10 @@ impl TransitionOp {
 
     /// Parse an NLTK transition key, splitting only on the first `:` so compound relation labels
     /// such as `"nmod:poss"` remain intact.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_label(label: &str) -> Result<Self> {
         if label == "SHIFT" {
             return Ok(Self::Shift);
@@ -169,6 +179,11 @@ pub struct Configuration {
 impl Configuration {
     /// Initialize a [`Configuration`] from `dep_graph` with `stack = [0]` and
     /// `buffer = [1, 2, ..., n]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn new(dep_graph: &DependencyGraph) -> Result<Self> {
         let mut tokens = dep_graph.nodes().clone();
         tokens.entry(0).or_insert_with(DependencyNode::top);
@@ -457,6 +472,11 @@ impl fmt::Display for Configuration {
 /// Thread-safe transition scoring trait injected into [`TransitionParser`].
 pub trait TransitionScorer: Send + Sync {
     /// Score candidate [`TransitionOp`]s for the current configuration's extracted `features`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn score_transitions(&self, features: &[String]) -> Result<Vec<(TransitionOp, f64)>>;
 }
 
@@ -471,6 +491,10 @@ pub struct AveragedPerceptronTransitionScorer {
 
 impl AveragedPerceptronTransitionScorer {
     /// Train a multi-class averaged perceptron over `(features, gold_op)` oracle instances.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn train(
         examples: &[(Vec<String>, TransitionOp)],
         epochs: usize,
@@ -621,6 +645,11 @@ impl AveragedPerceptronTransitionScorer {
     }
 
     /// Save model metadata and weights inside `root/rel_dir` using `jsontags` + `tabdata`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`], [`NltkError::Io`], or [`NltkError::Domain`] if
+    /// input validation, security/resource limits, or processing constraints fail.
     pub fn save_to_root(&self, mode: TransitionMode, root: &SafeRoot, rel_dir: &str) -> Result<()> {
         check_non_pickle_path(rel_dir)?;
         let meta_rel = format!("{}/{}", rel_dir.trim_end_matches('/'), META_FILE);
@@ -674,6 +703,12 @@ impl AveragedPerceptronTransitionScorer {
     }
 
     /// Load a non-pickle transition scorer and its [`TransitionMode`] through `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn load_from_finder(finder: &DataFinder, rel_dir: &str) -> Result<(TransitionMode, Self)> {
         check_non_pickle_path(rel_dir)?;
         let base = rel_dir.trim_end_matches('/');
@@ -818,6 +853,11 @@ impl TransitionParser {
     }
 
     /// Construct an untrained [`TransitionParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(mode: TransitionMode, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -829,6 +869,11 @@ impl TransitionParser {
     }
 
     /// Construct a [`TransitionParser`] backed by a caller-supplied [`TransitionScorer`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_scorer(
         mode: TransitionMode,
         scorer: Box<dyn TransitionScorer>,
@@ -896,6 +941,11 @@ impl TransitionParser {
 
     /// Extract `(features, oracle_transition)` training pairs from all projective graphs in
     /// `depgraphs`, matching upstream `ArcStandard` and `ArcEager` static oracles.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn extract_oracle_examples(
         &self,
         depgraphs: &[DependencyGraph],
@@ -995,6 +1045,12 @@ impl TransitionParser {
 
     /// Train the built-in [`AveragedPerceptronTransitionScorer`] on `depgraphs` with explicit
     /// `epochs` and `seed`, returning the number of valid projective training graphs used.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train(
         &mut self,
         depgraphs: &[DependencyGraph],
@@ -1016,6 +1072,11 @@ impl TransitionParser {
 
     /// Train the built-in scorer using [`DEFAULT_TRANSITION_EPOCHS`] and
     /// [`DEFAULT_TRANSITION_SEED`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn train_default(&mut self, depgraphs: &[DependencyGraph]) -> Result<usize> {
         self.train(
             depgraphs,
@@ -1025,6 +1086,11 @@ impl TransitionParser {
     }
 
     /// Persist the trained built-in model inside `root/rel_dir` using `jsontags` + `tabdata`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`], [`NltkError::Io`], or [`NltkError::Domain`] if
+    /// input validation, security/resource limits, or processing constraints fail.
     pub fn save_to_root(&self, root: &SafeRoot, rel_dir: &str) -> Result<()> {
         let Some(scorer) = &self.builtin_scorer else {
             return Err(parse_err(
@@ -1035,11 +1101,23 @@ impl TransitionParser {
     }
 
     /// Load a non-pickle [`TransitionParser`] from `finder` at `rel_dir` with default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn load_from_finder(finder: &DataFinder, rel_dir: &str) -> Result<Self> {
         Self::load_from_finder_with_limits(finder, rel_dir, ParseLimits::default())
     }
 
     /// Load a non-pickle [`TransitionParser`] from `finder` at `rel_dir` under explicit `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn load_from_finder_with_limits(
         finder: &DataFinder,
         rel_dir: &str,
@@ -1069,6 +1147,12 @@ impl TransitionParser {
 
     /// Parse a batch of input [`DependencyGraph`] skeletons, filling predicted `head`, `rel`,
     /// `deps`, and `root` fields deterministically.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse(&self, depgraphs: &[DependencyGraph]) -> Result<Vec<DependencyGraph>> {
         let scorer = self.active_scorer()?;
         let mut results = Vec::with_capacity(depgraphs.len());

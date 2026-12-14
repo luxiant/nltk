@@ -1,6 +1,6 @@
 //! String-category tuple corpus reader (`StringCategoryCorpusReader`, for example `qc`).
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -18,6 +18,10 @@ pub struct StringCategoryCorpusReader {
 impl StringCategoryCorpusReader {
     /// Construct a [`StringCategoryCorpusReader`] with default `" "` delimiter, UTF-8 encoding,
     /// and default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -29,6 +33,11 @@ impl StringCategoryCorpusReader {
     }
 
     /// Construct a [`StringCategoryCorpusReader`] with explicit delimiter, encoding, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -48,6 +57,12 @@ impl StringCategoryCorpusReader {
     }
 
     /// Return `(category, text)` tuples from `fileids` (or all files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tuples(&self, fileids: Option<&[&str]>) -> Result<Vec<(String, String)>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let mut out = Vec::new();

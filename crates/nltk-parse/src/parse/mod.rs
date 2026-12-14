@@ -1,7 +1,28 @@
-//! Context-free, probabilistic, feature-based, and dependency syntactic parsers (`ParserI`,
-//! `ProbabilisticParserI`, `FeatureParserI`, recursive descent, shift-reduce, chart,
-//! Earley/incremental, Viterbi, `pchart`, `featurechart`, projective/non-projective/transition
-//! dependency parsers, and stateless `load_parser`).
+//! Context-free, probabilistic, feature-based, and dependency syntactic parsers ([`ParserI`],
+//! [`ProbabilisticParserI`], [`FeatureParserI`], recursive descent, shift-reduce, chart,
+//! Earley/incremental, Viterbi, [`pchart`], [`featurechart`], projective/non-projective/transition
+//! dependency parsers, and stateless [`load_parser`]).
+//!
+//! Mirrors Python `nltk.parse` with explicit [`ParseLimits`](crate::limits::ParseLimits)
+//! ceilings, non-recursive work stacks, and deterministic parse-tree ordering.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::grammar::PCFG;
+//! use nltk_resf_parse::parse::{ProbabilisticParserI, ViterbiParser};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let pcfg = PCFG::from_string(
+//!     "S -> NP VP [1.0]\nNP -> 'dogs' [1.0]\nVP -> 'bark' [1.0]",
+//! )?;
+//! let parser = ViterbiParser::new(pcfg);
+//! let parses = parser.parse(&["dogs", "bark"])?;
+//! assert_eq!(parses.len(), 1);
+//! assert!((parses[0].prob() - 1.0).abs() < 1e-12);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod chart;

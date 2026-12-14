@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -67,6 +67,11 @@ fn extract_consistent(
 ///
 /// Passing `max_phrase_length == 0` expands to `max(srclen, trglen)` provided it does not
 /// exceed `limits.max_phrase_len` (default 256, CWE-770).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn phrase_extraction_with_limits(
     srctext: &str,
     trgtext: &str,
@@ -145,6 +150,10 @@ pub fn phrase_extraction_with_limits(
 }
 
 /// Extract all alignment-consistent phrase pairs using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn phrase_extraction(
     srctext: &str,
     trgtext: &str,

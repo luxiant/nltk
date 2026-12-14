@@ -1,7 +1,23 @@
-//! Pure-Rust stemming algorithms and the thread-safe `StemmerI` interface.
+//! Pure-Rust stemming algorithms and the thread-safe [`StemmerI`] interface.
 //!
-//! `WordNetLemmatizer` depends on `nltk.corpus.wordnet` and lives in the higher-level
-//! corpus layer to keep the crate graph strictly acyclic.
+//! Mirrors Python `nltk.stem` ([`PorterStemmer`], [`SnowballStemmer`], [`LancasterStemmer`],
+//! [`RegexpStemmer`], [`ISRIStemmer`], [`RSLPStemmer`], [`Cistem`], [`ARLSTem`], [`ARLSTem2`])
+//! with bounded token lengths ([`DEFAULT_MAX_STEM_TOKEN_LEN`]). `WordNetLemmatizer` depends on
+//! WordNet corpus readers and lives in `nltk_resf_corpus::lemmatizer` so the crate graph
+//! remains acyclic.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_text::stem::{PorterStemmer, SnowballLanguage, SnowballStemmer, StemmerI};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! assert_eq!(PorterStemmer::new().stem("caresses")?, "caress");
+//! let snowball = SnowballStemmer::new(SnowballLanguage::English);
+//! assert_eq!(snowball.stem("generously")?, "generous");
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod arlstem;
 pub mod arlstem2;
@@ -16,7 +32,7 @@ pub mod snowball;
 #[cfg(test)]
 mod tests;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 pub use arlstem::ARLSTem;
 pub use arlstem2::ARLSTem2;

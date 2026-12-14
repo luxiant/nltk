@@ -1,17 +1,17 @@
-//! End-to-end integration tests for the `nltk::corpus` top-level facade (layer 3).
+//! End-to-end integration tests for the `nltk_resf::corpus` top-level facade (layer 3).
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nltk::collections::{LazyMap, LazySequence, LazySubsequence};
-use nltk::corpus;
-use nltk::corpus::reader::{
+use nltk_resf::collections::{LazyMap, LazySequence, LazySubsequence};
+use nltk_resf::corpus;
+use nltk_resf::corpus::reader::{
     BracketParseCorpusReader, CategorizedCorpusReader, CorpusFilter, CorpusReader, CorpusRoot,
     DependencyCorpusReader, FileIdSpec, XMLCorpusReader,
 };
-use nltk::data::DataFinder;
-use nltk::grammar::Nonterminal;
-use nltk::{NltkError, SecurityErrorKind, induce_pcfg};
+use nltk_resf::data::DataFinder;
+use nltk_resf::grammar::Nonterminal;
+use nltk_resf::{NltkError, SecurityErrorKind, induce_pcfg};
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nltk_corpus_facade_{tag}_{}", std::process::id()));
@@ -145,17 +145,17 @@ fn facade_e2e_loads_real_zip_corpora_transparently_when_available() {
 
 #[test]
 fn facade_e2e_wordnet_lemmatizer_and_structured_lexical_readers() {
-    use nltk::WordNetLemmatizer;
-    use nltk::corpus::reader::{
+    use nltk_resf::WordNetLemmatizer;
+    use nltk_resf::corpus::reader::{
         FrameNetCorpusReader, PropBankCorpusReader, SemcorCorpusReader, SemcorTagMode,
         SentiWordNetCorpusReader, VerbNetCorpusReader,
     };
-    use nltk::corpus::wordnet::{NOUN, WordNetCorpusReader, WordNetICCorpusReader};
-    use nltk::stem::WordNetLemmatizer as StemWordNetLemmatizer;
+    use nltk_resf::corpus::wordnet::{NOUN, WordNetCorpusReader, WordNetICCorpusReader};
+    use nltk_resf::stem::WordNetLemmatizer as StemWordNetLemmatizer;
 
     let base = temp_dir("corpus2_facade");
 
-    // 1. Mini WordNet + WordNetLemmatizer via both nltk::WordNetLemmatizer and nltk::stem::WordNetLemmatizer.
+    // 1. Mini WordNet + WordNetLemmatizer via both nltk_resf::WordNetLemmatizer and nltk_resf::stem::WordNetLemmatizer.
     let wn_dir = base.join("corpora/wordnet");
     fs::create_dir_all(&wn_dir).unwrap();
     fs::write(
@@ -285,8 +285,8 @@ fn facade_e2e_wordnet_lemmatizer_and_structured_lexical_readers() {
 
 #[test]
 fn facade_e2e_loads_real_corpus2_zip_packages_when_available() {
-    use nltk::corpus::wordnet::NOUN;
-    use nltk::stem::WordNetLemmatizer;
+    use nltk_resf::corpus::wordnet::NOUN;
+    use nltk_resf::stem::WordNetLemmatizer;
 
     let packages_root =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");

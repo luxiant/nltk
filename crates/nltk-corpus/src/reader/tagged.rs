@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
-use nltk_text::tokenize::{LineTokenizer, TokenizerI, WhitespaceTokenizer};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::tokenize::{LineTokenizer, TokenizerI, WhitespaceTokenizer};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -34,6 +34,10 @@ pub fn str2tuple(s: &str, sep: &str) -> (String, Option<String>) {
 
 // DD:DQ-78 — Provide NLTK tuple2str rejecting tags that contain the separator.
 /// Format a `(word, Option<tag>)` pair into `"word<sep>tag"` (or `"word"` when `tag` is `None`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn tuple2str(word: &str, tag: Option<&str>, sep: &str) -> Result<String> {
     if sep.is_empty() {
         return Err(NltkError::invalid_argument(
@@ -136,11 +140,20 @@ pub struct TaggedCorpusReader {
 
 impl TaggedCorpusReader {
     /// Construct a [`TaggedCorpusReader`] with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, TaggedOptions::default())
     }
 
     /// Construct a [`TaggedCorpusReader`] with explicit [`TaggedOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -167,6 +180,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return untagged words across `fileids` (or all files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         Ok(self
             .tagged_words(fileids)?
@@ -176,11 +194,21 @@ impl TaggedCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn words_view(&self, fileids: Option<&[&str]>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(fileids)?))
     }
 
     /// Return untagged sentences across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         Ok(self
             .tagged_sents(fileids)?
@@ -190,6 +218,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return untagged paragraphs across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn paras(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<String>>>> {
         Ok(self
             .tagged_paras(fileids)?
@@ -203,6 +236,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return `(word, Option<tag>)` pairs across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<TaggedWord>> {
         let mut out = Vec::new();
         for para in self.tagged_paras(fileids)? {
@@ -214,6 +252,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return tagged words with tags transformed by caller-supplied closure `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words_mapped<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -233,6 +276,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return tagged sentences across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<TaggedWord>>> {
         let mut out = Vec::new();
         for para in self.tagged_paras(fileids)? {
@@ -242,6 +290,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return tagged sentences with tags transformed by caller-supplied closure `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents_mapped<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -265,6 +318,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return tagged paragraphs across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_paras(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<TaggedWord>>>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let mut out_paras = Vec::new();
@@ -293,6 +351,11 @@ impl TaggedCorpusReader {
     }
 
     /// Return tagged paragraphs with tags transformed by caller-supplied closure `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_paras_mapped<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -365,6 +428,10 @@ pub struct CategorizedTaggedCorpusReader {
 
 impl CategorizedTaggedCorpusReader {
     /// Construct a categorized tagged corpus reader with default [`TaggedOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -374,6 +441,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Construct a categorized tagged corpus reader with explicit [`TaggedOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -386,6 +458,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return concatenated raw text matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn raw_filtered(&self, filter: CorpusFilter<'_>) -> Result<String> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -393,6 +470,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return untagged words matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, filter: CorpusFilter<'_>) -> Result<Vec<String>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -400,6 +482,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return untagged sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<String>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -407,6 +494,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return untagged paragraphs matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn paras(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<Vec<String>>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -414,6 +506,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return tagged words matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words(&self, filter: CorpusFilter<'_>) -> Result<Vec<TaggedWord>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -421,6 +518,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return tagged words matching `filter` with tags transformed by `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words_mapped<F>(
         &self,
         filter: CorpusFilter<'_>,
@@ -435,6 +537,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return tagged sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<TaggedWord>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -442,6 +549,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return tagged sentences matching `filter` with tags transformed by `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents_mapped<F>(
         &self,
         filter: CorpusFilter<'_>,
@@ -456,6 +568,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return tagged paragraphs matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_paras(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<Vec<TaggedWord>>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -463,6 +580,11 @@ impl CategorizedTaggedCorpusReader {
     }
 
     /// Return tagged paragraphs matching `filter` with tags transformed by `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_paras_mapped<F>(
         &self,
         filter: CorpusFilter<'_>,

@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::util::choose;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::util::choose;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -71,6 +71,11 @@ fn kmp_count_cached<'a>(
 // DD:DQ-112 — Enforce NlpLimits::max_alignment_sent_len (default 2000) in RIBES alignment (CWE-407).
 // DD:DQ-116 — Implement KMP-memoized word_rank_alignment matching NLTK ribes_score.py.
 /// Compute the RIBES word rank alignment vector (`worder`) under explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn word_rank_alignment_with_limits(
     reference: &[&str],
     hypothesis: &[&str],
@@ -147,6 +152,10 @@ pub fn word_rank_alignment_with_limits(
 }
 
 /// Compute the RIBES word rank alignment vector (`worder`) using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn word_rank_alignment(reference: &[&str], hypothesis: &[&str]) -> Result<Vec<usize>> {
     word_rank_alignment_with_limits(reference, hypothesis, &NlpLimits::default())
 }
@@ -197,6 +206,11 @@ pub fn kendall_tau(worder: &[usize], normalize: bool) -> f64 {
 }
 
 /// Compute Spearman's Rho rank correlation for `worder` (normalized to `[0.0, 1.0]` when `normalize` is `true`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn spearman_rho(worder: &[usize], normalize: bool) -> Result<f64> {
     let n = worder.len();
     if n < 2 {
@@ -220,6 +234,11 @@ pub fn spearman_rho(worder: &[usize], normalize: bool) -> Result<f64> {
 
 // DD:DQ-116 — Implement sentence_ribes and corpus_ribes matching NLTK ribes_score.py.
 /// Compute sentence-level RIBES score under explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn sentence_ribes_with_limits(
     references: &[&[&str]],
     hypothesis: &[&str],
@@ -261,6 +280,10 @@ pub fn sentence_ribes_with_limits(
 }
 
 /// Compute sentence-level RIBES score using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn sentence_ribes(
     references: &[&[&str]],
     hypothesis: &[&str],
@@ -271,6 +294,11 @@ pub fn sentence_ribes(
 }
 
 /// Compute macro-averaged corpus-level RIBES score using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn corpus_ribes(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],

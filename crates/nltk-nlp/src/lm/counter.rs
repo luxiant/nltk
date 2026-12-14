@@ -1,11 +1,11 @@
-//! Deterministic multi-order [`NgramCounter`] reusing `nltk_core::probability` distributions
+//! Deterministic multi-order [`NgramCounter`] reusing `nltk_resf_core::probability` distributions
 //! with CWE-770 distinct-ngram capping.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use nltk_core::probability::{ConditionalFreqDist, FreqDist};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::{ConditionalFreqDist, FreqDist};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::DEFAULT_MAX_DISTINCT_NGRAMS;
 
@@ -41,6 +41,10 @@ impl NgramCounter {
     }
 
     /// Create an empty [`NgramCounter`] enforcing a custom `max_distinct_ngrams` cap.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_max_distinct_ngrams(max_distinct_ngrams: usize) -> Result<Self> {
         if max_distinct_ngrams == 0 {
             return Err(NltkError::invalid_argument(
@@ -58,6 +62,11 @@ impl NgramCounter {
     }
 
     /// Build an [`NgramCounter`] populated from sentences of n-gram tuples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_sentences(ngram_sentences: &[Vec<Vec<String>>]) -> Result<Self> {
         let mut counter = Self::new();
         counter.update(ngram_sentences)?;
@@ -68,6 +77,11 @@ impl NgramCounter {
     ///
     /// Enforces `max_distinct_ngrams` before inserting any new distinct n-gram so rejected inputs
     /// never inflate stored entries or exhaust memory (CWE-770).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn update(&mut self, ngram_sentences: &[Vec<Vec<String>>]) -> Result<()> {
         for sent in ngram_sentences {
             for ngram in sent {

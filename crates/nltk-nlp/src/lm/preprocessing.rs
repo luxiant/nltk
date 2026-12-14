@@ -1,7 +1,7 @@
-//! Language-model sequence padding and everygram pipeline helpers reusing `nltk_infra::util`.
+//! Language-model sequence padding and everygram pipeline helpers reusing `nltk_resf_infra::util`.
 
-use nltk_infra::util::{everygrams, pad_sequence_with};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::util::{everygrams, pad_sequence_with};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Default start-of-sentence padding token (`"<s>"`).
 pub const DEFAULT_LEFT_PAD_SYMBOL: &str = "<s>";
@@ -11,6 +11,11 @@ pub const DEFAULT_RIGHT_PAD_SYMBOL: &str = "</s>";
 
 // DD:DQ-98 — Reuse layer-0 nltk_infra::util::pad_sequence_with for pad_both_ends.
 /// Pad both ends of `sentence` with `"<s>"` and `"</s>"` for an n-gram model of order `n`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn pad_both_ends<S: AsRef<str>>(sentence: &[S], n: usize) -> Result<Vec<String>> {
     if n == 0 {
         return Err(NltkError::invalid_argument(
@@ -30,6 +35,11 @@ pub fn pad_both_ends<S: AsRef<str>>(sentence: &[S], n: usize) -> Result<Vec<Stri
 
 // DD:DQ-98 — Reuse layer-0 nltk_infra::util::everygrams for padded_everygrams.
 /// Pad `sentence` on both ends for `order` and extract all n-grams of length `1..=order`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn padded_everygrams<S: AsRef<str>>(order: usize, sentence: &[S]) -> Result<Vec<Vec<String>>> {
     let padded = pad_both_ends(sentence, order)?;
     Ok(everygrams(padded, 1, Some(order))?.collect())
@@ -40,6 +50,11 @@ pub type NgramSentences = Vec<Vec<Vec<String>>>;
 
 // DD:DQ-98 — Provide padded_everygram_pipeline returning training n-grams and flat vocab tokens.
 /// Preprocess a corpus of sentences into `(ngram_sentences, flat_vocabulary_tokens)` for `order`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn padded_everygram_pipeline<S: AsRef<str>>(
     order: usize,
     text: &[Vec<S>],

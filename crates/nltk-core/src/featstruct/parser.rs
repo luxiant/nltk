@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::logic::{Expression, LogicParseConfig, Variable};
 

@@ -4,10 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use nltk_infra::data::{ArchiveLimits, DataFinder};
-use nltk_infra::jsontags::{DEFAULT_MAX_JSON_DEPTH, JsonTagRegistry, JsonValue, parse_json_str};
-use nltk_infra::pathsec::{SafePath, SafeRoot};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_infra::data::{ArchiveLimits, DataFinder};
+use nltk_resf_infra::jsontags::{
+    DEFAULT_MAX_JSON_DEPTH, JsonTagRegistry, JsonValue, parse_json_str,
+};
+use nltk_resf_infra::pathsec::{SafePath, SafeRoot};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::limits::NlpLimits;
 use crate::rng::SplitMix64;
@@ -25,10 +27,10 @@ pub const DEFAULT_PERCEPTRON_ITERATIONS: usize = 5;
 /// Default deterministic `SplitMix64` seed for training sentence shuffling.
 pub const DEFAULT_PERCEPTRON_SEED: u64 = 0;
 
-/// Minimum token frequency required to add an unambiguous word to the fast tag dictionary.
+/// Minimum token frequency required to add an unambiguous word to the direct-lookup tag dictionary.
 pub const FREQUENCY_THRESHOLD: usize = 20;
 
-/// Minimum dominant-tag ratio required to add a word to the fast tag dictionary.
+/// Minimum dominant-tag ratio required to add a word to the direct-lookup tag dictionary.
 pub const AMBIGUITY_THRESHOLD: f64 = 0.97;
 
 /// Left boundary context padding tokens matching NLTK's `PerceptronTagger.START`.
@@ -109,6 +111,12 @@ impl PerceptronTrainConfig {
     }
 
     /// Validate all training parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+    /// out-of-range arguments or security or resource-bound policies occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn validate(&self) -> Result<()> {
         self.limits.validate()?;
         if self.nr_iter == 0 || self.nr_iter > self.limits.max_iterations {
@@ -160,6 +168,10 @@ impl AveragedPerceptron {
     }
 
     /// Construct an [`AveragedPerceptron`] from pre-trained `weights` and `classes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_weights(
         weights: BTreeMap<String, BTreeMap<String, f64>>,
         classes: BTreeSet<String>,
@@ -204,6 +216,11 @@ impl AveragedPerceptron {
     ///
     /// Ties on exact score are broken deterministically by selecting the lexicographically largest
     /// class label, matching Python NLTK's `max(self.classes, key=lambda label: (scores[label], label))`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn predict(
         &self,
         features: &BTreeMap<String, f64>,
@@ -367,6 +384,11 @@ pub struct PerceptronTagger {
 
 impl PerceptronTagger {
     /// Construct an empty, untrained [`PerceptronTagger`] for `lang`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] when security or resource-bound policies occur,
+    /// or propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new_untrained(lang: impl Into<String>) -> Result<Self> {
         let lang_str = lang.into();
         validate_name_component(&lang_str, "language code")?;
@@ -381,6 +403,12 @@ impl PerceptronTagger {
     }
 
     /// Decode a [`PerceptronTagger`] from in-memory JSON parameter files (Tier 1 stateless loader).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn from_model_files(
         files: &PerceptronModelFiles,
         lang: impl Into<String>,
@@ -408,11 +436,23 @@ impl PerceptronTagger {
     /// Load a pretrained `averaged_perceptron_tagger_<lang>` model from `finder` (Tier 2 stateless loader).
     ///
     /// Rejects path traversal in `lang` with [`SecurityErrorKind::PathTraversal`] before touching `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn load(finder: &DataFinder, lang: &str) -> Result<Self> {
         Self::load_with_limits(finder, lang, NlpLimits::default())
     }
 
     /// Load a pretrained `averaged_perceptron_tagger_<lang>` model from `finder` with explicit [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn load_with_limits(finder: &DataFinder, lang: &str, limits: NlpLimits) -> Result<Self> {
         limits.validate()?;
         validate_name_component(lang, "language code")?;
@@ -437,12 +477,23 @@ impl PerceptronTagger {
 
     /// Load a pretrained `averaged_perceptron_tagger_<lang>` model via [`DataFinder::from_env`]
     /// (Tier 3 convenience entry point).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn from_env(lang: &str) -> Result<Self> {
         let finder = DataFinder::from_env();
         Self::load(&finder, lang)
     }
 
     /// Encode this tagger into the 3-file NLTK 3.9+ JSON model representation in memory.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn encode_model_files(&self) -> Result<PerceptronModelFiles> {
         let registry = JsonTagRegistry::new();
 
@@ -478,6 +529,12 @@ impl PerceptronTagger {
 
     /// Persist this tagger's 3 JSON parameter files inside `root`/`rel_dir`, enforcing
     /// [`SafeRoot`] path containment and single-component `lang` validation (CWE-22/CWE-59).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Io`] if input validation, security/resource limits, or processing constraints
+    /// fail.
     pub fn save_to_json(&self, root: &SafeRoot, rel_dir: &str, lang: &str) -> Result<SafePath> {
         validate_name_component(lang, "language code")?;
         validate_name_component(&self.tagger_name, "tagger name")?;
@@ -525,6 +582,12 @@ impl PerceptronTagger {
     }
 
     /// Train a [`PerceptronTagger`] from `sentences` using explicit [`PerceptronTrainConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn train(sentences: &[Vec<TaggedToken>], config: &PerceptronTrainConfig) -> Result<Self> {
         config.validate()?;
         if sentences.is_empty() {
@@ -697,11 +760,22 @@ impl PerceptronTagger {
     }
 
     /// Tag `tokens` returning concrete `(word, tag)` pairs (using `tagdict`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn tag_tokens(&self, tokens: &[&str]) -> Result<Vec<(String, String)>> {
         self.tag_tokens_with_options(tokens, true)
     }
 
     /// Tag `tokens` returning concrete `(word, tag)` pairs with configurable `use_tagdict`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tag_tokens_with_options(
         &self,
         tokens: &[&str],
@@ -743,6 +817,12 @@ impl PerceptronTagger {
     }
 
     /// Tag `tokens` returning concrete `(word, tag, confidence)` triples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tag_with_conf(
         &self,
         tokens: &[&str],

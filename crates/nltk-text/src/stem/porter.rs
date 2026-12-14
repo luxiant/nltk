@@ -1,7 +1,7 @@
 //! Porter stemming algorithm supporting `OriginalAlgorithm`, `MartinExtensions`,
 //! and `NltkExtensions` modes with linear-time vowel/consonant classification.
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
 
@@ -73,6 +73,11 @@ impl PorterStemmer {
     }
 
     /// Stem `word`, optionally preserving original letter case (`to_lowercase = false`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     // DD:DQ-60 — Enforce token length upper bound via InvalidArgument.
     // DD:DQ-62 — Provide stem_with_case for upstream to_lowercase parity.
     pub fn stem_with_case(&self, word: &str, to_lowercase: bool) -> Result<String> {

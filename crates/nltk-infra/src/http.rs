@@ -17,13 +17,29 @@ pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(120);
 /// Default maximum number of HTTP redirects followed per request.
 pub const DEFAULT_MAX_REDIRECTS: u32 = 5;
 
+// DD:DQ-158 — Unify the default HTTP User-Agent under the nltk-resf crate namespace.
 /// Default `User-Agent` header value sent by [`HttpClientTransport`].
-pub const DEFAULT_USER_AGENT: &str = concat!("nltk-rust/", env!("CARGO_PKG_VERSION"));
+pub const DEFAULT_USER_AGENT: &str = concat!("nltk-resf/", env!("CARGO_PKG_VERSION"));
 
 // DD:DQ-16 — Provide Default and builder methods without leaking external HTTP crate types.
 // DD:DQ-150 — Expose owned HttpTransportConfig for synchronous HttpClientTransport construction.
 // DD:DQ-151 — Enforce HTTPS-only by default with explicit timeouts and redirect cap.
 /// Configuration for [`HttpClientTransport`].
+///
+/// # Examples
+///
+/// ```rust
+/// use std::time::Duration;
+/// use nltk_resf_infra::downloader::{DEFAULT_USER_AGENT, HttpTransportConfig};
+///
+/// let config = HttpTransportConfig::new()
+///     .with_connect_timeout(Duration::from_secs(10))
+///     .with_max_redirects(3);
+/// assert!(!config.allow_http);
+/// assert_eq!(config.max_redirects, 3);
+/// assert!(config.user_agent.starts_with("nltk-resf/"));
+/// assert_eq!(config.user_agent, DEFAULT_USER_AGENT);
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpTransportConfig {
     /// Maximum time allowed to establish a TCP connection and TLS handshake.
@@ -89,6 +105,25 @@ impl HttpTransportConfig {
 
 // DD:DQ-150 — Implement thread-safe synchronous HttpTransport backed privately by ureq.
 /// Synchronous HTTP/TLS [`HttpTransport`] implementation backed by pure-Rust TLS.
+///
+/// Enforces HTTPS-only requests by default, audits every redirect hop locally to prevent
+/// HTTPS-to-HTTP downgrades and non-network schemes, and bounds streamed response bytes.
+///
+/// # Examples
+///
+/// ```rust,no_run
+/// use nltk_resf_infra::downloader::{
+///     DEFAULT_INDEX_URL, DEFAULT_MAX_DOWNLOAD_BYTES, HttpClientTransport, HttpTransport,
+///     HttpTransportConfig,
+/// };
+///
+/// # fn main() -> nltk_resf_infra::Result<()> {
+/// let transport = HttpClientTransport::new(HttpTransportConfig::default());
+/// let xml_bytes = transport.get_bytes(DEFAULT_INDEX_URL, DEFAULT_MAX_DOWNLOAD_BYTES)?;
+/// assert!(!xml_bytes.is_empty());
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct HttpClientTransport {
     config: HttpTransportConfig,

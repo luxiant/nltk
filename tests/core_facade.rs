@@ -5,22 +5,22 @@
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nltk::data::DataFinder;
-use nltk::featstruct::{Bindings, FeatKey, UnifyConfig, subsumes, unify};
-use nltk::grammar::{
+use nltk_resf::data::DataFinder;
+use nltk_resf::featstruct::{Bindings, FeatKey, UnifyConfig, subsumes, unify};
+use nltk_resf::grammar::{
     CfgDecoder, DEFAULT_CNF_PADDING, DependencyGrammarDecoder, FeatureGrammarDecoder, PcfgDecoder,
 };
-use nltk::parse::dependencygraph::{ConllStyle, DependencyGraph as DepGraphSub};
-use nltk::probability::{
+use nltk_resf::parse::dependencygraph::{ConllStyle, DependencyGraph as DepGraphSub};
+use nltk_resf::probability::{
     ConditionalProbDist, ConditionalProbDistI, ELEProbDist, KneserNeyProbDist, ProbDistI,
     SimpleGoodTuringProbDist, add_logs, entropy,
 };
-use nltk::sem::logic::{Expression, LogicDecoder, ReduceConfig, Type, Variable};
-use nltk::tree::{
+use nltk_resf::sem::logic::{Expression, LogicDecoder, ReduceConfig, Type, Variable};
+use nltk_resf::tree::{
     CnfFactor, CnfOptions, CollapseUnaryOptions, TreeNode, TreePosition, UnCnfOptions,
     chomsky_normal_form, collapse_unary, un_chomsky_normal_form,
 };
-use nltk::{
+use nltk_resf::{
     CFG, ConditionalFreqDist, DependencyGrammar, DependencyGraph, FeatDict, FeatList, FeatStruct,
     FeatureGrammar, FreqDist, ImmutableTree, NltkError, Nonterminal, PCFG, ProbabilisticProduction,
     ProbabilisticTree, Production, SecurityErrorKind, Tree, induce_pcfg,
@@ -164,7 +164,7 @@ fn core_2_facade_exposes_featstruct_grammar_and_sem_logic_e2e() {
         .unwrap();
     assert!(cnf.is_chomsky_normal_form());
 
-    // 3. FeatureGrammar rule + FeatStruct unification + nltk::sem::logic beta reduction.
+    // 3. FeatureGrammar rule + FeatStruct unification + nltk_resf::sem::logic beta reduction.
     let fcfg = FeatureGrammar::from_string(
         "% start S\n\
          S[SEM=<?vp(?np)>] -> NP[NUM=?n, SEM=?np] VP[NUM=?n, SEM=?vp]\n\
@@ -196,10 +196,10 @@ fn core_2_facade_exposes_featstruct_grammar_and_sem_logic_e2e() {
     let expected_expr = Expression::from_string("walk(john)").unwrap();
     assert_eq!(
         sem_val,
-        &nltk::featstruct::FeatValue::Expression(expected_expr)
+        &nltk_resf::featstruct::FeatValue::Expression(expected_expr)
     );
 
-    // Verify logic typechecking and non-terminating lambda DoS guard via nltk::sem::logic.
+    // Verify logic typechecking and non-terminating lambda DoS guard via nltk_resf::sem::logic.
     let typed = Expression::from_string("exists x.walk(x)").unwrap();
     let sig = typed.typecheck(None).unwrap();
     assert_eq!(

@@ -2,7 +2,7 @@
 //! `AbsoluteDiscountingInterpolated`, `WittenBellInterpolated`, `KneserNeyInterpolated`)
 //! and generic [`InterpolatedLanguageModel`].
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -90,11 +90,20 @@ pub struct MLE {
 
 impl MLE {
     /// Create a new [`MLE`] model of `order` with default vocabulary and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(order: usize) -> Result<Self> {
         Self::with_options(order, None, None, NlpLimits::default())
     }
 
     /// Create a new [`MLE`] model with optional pre-built vocabulary, counter, and custom `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         order: usize,
         vocabulary: Option<Vocabulary>,
@@ -165,11 +174,20 @@ pub struct Lidstone {
 
 impl Lidstone {
     /// Create a new [`Lidstone`] model with smoothing parameter `gamma > 0.0` and `order`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(gamma: f64, order: usize) -> Result<Self> {
         Self::with_options(gamma, order, None, None, NlpLimits::default())
     }
 
     /// Create a new [`Lidstone`] model with explicit vocabulary, counter, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         gamma: f64,
         order: usize,
@@ -253,6 +271,11 @@ pub struct Laplace {
 
 impl Laplace {
     /// Create a new [`Laplace`] model of `order`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(order: usize) -> Result<Self> {
         Ok(Self {
             inner: Lidstone::new(1.0, order)?,
@@ -260,6 +283,11 @@ impl Laplace {
     }
 
     /// Create a new [`Laplace`] model with explicit vocabulary, counter, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         order: usize,
         vocabulary: Option<Vocabulary>,
@@ -320,6 +348,10 @@ pub struct StupidBackoff {
 
 impl StupidBackoff {
     /// Create a new [`StupidBackoff`] model with default `alpha = 0.4` and `order`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(order: usize) -> Result<Self> {
         Self::with_options(
             DEFAULT_STUPID_BACKOFF_ALPHA,
@@ -331,6 +363,11 @@ impl StupidBackoff {
     }
 
     /// Create a new [`StupidBackoff`] model with explicit `alpha`, vocabulary, counter, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         alpha: f64,
         order: usize,
@@ -423,6 +460,11 @@ pub struct InterpolatedLanguageModel<S: Smoothing> {
 
 impl<S: Smoothing> InterpolatedLanguageModel<S> {
     /// Construct an [`InterpolatedLanguageModel`] backed by `estimator`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(
         order: usize,
         estimator: S,
@@ -507,11 +549,20 @@ pub struct WittenBellInterpolated {
 
 impl WittenBellInterpolated {
     /// Create a new [`WittenBellInterpolated`] model of `order`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(order: usize) -> Result<Self> {
         Self::with_options(order, None, None, NlpLimits::default())
     }
 
     /// Create a new [`WittenBellInterpolated`] model with explicit vocabulary, counter, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         order: usize,
         vocabulary: Option<Vocabulary>,
@@ -565,6 +616,10 @@ pub struct AbsoluteDiscountingInterpolated {
 
 impl AbsoluteDiscountingInterpolated {
     /// Create a new [`AbsoluteDiscountingInterpolated`] model with default `discount = 0.75`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(order: usize) -> Result<Self> {
         Self::with_options(
             order,
@@ -577,6 +632,11 @@ impl AbsoluteDiscountingInterpolated {
 
     /// Create a new [`AbsoluteDiscountingInterpolated`] model with explicit `discount`, vocabulary,
     /// counter, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         order: usize,
         discount: f64,
@@ -631,6 +691,10 @@ pub struct KneserNeyInterpolated {
 
 impl KneserNeyInterpolated {
     /// Create a new [`KneserNeyInterpolated`] model with default `discount = 0.1`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(order: usize) -> Result<Self> {
         Self::with_options(
             order,
@@ -643,6 +707,11 @@ impl KneserNeyInterpolated {
 
     /// Create a new [`KneserNeyInterpolated`] model with explicit `discount`, vocabulary, counter,
     /// and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         order: usize,
         discount: f64,

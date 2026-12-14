@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use nltk_core::logic::{Expression, Variable, unique_variable};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{Expression, Variable, unique_variable};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::inference::api::{ProofResult, Prover};
 use crate::sem::skolemize::collect_all_vars;
@@ -50,6 +50,11 @@ impl ClosedDomainProver {
     }
 
     /// Expand all quantifiers in `assumptions` over `get_domain(goal, assumptions)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn transform_assumptions(
         &self,
         goal: Option<&Expression>,
@@ -64,6 +69,11 @@ impl ClosedDomainProver {
     }
 
     /// Expand all quantifiers in `goal` over `get_domain(goal, assumptions)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn transform_goal(
         &self,
         goal: Option<&Expression>,
@@ -179,6 +189,11 @@ impl UniqueNamesProver {
 
     /// Return `assumptions` augmented with `-(a = b)` for all domain constant pairs not
     /// provably equal under `self.inner`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn transform_assumptions(
         &self,
         goal: Option<&Expression>,
@@ -316,6 +331,11 @@ impl ClosedWorldProver {
     }
 
     /// Return `assumptions` augmented with predicate completion axioms.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn transform_assumptions(&self, assumptions: &[Expression]) -> Result<Vec<Expression>> {
         let mut used_vars = BTreeSet::new();
         for a in assumptions {

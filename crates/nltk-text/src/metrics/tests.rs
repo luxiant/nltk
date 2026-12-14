@@ -6,9 +6,9 @@ mod suite {
     use std::str::FromStr;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use nltk_core::probability::{FreqDist, MLEProbDist};
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::{NltkError, SecurityErrorKind};
+    use nltk_resf_core::probability::{FreqDist, MLEProbDist};
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::{NltkError, SecurityErrorKind};
 
     use crate::metrics::agreement::{AnnotationTask, MAX_AGREEMENT_LABELS};
     use crate::metrics::association::{

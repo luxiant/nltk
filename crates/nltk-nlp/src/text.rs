@@ -1,21 +1,37 @@
 //! Text exploration, concordancing, distributional context indexing, token regex search,
 //! trigram text generation, and TF-IDF collection scoring.
 //!
-//! Pure safe Rust (`Send + Sync`, deterministic `BTreeMap`/`BTreeSet`, explicit `SplitMix64`
-//! seeding) with zero stdout side effects and GUI plotting methods (`dispersion_plot`, `plot`)
-//! excluded per `rej:gui-and-plotting`.
+//! Mirrors Python `nltk.text` ([`Text`], [`TextCollection`], [`ConcordanceIndex`],
+//! [`ContextIndex`], [`TokenSearcher`]) using `Send + Sync` types, deterministic
+//! `BTreeMap`/`BTreeSet` structures, and explicit `SplitMix64` seeding. Methods return values
+//! directly without stdout or GUI plotting side effects (`dispersion_plot` and `plot` are omitted).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::text::Text;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let tokens: Vec<String> = ["the", "cat", "sat", "on", "the", "mat"].iter().map(|s| (*s).to_owned()).collect();
+//! let text = Text::new(tokens)?;
+//! assert_eq!(text.count("the"), 2);
+//! let lines = text.concordance_list(&["cat"], 40, 10)?;
+//! assert_eq!(lines.len(), 1);
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::probability::{ConditionalFreqDist, FreqDist};
-use nltk_corpus::loaders::stopwords_with_finder;
-use nltk_infra::data::DataFinder;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result};
-use nltk_text::collocations::BigramCollocationFinder;
-use nltk_text::metrics::association::BigramMeasure;
-use nltk_text::metrics::scores::f_measure;
+use nltk_resf_core::probability::{ConditionalFreqDist, FreqDist};
+use nltk_resf_corpus::loaders::stopwords_with_finder;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::collocations::BigramCollocationFinder;
+use nltk_resf_text::metrics::association::BigramMeasure;
+use nltk_resf_text::metrics::scores::f_measure;
 
 use crate::limits::NlpLimits;
 use crate::lm::{LanguageModel, MLE, padded_everygram_pipeline};
@@ -110,16 +126,29 @@ pub struct ConcordanceIndex {
 
 impl ConcordanceIndex {
     /// Construct a case-sensitive [`ConcordanceIndex`] with default [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(tokens: Vec<String>) -> Result<Self> {
         Self::with_options(tokens, false, &NlpLimits::default())
     }
 
     /// Construct a case-insensitive [`ConcordanceIndex`] with default [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new_case_insensitive(tokens: Vec<String>) -> Result<Self> {
         Self::with_options(tokens, true, &NlpLimits::default())
     }
 
     /// Construct a [`ConcordanceIndex`] with explicit case folding and [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         tokens: Vec<String>,
         case_insensitive: bool,
@@ -263,11 +292,20 @@ pub struct ContextIndex {
 
 impl ContextIndex {
     /// Construct a [`ContextIndex`] using default `(left.lower(), right.lower())` contexts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(tokens: Vec<String>) -> Result<Self> {
         Self::with_options(tokens, false, false, &NlpLimits::default())
     }
 
     /// Construct a [`ContextIndex`] with optional alphabetic filtering, case folding, and [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         tokens: Vec<String>,
         alpha_only: bool,
@@ -344,6 +382,11 @@ impl ContextIndex {
     }
 
     /// Compute context F-measure similarity between `word` and every indexed word.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn word_similarity_dict(&self, word: &str) -> Result<BTreeMap<String, f64>> {
         let key = self.normalize_key(word);
         let word_contexts: BTreeSet<(String, String)> = self
@@ -390,6 +433,12 @@ impl ContextIndex {
     }
 
     /// Return a frequency distribution of contexts shared by all `words`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn common_contexts(
         &self,
         words: &[&str],
@@ -522,6 +571,11 @@ impl TokenSearcher {
     }
 
     /// Find all non-overlapping token matches for `regexp` (for example `"<a>(<.*>)<man>"` or `"<.*><bro>"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn findall(&self, regexp: &str) -> Result<Vec<Vec<String>>> {
         let compiled_src = preprocess_token_search_regex(regexp);
         let rx = BoundedRegex::new(&compiled_src, self.redos_limits)?;
@@ -561,16 +615,29 @@ pub struct Text {
 
 impl Text {
     /// Create a [`Text`] from `tokens`, inferring a display name matching Python NLTK's convention.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(tokens: Vec<String>) -> Result<Self> {
         Self::with_options(tokens, None, NlpLimits::default())
     }
 
     /// Create a [`Text`] with an explicit display `name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_name(tokens: Vec<String>, name: impl Into<String>) -> Result<Self> {
         Self::with_options(tokens, Some(name.into()), NlpLimits::default())
     }
 
     /// Create a [`Text`] with optional `name` and explicit [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         tokens: Vec<String>,
         name: Option<String>,
@@ -647,6 +714,11 @@ impl Text {
     }
 
     /// Compute the token frequency distribution (`FreqDist<String>`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn vocab(&self) -> Result<FreqDist<String>> {
         let mut fd = FreqDist::new();
         for tok in &self.tokens {
@@ -656,6 +728,11 @@ impl Text {
     }
 
     /// Return up to `lines` case-insensitive [`ConcordanceLine`] matches for `phrase`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn concordance_list(
         &self,
         phrase: &[&str],
@@ -669,6 +746,11 @@ impl Text {
     }
 
     /// Format concordance lines for `phrase` into a string without console printing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn format_concordance(
         &self,
         phrase: &[&str],
@@ -680,12 +762,23 @@ impl Text {
     }
 
     /// Find up to `num` distributionally similar alphabetic words sharing contexts with `word`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn similar(&self, word: &str, num: usize) -> Result<Vec<String>> {
         let ci = ContextIndex::with_options(self.tokens.clone(), true, true, &self.limits)?;
         Ok(ci.similar_by_shared_context_count(word, num))
     }
 
     /// Find up to `num` most frequent contexts shared by all `words` (`fail_on_unknown = true`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn common_contexts(&self, words: &[&str], num: usize) -> Result<Vec<(String, String)>> {
         let ci = ContextIndex::with_options(self.tokens.clone(), false, true, &self.limits)?;
         let fd = ci.common_contexts(words, true)?;
@@ -698,6 +791,11 @@ impl Text {
 
     /// Discover top `num` bigram collocations scored by likelihood ratio, filtering out words
     /// shorter than 3 characters and optional lowercase `stopwords`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn collocation_list(
         &self,
         num: usize,
@@ -714,6 +812,11 @@ impl Text {
     }
 
     /// Discover top `num` bigram collocations loading English stopwords through `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn collocation_list_with_finder(
         &self,
         finder: &DataFinder,
@@ -730,6 +833,11 @@ impl Text {
     }
 
     /// Format collocations separated by `"; "` and wrapped to 70 columns without console printing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn format_collocations(
         &self,
         num: usize,
@@ -745,12 +853,21 @@ impl Text {
     }
 
     /// Search tokens using [`TokenSearcher`] angle-bracket regular expression syntax.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn findall(&self, regexp: &str) -> Result<Vec<Vec<String>>> {
         let searcher = TokenSearcher::new(&self.tokens);
         searcher.findall(regexp)
     }
 
     /// Format [`Self::findall`] matches separated by `"; "` without console printing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn format_findall(&self, regexp: &str) -> Result<String> {
         let hits = self.findall(regexp)?;
         let joined: Vec<String> = hits.into_iter().map(|h| h.join(" ")).collect();
@@ -759,6 +876,12 @@ impl Text {
 
     /// Generate `length` tokens from an offline trigram [`MLE`] language model trained on this text,
     /// seeded deterministically via `random_seed` (`SplitMix64`) with no stdout side effects.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn generate(
         &self,
         length: usize,
@@ -854,11 +977,20 @@ pub struct TextCollection {
 
 impl TextCollection {
     /// Construct a [`TextCollection`] from a list of tokenized documents using default [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(texts: Vec<Vec<String>>) -> Result<Self> {
         Self::with_limits(texts, NlpLimits::default())
     }
 
     /// Construct a [`TextCollection`] enforcing [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(texts: Vec<Vec<String>>, limits: NlpLimits) -> Result<Self> {
         let mut all_tokens = Vec::new();
         for doc in &texts {
@@ -883,6 +1015,10 @@ impl TextCollection {
     /// Term frequency of `term` in `document` (`count(term) / document.len()`).
     ///
     /// Rejects empty `document` with [`NltkError::InvalidArgument`] to avoid division by zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn tf(&self, term: &str, document: &[String]) -> Result<f64> {
         if document.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -897,6 +1033,10 @@ impl TextCollection {
     /// Inverse document frequency `ln(N / df(term))` (`0.0` if `term` never occurs).
     ///
     /// Rejects an empty document collection with [`NltkError::InvalidArgument`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn idf(&self, term: &str) -> Result<f64> {
         if self.texts.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -917,6 +1057,11 @@ impl TextCollection {
     }
 
     /// Product `tf(term, document) * idf(term)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn tf_idf(&self, term: &str, document: &[String]) -> Result<f64> {
         Ok(self.tf(term, document)? * self.idf(term)?)
     }

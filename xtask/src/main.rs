@@ -124,6 +124,7 @@ impl LedgerCounts {
 struct CheckReport {
     counts: LedgerCounts,
     dd_marker_count: usize,
+    public_doc_marker_leaks: usize,
     forbidden_pattern_count: usize,
     unsafe_keyword_count: usize,
     wildcard_reexport_count: usize,
@@ -139,6 +140,9 @@ struct CompiledPatterns {
     glossary_id: Regex,
     phase: Regex,
     dd_marker: Regex,
+    public_doc_dd: Regex,
+    public_doc_dq: Regex,
+    public_doc_deferred: Regex,
     unwrap_call: Regex,
     expect_call: Regex,
     panic_macro: Regex,
@@ -148,6 +152,7 @@ struct CompiledPatterns {
     wildcard_reexport: Regex,
     unimplemented_variant: Regex,
     error_attr: Regex,
+    http_dep_token: Regex,
 }
 
 impl CompiledPatterns {
@@ -164,6 +169,10 @@ impl CompiledPatterns {
             glossary_id: compile(r"^term:[a-z0-9]+(-[a-z0-9]+)*$")?,
             phase: compile(r"^[a-z]+-[1-9][0-9]*$")?,
             dd_marker: compile(r"//\s*DD:([A-Za-z0-9:_-]+)")?,
+            // DD:DQ-160 — Detect internal ledger markers in public docs while avoiding ISO-8859-* and YYYY-MM-DD: false positives.
+            public_doc_dd: compile(r"(?:^|[^A-Za-z0-9_-])DD:")?,
+            public_doc_dq: compile(r"\bDQ-[1-9][0-9]*\b")?,
+            public_doc_deferred: compile(r"\bO-[1-9][0-9]*\b")?,
             unwrap_call: compile(r"\.\s*unwrap\s*\(\s*\)")?,
             expect_call: compile(r"\.\s*expect\s*\(")?,
             panic_macro: compile(r"\bpanic!\s*[\(\[\{]")?,
@@ -175,6 +184,7 @@ impl CompiledPatterns {
                 r#"Unimplemented\s*\{[^}]*deferred_id\s*:\s*"([^"]+)""#,
             )?,
             error_attr: compile(r#"#\[error\(([^)]*)\)\]"#)?,
+            http_dep_token: compile(r"\b(?:ureq|rustls)\b")?,
         })
     }
 }
@@ -220,16 +230,18 @@ fn workspace_root() -> Result<PathBuf, String> {
         .ok_or_else(|| "could not determine workspace root from CARGO_MANIFEST_DIR".to_string())
 }
 
-// DD:DQ-6 — Execute the five mandatory CI gates in sequence.
+// DD:DQ-6 — Execute the mandatory CI gates in sequence.
 // DD:DQ-155 — Verify both default feature-free builds (-p nltk-infra -p nltk) and full workspace builds.
+// DD:DQ-158 — Target the renamed nltk-resf-infra and nltk-resf packages in default-build CI checks.
+// DD:DQ-160 — Extend cargo xtask ci to 6 stages including bidirectional doc-tests and default cargo tree HTTP isolation.
 fn run_ci(root: &Path) -> Result<(), String> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
 
-    println!("=== [1/5] cargo fmt --all -- --check ===");
+    println!("=== [1/6] cargo fmt --all -- --check ===");
     run_step(root, &cargo, &["fmt", "--all", "--", "--check"], None)?;
 
     println!(
-        "=== [2/5a] cargo clippy -p nltk-infra -p nltk --all-targets -- -D warnings (default, http off) ==="
+        "=== [2/6a] cargo clippy -p nltk-resf-infra -p nltk-resf --all-targets -- -D warnings (default, http off) ==="
     );
     run_step(
         root,
@@ -237,9 +249,9 @@ fn run_ci(root: &Path) -> Result<(), String> {
         &[
             "clippy",
             "-p",
-            "nltk-infra",
+            "nltk-resf-infra",
             "-p",
-            "nltk",
+            "nltk-resf",
             "--all-targets",
             "--",
             "-D",
@@ -248,7 +260,7 @@ fn run_ci(root: &Path) -> Result<(), String> {
         None,
     )?;
 
-    println!("=== [2/5b] cargo clippy --workspace --all-targets -- -D warnings (http on) ===");
+    println!("=== [2/6b] cargo clippy --workspace --all-targets -- -D warnings (http on) ===");
     run_step(
         root,
         &cargo,
@@ -263,29 +275,47 @@ fn run_ci(root: &Path) -> Result<(), String> {
         None,
     )?;
 
-    println!("=== [3/5a] cargo test -p nltk-infra -p nltk (default, http off) ===");
+    println!("=== [3/6a] cargo test -p nltk-resf-infra -p nltk-resf (default, http off) ===");
     run_step(
         root,
         &cargo,
-        &["test", "-p", "nltk-infra", "-p", "nltk"],
+        &["test", "-p", "nltk-resf-infra", "-p", "nltk-resf"],
         None,
     )?;
 
-    println!("=== [3/5b] cargo test --workspace (http on) ===");
+    println!("=== [3/6b] cargo test --workspace (http on) ===");
     run_step(root, &cargo, &["test", "--workspace"], None)?;
 
+    println!("=== [4/6a] cargo test --doc -p nltk-resf-infra -p nltk-resf (default, http off) ===");
+    run_step(
+        root,
+        &cargo,
+        &["test", "--doc", "-p", "nltk-resf-infra", "-p", "nltk-resf"],
+        None,
+    )?;
+
+    println!("=== [4/6b] cargo test --doc --workspace (http on) ===");
+    run_step(root, &cargo, &["test", "--doc", "--workspace"], None)?;
+
     println!(
-        "=== [4/5a] RUSTDOCFLAGS=\"-D warnings\" cargo doc -p nltk-infra -p nltk --no-deps (default, http off) ==="
+        "=== [5/6a] RUSTDOCFLAGS=\"-D warnings\" cargo doc -p nltk-resf-infra -p nltk-resf --no-deps (default, http off) ==="
     );
     run_step(
         root,
         &cargo,
-        &["doc", "-p", "nltk-infra", "-p", "nltk", "--no-deps"],
+        &[
+            "doc",
+            "-p",
+            "nltk-resf-infra",
+            "-p",
+            "nltk-resf",
+            "--no-deps",
+        ],
         Some(("RUSTDOCFLAGS", "-D warnings")),
     )?;
 
     println!(
-        "=== [4/5b] RUSTDOCFLAGS=\"-D warnings\" cargo doc --workspace --no-deps (http on) ==="
+        "=== [5/6b] RUSTDOCFLAGS=\"-D warnings\" cargo doc --workspace --no-deps (http on) ==="
     );
     run_step(
         root,
@@ -294,9 +324,65 @@ fn run_ci(root: &Path) -> Result<(), String> {
         Some(("RUSTDOCFLAGS", "-D warnings")),
     )?;
 
-    println!("=== [5/5] cargo xtask check-ledger ===");
+    println!("=== [6/6a] cargo xtask check-ledger ===");
     let report = run_check_ledger(root)?;
     print_report(report);
+
+    println!(
+        "=== [6/6b] cargo tree default dependency isolation (nltk-resf-infra, nltk-resf: ureq=0, rustls=0) ==="
+    );
+    check_default_dependency_isolation(root, &cargo)?;
+    Ok(())
+}
+
+// DD:DQ-160 — Enforce zero ureq and rustls dependencies in default feature-free builds.
+fn check_default_dependency_isolation(root: &Path, cargo: &str) -> Result<(), String> {
+    let patterns = CompiledPatterns::new()?;
+    for pkg in ["nltk-resf-infra", "nltk-resf"] {
+        let output = Command::new(cargo)
+            .current_dir(root)
+            .args(["tree", "-p", pkg, "-e", "normal"])
+            .output()
+            .map_err(|err| format!("failed to spawn `{cargo} tree -p {pkg} -e normal`: {err}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "command `{cargo} tree -p {pkg} -e normal` exited with status {}: {stderr}",
+                output.status
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        verify_tree_excludes_http_deps(pkg, &stdout, &patterns)?;
+    }
+    println!(
+        "Default dependency tree isolation: PASS (nltk-resf-infra, nltk-resf: ureq=0, rustls=0)"
+    );
+    Ok(())
+}
+
+fn verify_tree_excludes_http_deps(
+    pkg: &str,
+    tree_output: &str,
+    patterns: &CompiledPatterns,
+) -> Result<(), String> {
+    let mut violations = Vec::new();
+    for (idx, line) in tree_output.lines().enumerate() {
+        if let Some(m) = patterns.http_dep_token.find(line) {
+            violations.push(format!(
+                "{pkg} default normal tree line {} contains forbidden HTTP/TLS dependency `{}`: {}",
+                idx + 1,
+                m.as_str(),
+                line.trim()
+            ));
+        }
+    }
+    if !violations.is_empty() {
+        return Err(format!(
+            "default dependency isolation failed for `{pkg}` ({} violation(s)):\n  - {}",
+            violations.len(),
+            violations.join("\n  - ")
+        ));
+    }
     Ok(())
 }
 
@@ -336,6 +422,10 @@ fn print_report(report: CheckReport) {
     );
     println!("  DD markers verified: {}", report.dd_marker_count);
     println!(
+        "  Public doc internal marker leaks: {}",
+        report.public_doc_marker_leaks
+    );
+    println!(
         "  Production forbidden patterns: {}",
         report.forbidden_pattern_count
     );
@@ -370,9 +460,12 @@ fn run_check_ledger(root: &Path) -> Result<CheckReport, String> {
     let all_rs_files = collect_workspace_rust_files(root);
     let prod_rs_files = collect_production_rust_files(root);
 
-    // Check 2: Verify every // DD:<ID> marker exists and forbid DD: inside Display/error strings.
+    // Check 2: Verify every // DD:<ID> marker exists, forbid DD: inside Display/error strings,
+    // and enforce zero internal ledger markers inside public Rustdoc comments and public Markdown.
     let dd_marker_count =
         check_dd_markers_and_display(root, &all_rs_files, &all_ids, &patterns, &mut errors);
+    let public_doc_marker_leaks =
+        check_public_doc_internal_markers(root, &prod_rs_files, &patterns, &mut errors);
 
     // Check 3: Verify 0 forbidden patterns and 0 unsafe keywords in production code.
     let (forbidden_pattern_count, unsafe_keyword_count) =
@@ -401,6 +494,7 @@ fn run_check_ledger(root: &Path) -> Result<CheckReport, String> {
     Ok(CheckReport {
         counts,
         dd_marker_count,
+        public_doc_marker_leaks,
         forbidden_pattern_count,
         unsafe_keyword_count,
         wildcard_reexport_count,
@@ -772,6 +866,178 @@ fn is_display_impl_header(san_line: &str) -> bool {
         return false;
     }
     trimmed.contains("Display for ") || trimmed.contains("Display for\t")
+}
+
+// DD:DQ-160 — Reject internal ledger markers (DD:, DQ-<n>, O-<n>) in public Rustdoc and public Markdown.
+fn check_public_doc_internal_markers(
+    root: &Path,
+    prod_files: &[PathBuf],
+    patterns: &CompiledPatterns,
+    errors: &mut Vec<String>,
+) -> usize {
+    let mut leaks = 0usize;
+
+    for path in prod_files {
+        let rel = display_rel(root, path);
+        let content = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) => {
+                errors.push(format!("failed to read `{rel}`: {err}"));
+                continue;
+            }
+        };
+        leaks += scan_rust_public_doc_markers(&rel, &content, patterns, errors);
+    }
+
+    for path in collect_public_markdown_files(root) {
+        let rel = display_rel(root, &path);
+        let content = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) => {
+                errors.push(format!("failed to read `{rel}`: {err}"));
+                continue;
+            }
+        };
+        leaks += scan_markdown_internal_markers(&rel, &content, patterns, errors);
+    }
+
+    leaks
+}
+
+fn collect_public_markdown_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for top in ["README.md", "CHANGELOG.md", "CONTRIBUTING.md"] {
+        let p = root.join(top);
+        if p.is_file() {
+            files.push(p);
+        }
+    }
+
+    let crates_dir = root.join("crates");
+    if let Ok(entries) = fs::read_dir(&crates_dir) {
+        let mut crate_dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        crate_dirs.sort();
+        for crate_dir in crate_dirs {
+            let readme = crate_dir.join("README.md");
+            if readme.is_file() {
+                files.push(readme);
+            }
+        }
+    }
+
+    collect_md_recursive(&root.join("docs/guides"), &mut files);
+    collect_md_recursive(&root.join("docs/reference"), &mut files);
+
+    files.sort();
+    files
+}
+
+fn collect_md_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            collect_md_recursive(&path, out);
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some("md") {
+            out.push(path);
+        }
+    }
+}
+
+fn scan_rust_public_doc_markers(
+    rel: &str,
+    content: &str,
+    patterns: &CompiledPatterns,
+    errors: &mut Vec<String>,
+) -> usize {
+    let sanitized = sanitize_rust_lines(content);
+    let test_mask = compute_cfg_test_mask(&sanitized);
+    let mut leaks = 0usize;
+
+    for (idx, line) in content.lines().enumerate() {
+        if test_mask.get(idx).copied().unwrap_or(false) {
+            continue;
+        }
+        let trimmed = line.trim_start();
+        let doc_body = if let Some(rest) = trimmed.strip_prefix("//!") {
+            rest
+        } else if trimmed.starts_with("///") && !trimmed.starts_with("////") {
+            &trimmed[3..]
+        } else {
+            continue;
+        };
+
+        leaks += scan_line_for_internal_markers(
+            rel,
+            idx + 1,
+            "public doc comment",
+            doc_body,
+            patterns,
+            errors,
+        );
+    }
+
+    leaks
+}
+
+fn scan_markdown_internal_markers(
+    rel: &str,
+    content: &str,
+    patterns: &CompiledPatterns,
+    errors: &mut Vec<String>,
+) -> usize {
+    let mut leaks = 0usize;
+    for (idx, line) in content.lines().enumerate() {
+        leaks += scan_line_for_internal_markers(
+            rel,
+            idx + 1,
+            "public markdown document",
+            line,
+            patterns,
+            errors,
+        );
+    }
+    leaks
+}
+
+fn scan_line_for_internal_markers(
+    rel: &str,
+    line_no: usize,
+    kind: &str,
+    text: &str,
+    patterns: &CompiledPatterns,
+    errors: &mut Vec<String>,
+) -> usize {
+    let mut count = 0usize;
+    for m in patterns.public_doc_dd.find_iter(text) {
+        count += 1;
+        errors.push(format!(
+            "{rel}:{line_no}: {kind} must not contain internal marker `{}`",
+            m.as_str().trim()
+        ));
+    }
+    for m in patterns.public_doc_dq.find_iter(text) {
+        count += 1;
+        errors.push(format!(
+            "{rel}:{line_no}: {kind} must not contain internal marker `{}`",
+            m.as_str()
+        ));
+    }
+    for m in patterns.public_doc_deferred.find_iter(text) {
+        count += 1;
+        errors.push(format!(
+            "{rel}:{line_no}: {kind} must not contain internal marker `{}`",
+            m.as_str()
+        ));
+    }
+    count
 }
 
 // DD:F-3 — Enforce zero forbidden panic/unwrap/unsafe patterns in production code.
@@ -1401,7 +1667,7 @@ pub fn bad() {
         let patterns = CompiledPatterns::new().unwrap();
         let source = r#"
 #![deny(unsafe_code)]
-pub use nltk_infra::util::*;
+pub use nltk_resf_infra::util::*;
 "#;
         let mut errors = Vec::new();
         let count = scan_facade_wildcards("src/lib.rs", source, &patterns, &mut errors);
@@ -1561,5 +1827,92 @@ impl std::fmt::Display for SampleErr {
             errors_after.is_empty(),
             "unexpected errors: {errors_after:?}"
         );
+    }
+
+    #[test]
+    fn catches_internal_markers_in_public_rust_docs_and_allows_iso_8859() {
+        let patterns = CompiledPatterns::new().unwrap();
+        let source = r#"
+//! Public module summary citing O-1.
+// DD:DQ-160 — Normal non-doc comment marker is allowed.
+/// ISO-8859-1, ISO-8859-2, ISO-8859-15, and date format YYYY-MM-DD: must pass.
+pub fn ok_doc() {}
+
+/// Leaks DQ-158 and DD:DQ-160 into public rustdoc.
+pub fn bad_doc() {}
+
+#[cfg(test)]
+mod tests {
+    /// Test-only doc mentioning DQ-1 and O-2 is skipped.
+    fn helper() {}
+}
+"#;
+        let mut errors = Vec::new();
+        let leaks = scan_rust_public_doc_markers("sample.rs", source, &patterns, &mut errors);
+        // Expected leaks: O-1 (1), DQ-158 (1), DD: (1), DQ-160 (1) = 4.
+        assert_eq!(leaks, 4, "unexpected errors: {errors:?}");
+        assert_eq!(errors.len(), 4);
+    }
+
+    #[test]
+    fn catches_internal_markers_in_public_markdown_files() {
+        let patterns = CompiledPatterns::new().unwrap();
+        let tmp = env::temp_dir().join(format!("xtask_pub_md_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("crates/nltk-infra")).unwrap();
+        fs::create_dir_all(tmp.join("docs/guides")).unwrap();
+        fs::create_dir_all(tmp.join("docs/reference")).unwrap();
+
+        fs::write(
+            tmp.join("README.md"),
+            "# Clean Title\nISO-8859-1 and YYYY-MM-DD: are fine.\nSee DQ-158.\n",
+        )
+        .unwrap();
+        fs::write(
+            tmp.join("crates/nltk-infra/README.md"),
+            "Deferred item O-1 leaked.\n",
+        )
+        .unwrap();
+        fs::write(
+            tmp.join("docs/guides/getting-started.md"),
+            "Raw marker DD:F-1 leaked.\n",
+        )
+        .unwrap();
+        fs::write(
+            tmp.join("docs/reference/clean.md"),
+            "All clean public reference prose.\n",
+        )
+        .unwrap();
+
+        let mut errors = Vec::new();
+        let leaks = check_public_doc_internal_markers(&tmp, &[], &patterns, &mut errors);
+        let _ = fs::remove_dir_all(&tmp);
+
+        assert_eq!(leaks, 3, "unexpected errors: {errors:?}");
+        assert_eq!(errors.len(), 3);
+    }
+
+    #[test]
+    fn verifies_default_cargo_tree_excludes_ureq_and_rustls() {
+        let patterns = CompiledPatterns::new().unwrap();
+        let clean_tree = "\
+nltk-resf-infra v0.1.0 (/workspace/crates/nltk-infra)
+├── regex v1.13.2
+├── serde v1.0.230
+├── serde_json v1.0.157
+└── zip v9.9.0
+";
+        assert!(verify_tree_excludes_http_deps("nltk-resf-infra", clean_tree, &patterns).is_ok());
+
+        let polluted_tree = "\
+nltk-resf-infra v0.1.0 (/workspace/crates/nltk-infra)
+├── ureq v3.6.0
+│   └── rustls v0.23.49
+└── zip v9.9.0
+";
+        let err = verify_tree_excludes_http_deps("nltk-resf-infra", polluted_tree, &patterns)
+            .unwrap_err();
+        assert!(err.contains("ureq"));
+        assert!(err.contains("rustls"));
     }
 }

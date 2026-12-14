@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use nltk_core::logic::{Expression, ReduceConfig, Variable, unique_variable};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{Expression, ReduceConfig, Variable, unique_variable};
+use nltk_resf_infra::{NltkError, Result};
 
 fn ccg_err(msg: impl Into<String>) -> NltkError {
     NltkError::domain("ccg", msg)
@@ -11,6 +11,10 @@ fn ccg_err(msg: impl Into<String>) -> NltkError {
 
 /// Canonicalize bound variables into NLTK's pedagogical pools (`x,y,z`, `P,Q,R`, `F,G`, `e`)
 /// after bounded beta reduction (`Expression::simplify_with_config`).
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn barendregt_normalize(expr: &Expression, reduce_cfg: &ReduceConfig) -> Result<Expression> {
     let simplified = expr.simplify_with_config(reduce_cfg)?;
     let mut counters: BTreeMap<String, usize> = BTreeMap::new();
@@ -163,6 +167,10 @@ fn normalize_inner(
 }
 
 /// Function application semantics: `function(argument)`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn compute_function_semantics(
     function: &Expression,
     argument: &Expression,
@@ -175,6 +183,10 @@ pub fn compute_function_semantics(
 }
 
 /// Pure type-raising semantics: `\F. F(semantics)`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn compute_type_raised_semantics(
     semantics: &Expression,
     reduce_cfg: &ReduceConfig,
@@ -191,6 +203,11 @@ pub fn compute_type_raised_semantics(
 }
 
 /// Function composition semantics: `\v. function(argument(v))`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn compute_composition_semantics(
     function: &Expression,
     argument: &Expression,
@@ -218,6 +235,11 @@ pub fn compute_composition_semantics(
 }
 
 /// Substitution semantics: `\x. function(x)(argument(x))`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn compute_substitution_semantics(
     function: &Expression,
     argument: &Expression,

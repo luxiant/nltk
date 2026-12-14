@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::tbl::feature::Feature;
 
@@ -144,6 +144,10 @@ impl TagRule {
     }
 
     /// Render this rule from an NLTK format spec string (`"str"`, `"repr"`, or `"verbose"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn format_str(&self, spec: &str) -> Result<String> {
         match spec {
             "str" => Ok(self.format(RuleFormat::Str)),

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::{StemmerI, check_stem_token_len};
 
@@ -180,6 +180,11 @@ impl LancasterStemmer {
     }
 
     /// Construct a `LancasterStemmer` from custom Paice/Husk rule strings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     // DD:DQ-60 — Report invalid custom Lancaster rules as NltkError::Domain { module: "stem", .. }.
     pub fn with_rules<S: AsRef<str>>(rules: &[S]) -> Result<Self> {
         let refs: Vec<&str> = rules.iter().map(AsRef::as_ref).collect();

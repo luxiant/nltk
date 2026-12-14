@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Formatting options for [`ConfusionMatrix::pretty_format`].
 // DD:DQ-16 — Provide Default and builder methods on formatting option structs.
@@ -127,11 +127,19 @@ pub struct ConfusionMatrix<T: Ord + Clone> {
 
 impl<T: Ord + Clone> ConfusionMatrix<T> {
     /// Construct a `ConfusionMatrix` from equal-length `reference` and `test` sequences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(reference: &[T], test: &[T]) -> Result<Self> {
         Self::with_sort_by_count(reference, test, false)
     }
 
     /// Construct a `ConfusionMatrix`, optionally ordering internal labels by total frequency.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_sort_by_count(reference: &[T], test: &[T], sort_by_count: bool) -> Result<Self> {
         if reference.len() != test.len() {
             return Err(NltkError::invalid_argument(
@@ -265,6 +273,10 @@ impl<T: Ord + Clone> ConfusionMatrix<T> {
     }
 
     /// Return per-label F-measure with weighting `alpha` (default `0.5`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn f_measure(&self, value: &T, alpha: f64) -> Result<f64> {
         if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
             return Err(NltkError::invalid_argument(
@@ -421,6 +433,11 @@ impl<T: Ord + Clone + fmt::Display> ConfusionMatrix<T> {
     }
 
     /// Tabulate per-tag precision, recall, and F-measure matching `ConfusionMatrix.evaluate`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn evaluate(&self, options: EvaluateOptions) -> Result<String> {
         if !options.alpha.is_finite() || !(0.0..=1.0).contains(&options.alpha) {
             return Err(NltkError::invalid_argument(

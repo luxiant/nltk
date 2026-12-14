@@ -1,9 +1,9 @@
 //! Bracketed constituency parse tree corpus readers (`BracketParseCorpusReader`,
 //! `CategorizedBracketParseCorpusReader`).
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::redos::BoundedRegex;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::redos::BoundedRegex;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -173,11 +173,21 @@ pub struct BracketParseCorpusReader {
 
 impl BracketParseCorpusReader {
     /// Construct a [`BracketParseCorpusReader`] with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, BracketParseOptions::default())
     }
 
     /// Construct a [`BracketParseCorpusReader`] with explicit [`BracketParseOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -219,6 +229,11 @@ impl BracketParseCorpusReader {
     ///
     /// Preserves `-NONE-` trace nodes and strips empty top-level bracketing `( (S ...) )`.
     /// Malformed trees return `Err(NltkError::Domain { module: "corpus", .. })`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parsed_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Tree<String, String>>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let tree_cfg = &self.base.limits().tree_config;
@@ -244,6 +259,11 @@ impl BracketParseCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::parsed_sents`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parsed_sents_view(
         &self,
         fileids: Option<&[&str]>,
@@ -252,6 +272,11 @@ impl BracketParseCorpusReader {
     }
 
     /// Return POS-tagged sentences `(word, tag)` extracted from preterminal tree nodes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<(String, String)>>> {
         Ok(self
             .parsed_sents(fileids)?
@@ -262,6 +287,11 @@ impl BracketParseCorpusReader {
     }
 
     /// Return POS-tagged sentences with tags transformed by `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents_mapped<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -278,6 +308,11 @@ impl BracketParseCorpusReader {
     }
 
     /// Return flat POS-tagged words across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<(String, String)>> {
         let mut out = Vec::new();
         for sent in self.tagged_sents(fileids)? {
@@ -287,6 +322,11 @@ impl BracketParseCorpusReader {
     }
 
     /// Return untagged sentences (leaf sequences of parsed trees).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         Ok(self
             .parsed_sents(fileids)?
@@ -297,6 +337,11 @@ impl BracketParseCorpusReader {
     }
 
     /// Return flat list of leaf words across `fileids`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for sent in self.sents(fileids)? {
@@ -351,6 +396,11 @@ pub struct CategorizedBracketParseCorpusReader {
 
 impl CategorizedBracketParseCorpusReader {
     /// Construct a categorized bracket-parse corpus reader with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -365,6 +415,11 @@ impl CategorizedBracketParseCorpusReader {
     }
 
     /// Construct a categorized bracket-parse corpus reader with explicit [`BracketParseOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -377,6 +432,11 @@ impl CategorizedBracketParseCorpusReader {
     }
 
     /// Return parsed sentence trees matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parsed_sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Tree<String, String>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -384,6 +444,11 @@ impl CategorizedBracketParseCorpusReader {
     }
 
     /// Return POS-tagged sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<(String, String)>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -391,6 +456,11 @@ impl CategorizedBracketParseCorpusReader {
     }
 
     /// Return POS-tagged words matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn tagged_words(&self, filter: CorpusFilter<'_>) -> Result<Vec<(String, String)>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -398,6 +468,11 @@ impl CategorizedBracketParseCorpusReader {
     }
 
     /// Return untagged sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<String>>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -405,6 +480,11 @@ impl CategorizedBracketParseCorpusReader {
     }
 
     /// Return untagged words matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, filter: CorpusFilter<'_>) -> Result<Vec<String>> {
         let ids = self.resolve_filter(filter)?;
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();

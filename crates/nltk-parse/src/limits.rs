@@ -1,6 +1,22 @@
 //! Resource limits for chunking and syntactic parsing preventing unbounded search and DoS.
+//!
+//! Centralizes token, chart-edge, parse-tree-node, search-step, unification, CCG category,
+//! and TGrep bounds in [`ParseLimits`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_parse::limits::ParseLimits;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let limits = ParseLimits::default().with_max_tokens(200).with_max_parses(50);
+//! limits.validate()?;
+//! assert_eq!(limits.max_tokens, 200);
+//! # Ok(())
+//! # }
+//! ```
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-122 — Define explicit default resource bounds for parsing and chunking.
 /// Default maximum number of input tokens accepted by a parser or chunker (`1_000`).
@@ -43,7 +59,7 @@ pub const DEFAULT_MAX_TGREP_DEPTH: usize = 50;
 
 // DD:DQ-16 — Provide Default and builder methods on ParseLimits.
 // DD:DQ-122 — Bound token count, chart edges, parse count, search depth, steps, loops, and beam size.
-/// Configurable resource limits enforced across `nltk_parse::chunk` and `nltk_parse::parse`.
+/// Configurable resource limits enforced across `nltk_resf_parse::chunk` and `nltk_resf_parse::parse`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParseLimits {
     /// Maximum input token count per sentence.
@@ -165,6 +181,10 @@ impl ParseLimits {
     }
 
     /// Validate that every configured limit is strictly positive (`>= 1`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn validate(&self) -> Result<()> {
         let checks = [
             ("max_tokens", self.max_tokens),

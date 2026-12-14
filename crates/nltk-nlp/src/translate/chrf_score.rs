@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -28,6 +28,10 @@ fn preprocess_chars(text: &str, ignore_whitespace: bool) -> Vec<char> {
 
 // DD:DQ-116 — Compute precision, recall, F-score, and support for generic item n-grams.
 /// Compute `(precision, recall, f_score, support)` for order-`n` n-grams over `reference` and `hypothesis`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn chrf_precision_recall_fscore_support<T: Ord>(
     reference: &[T],
     hypothesis: &[T],
@@ -46,6 +50,11 @@ pub fn chrf_precision_recall_fscore_support<T: Ord>(
 }
 
 /// Compute `(precision, recall, f_score, support)` enforcing `NlpLimits::max_translate_ngrams`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn chrf_precision_recall_fscore_support_with_limits<T: Ord>(
     reference: &[T],
     hypothesis: &[T],
@@ -126,6 +135,11 @@ pub fn chrf_precision_recall_fscore_support_with_limits<T: Ord>(
 
 // DD:DQ-116 — Implement macro-averaged corpus_chrf and sentence_chrf matching NLTK chrf_score.py.
 /// Compute macro-averaged corpus-level chrF score over `(references, hypotheses)` pairs.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn corpus_chrf(
     references: &[&str],
     hypotheses: &[&str],
@@ -174,6 +188,10 @@ pub fn corpus_chrf(
 }
 
 /// Compute sentence-level chrF score between `reference` and `hypothesis`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn sentence_chrf(
     reference: &str,
     hypothesis: &str,

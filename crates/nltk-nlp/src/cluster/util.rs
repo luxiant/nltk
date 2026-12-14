@@ -4,12 +4,18 @@
 use std::fmt;
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::api::validate_finite_slice;
 
 // DD:DQ-96 — Implement pure safe Rust euclidean_distance with dimension and finiteness checks.
 /// Return the Euclidean distance $\|u - v\|_2$ between two equally sized finite vectors.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn euclidean_distance(u: &[f64], v: &[f64]) -> Result<f64> {
     if u.is_empty() || u.len() != v.len() {
         return Err(NltkError::invalid_argument(
@@ -36,6 +42,12 @@ pub fn euclidean_distance(u: &[f64], v: &[f64]) -> Result<f64> {
 
 // DD:DQ-96 — Implement pure safe Rust cosine_distance rejecting zero vectors cleanly.
 /// Return the cosine distance $1 - \frac{u \cdot v}{\|u\|_2 \|v\|_2}$ between two finite non-zero vectors.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn cosine_distance(u: &[f64], v: &[f64]) -> Result<f64> {
     if u.is_empty() || u.len() != v.len() {
         return Err(NltkError::invalid_argument(
@@ -78,6 +90,11 @@ pub enum DistanceMetric {
 
 impl DistanceMetric {
     /// Evaluate this distance metric between vectors `u` and `v`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn distance(self, u: &[f64], v: &[f64]) -> Result<f64> {
         match self {
             Self::Euclidean => euclidean_distance(u, v),
@@ -185,6 +202,10 @@ pub struct Dendrogram {
 
 impl Dendrogram {
     /// Construct a new [`Dendrogram`] initialized with singleton leaf vectors.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(items: Vec<Vec<f64>>) -> Result<Self> {
         if items.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -219,6 +240,10 @@ impl Dendrogram {
 
     /// Merge the current top-level nodes at `indices` (must contain at least two distinct valid
     /// indices; merged node replaces `indices[0]` and remaining indices are removed).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn merge(&mut self, indices: &[usize]) -> Result<()> {
         if indices.len() < 2 {
             return Err(NltkError::invalid_argument(
@@ -310,6 +335,11 @@ impl Dendrogram {
     }
 
     /// Return the `n` groups of leaf vectors produced by cutting the dendrogram at depth `n`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn groups(&self, n: usize) -> Result<Vec<Vec<Vec<f64>>>> {
         let nodes = self.cut_nodes(n)?;
         let mut out = Vec::with_capacity(nodes.len());
@@ -322,6 +352,11 @@ impl Dendrogram {
     }
 
     /// Return the `n` groups of original leaf indices produced by cutting the dendrogram at depth `n`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn group_indices(&self, n: usize) -> Result<Vec<Vec<usize>>> {
         let nodes = self.cut_nodes(n)?;
         let mut out = Vec::with_capacity(nodes.len());

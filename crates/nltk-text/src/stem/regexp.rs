@@ -1,7 +1,7 @@
-//! Regular-expression affix stemmer built on `nltk_infra::redos::BoundedRegex`.
+//! Regular-expression affix stemmer built on `nltk_resf_infra::redos::BoundedRegex`.
 
-use nltk_infra::Result;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::Result;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
 
 use super::StemmerI;
 
@@ -16,16 +16,31 @@ pub struct RegexpStemmer {
 
 impl RegexpStemmer {
     /// Compile `pattern` with default `RedosLimits` and minimum length `0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn new(pattern: &str) -> Result<Self> {
         Self::with_limits(pattern, 0, RedosLimits::default())
     }
 
     /// Compile `pattern` with a minimum token length (in Unicode scalar values) and default `RedosLimits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn with_min(pattern: &str, min_len: usize) -> Result<Self> {
         Self::with_limits(pattern, min_len, RedosLimits::default())
     }
 
     /// Compile `pattern` with explicit minimum token length and `RedosLimits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn with_limits(pattern: &str, min_len: usize, limits: RedosLimits) -> Result<Self> {
         let regex = BoundedRegex::new(pattern, limits)?;
         Ok(Self { regex, min_len })

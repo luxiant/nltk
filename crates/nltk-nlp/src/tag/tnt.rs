@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use nltk_core::probability::{ConditionalFreqDist, FreqDist};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::{ConditionalFreqDist, FreqDist};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::tag::api::{TaggedToken, TaggerI};
@@ -105,6 +105,11 @@ impl TnTConfig {
     }
 
     /// Validate configuration parameters against [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn validate(&self) -> Result<()> {
         self.limits.validate()?;
         if self.beam_threshold == 0 || self.beam_threshold > self.limits.max_tnt_beam {
@@ -186,6 +191,11 @@ impl TnT {
     }
 
     /// Construct an untrained [`TnT`] tagger with explicit [`TnTConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_config(config: TnTConfig) -> Result<Self> {
         config.validate()?;
         let mut tagger = Self::new();
@@ -221,6 +231,11 @@ impl TnT {
     ///
     /// Empty training corpora reset all counts and deleted-interpolation weights to `(0, 0, 0)`,
     /// matching NLTK's `TnT.train([])`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(&mut self, data: &[Vec<TaggedToken>]) -> Result<()> {
         self.tag_unigrams = FreqDist::new();
         self.tag_bigrams = ConditionalFreqDist::new();
@@ -279,6 +294,12 @@ impl TnT {
     }
 
     /// Tag a single token slice, optionally splitting on sentence-final punctuation `[.!?;]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tag_with_segment(&self, tokens: &[&str], segment: bool) -> Result<Vec<TaggedToken>> {
         if tokens.len() > self.limits.max_tag_sentence_len {
             return Err(NltkError::invalid_argument(
@@ -324,6 +345,12 @@ impl TnT {
     }
 
     /// Tag multiple sentences, forwarding `segment` to [`Self::tag_with_segment`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tagdata(&self, sentences: &[&[&str]], segment: bool) -> Result<Vec<Vec<TaggedToken>>> {
         let mut out = Vec::with_capacity(sentences.len());
         for &sent in sentences {

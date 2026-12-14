@@ -5,23 +5,23 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use nltk::classify::{
+use nltk_resf::classify::{
     BinaryMaxentFeatureEncoding, FeatureSet, FeatureValue, MaxentAlgorithm, MaxentDecoder,
     MaxentEncoder, MaxentTrainConfig, NlpLimits, load_maxent_params, save_maxent_params,
 };
-use nltk::cluster::{
+use nltk_resf::cluster::{
     DistanceMetric, EmConfig, GaacConfig, KMeansConfig, VectorSpaceConfig, cosine_distance,
     euclidean_distance,
 };
-use nltk::data::DataFinder;
-use nltk::lm::{
+use nltk_resf::data::DataFinder;
+use nltk_resf::lm::{
     AbsoluteDiscountingInterpolated, KneserNeyInterpolated, LanguageModel, Laplace, Lidstone, MLE,
     NEG_INF, NgramCounter, POS_INF, StupidBackoff, Vocabulary, VocabularyConfig,
     WittenBellInterpolated, padded_everygram_pipeline,
 };
-use nltk::pathsec::SafeRoot;
-use nltk::probability::ProbDistI;
-use nltk::{
+use nltk_resf::pathsec::SafeRoot;
+use nltk_resf::probability::ProbDistI;
+use nltk_resf::{
     AffixTagger, AlignedSent, Alignment, BigramTagger, BrillTagger, BrillTaggerTrainer,
     ClassifierBasedPOSTagger, ClassifierBasedTagger, ClassifierI, ClusterI, ConcordanceIndex,
     ConditionalExponentialClassifier, ContextIndex, DecisionTreeClassifier, DefaultTagger,
@@ -69,14 +69,14 @@ fn classify_facade_end_to_end_and_root_convenience_non_collision() {
     // NaiveBayesClassifier via crate root.
     let nb = NaiveBayesClassifier::train(&train).unwrap();
     assert_eq!(nb.classify_many(&test).unwrap(), vec!["y", "x", "y", "x"]);
-    assert!(nltk::classify::accuracy(&nb, &train).unwrap() >= 0.7);
-    assert!(nltk::classify::log_likelihood(&nb, &train).unwrap() < 0.0);
+    assert!(nltk_resf::classify::accuracy(&nb, &train).unwrap() >= 0.7);
+    assert!(nltk_resf::classify::log_likelihood(&nb, &train).unwrap() < 0.0);
 
-    // Confirm root `nltk::accuracy` (metrics::scores) still works without shadowing.
-    assert_eq!(nltk::accuracy(&["a", "b"], &["a", "c"]).unwrap(), 0.5);
+    // Confirm root `nltk_resf::accuracy` (metrics::scores) still works without shadowing.
+    assert_eq!(nltk_resf::accuracy(&["a", "b"], &["a", "c"]).unwrap(), 0.5);
 
     // DecisionTreeClassifier via crate root.
-    let dt_cfg = nltk::classify::DecisionTreeConfig::new()
+    let dt_cfg = nltk_resf::classify::DecisionTreeConfig::new()
         .with_entropy_cutoff(0.0)
         .with_support_cutoff(0);
     let dt = DecisionTreeClassifier::train_with_config(&train[..9], &dt_cfg).unwrap();
@@ -295,10 +295,10 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
         std::any::type_name::<NgramTagger>(),
         std::any::type_name::<ClassifierBasedTagger>(),
         std::any::type_name::<BrillTagger>(),
-        pos_tag as fn(&[&str], Option<&str>, &str) -> nltk::Result<Vec<(String, String)>>,
+        pos_tag as fn(&[&str], Option<&str>, &str) -> nltk_resf::Result<Vec<(String, String)>>,
         pos_tag_sents
-            as fn(&[&[&str]], Option<&str>, &str) -> nltk::Result<Vec<Vec<(String, String)>>>,
-        map_tag as fn(&str, &str, &str) -> nltk::Result<String>,
+            as fn(&[&[&str]], Option<&str>, &str) -> nltk_resf::Result<Vec<Vec<(String, String)>>>,
+        map_tag as fn(&str, &str, &str) -> nltk_resf::Result<String>,
     );
 
     assert_eq!(
@@ -367,26 +367,26 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
     let cb = ClassifierBasedPOSTagger::train(&train, None, None).unwrap();
     assert!(cb.accuracy(&train).unwrap() >= 0.8);
 
-    // 3. TBL + BrillTaggerTrainer via nltk::tbl and crate root.
-    let f_prev_pos = nltk::tbl::Feature::pos(vec![-1]).unwrap();
-    let tpl = nltk::tbl::Template::new(vec![f_prev_pos]).unwrap();
-    assert_eq!(nltk::tag::brill24().len(), 24);
+    // 3. TBL + BrillTaggerTrainer via nltk_resf::tbl and crate root.
+    let f_prev_pos = nltk_resf::tbl::Feature::pos(vec![-1]).unwrap();
+    let tpl = nltk_resf::tbl::Template::new(vec![f_prev_pos]).unwrap();
+    assert_eq!(nltk_resf::tag::brill24().len(), 24);
     let trainer = BrillTaggerTrainer::new(re_t, vec![tpl]).unwrap();
     let brill = trainer.train(&train).unwrap();
     assert!(brill.accuracy(&train).unwrap() >= 0.8);
-    let rule_str = brill.rules()[0].format(nltk::tbl::RuleFormat::Str);
+    let rule_str = brill.rules()[0].format(nltk_resf::tbl::RuleFormat::Str);
     assert!(rule_str.contains("->"));
-    let errs = nltk::tbl::error_list(&train, &train).unwrap();
+    let errs = nltk_resf::tbl::error_list(&train, &train).unwrap();
     assert_eq!(errs.len(), 1);
 
-    // 4. HMM + MutableProbDist via crate root and nltk::tag::hmm.
+    // 4. HMM + MutableProbDist via crate root and nltk_resf::tag::hmm.
     let hmm = HiddenMarkovModelTagger::train(&train).unwrap();
     assert!((hmm.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
     let hmm_trainer = HiddenMarkovModelTrainer::default();
     let hmm_sup = hmm_trainer.train_supervised(&train).unwrap();
     assert!((hmm_sup.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
     let mut mpd =
-        nltk::tag::MutableProbDist::from_prob_dist(hmm.priors().as_ref(), hmm.states(), true)
+        nltk_resf::tag::MutableProbDist::from_prob_dist(hmm.priors().as_ref(), hmm.states(), true)
             .unwrap();
     assert!(mpd.max().is_some());
     mpd.update(&"DT".to_owned(), 0.99, false).unwrap();
@@ -398,12 +398,12 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
     assert!((tnt.accuracy(&train).unwrap() - 1.0).abs() < 1e-12);
 
     // 6. PerceptronTagger + Tier 1 pos_tag_with via facade.
-    let p_cfg = nltk::tag::PerceptronTrainConfig::new()
+    let p_cfg = nltk_resf::tag::PerceptronTrainConfig::new()
         .with_nr_iter(5)
         .with_seed(11);
     let pt = PerceptronTagger::train(&train, &p_cfg).unwrap();
     let tagged_sent =
-        nltk::tag::pos_tag_with(&pt, &["the", "dog", "can", "run", "."], "eng", None).unwrap();
+        nltk_resf::tag::pos_tag_with(&pt, &["the", "dog", "can", "run", "."], "eng", None).unwrap();
     assert_eq!(tagged_sent.len(), 5);
 
     // 7. Conditional live golden parity against local nltk_data packages.
@@ -420,14 +420,14 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
                 "John", "'s", "big", "idea", "is", "n't", "all", "that", "bad", ".",
             ];
             let univ =
-                nltk::tag::pos_tag_with_finder(&finder, &tokens, Some("universal"), "eng").unwrap();
+                nltk_resf::tag::pos_tag_with_finder(&finder, &tokens, Some("universal"), "eng").unwrap();
             let tags: Vec<&str> = univ.iter().map(|(_, t)| t.as_str()).collect();
             assert_eq!(
                 tags,
                 vec!["NOUN", "PRT", "ADJ", "NOUN", "VERB", "ADV", "DET", "DET", "ADJ", "."]
             );
             assert_eq!(
-                nltk::tag::map_tag_with_finder(&finder, "en-ptb", "universal", "VBZ").unwrap(),
+                nltk_resf::tag::map_tag_with_finder(&finder, "en-ptb", "universal", "VBZ").unwrap(),
                 "VERB"
             );
         }
@@ -436,8 +436,8 @@ fn tbl_and_tag_facade_end_to_end_pipeline_and_live_golden_parity() {
 
 #[test]
 fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue4044() {
-    // Verify Issue #4044 isolation: top-level `nltk::metrics` and `nltk::translate::metrics` coexist.
-    let aer = nltk::translate::metrics::alignment_error_rate(
+    // Verify Issue #4044 isolation: top-level `nltk_resf::metrics` and `nltk_resf::translate::metrics` coexist.
+    let aer = nltk_resf::translate::metrics::alignment_error_rate(
         &Alignment::from_pairs([(0, 0), (1, 1), (2, 2)]),
         &Alignment::from_pairs([(0, 0), (1, 2), (2, 1)]),
         None,
@@ -445,7 +445,7 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
     .unwrap();
     assert!((aer - (2.0 / 3.0)).abs() < 1e-12);
     assert_eq!(
-        nltk::metrics::accuracy(&["a", "b"], &["a", "c"]).unwrap(),
+        nltk_resf::metrics::accuracy(&["a", "b"], &["a", "c"]).unwrap(),
         0.5
     );
 
@@ -461,9 +461,9 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
         lesk as fn(
             &[&str],
             &str,
-            Option<nltk::corpus::wordnet::WordNetPos>,
+            Option<nltk_resf::corpus::wordnet::WordNetPos>,
             &str,
-        ) -> nltk::Result<Option<nltk::corpus::wordnet::Synset>>,
+        ) -> nltk_resf::Result<Option<nltk_resf::corpus::wordnet::Synset>>,
         std::any::type_name::<AlignedSent>(),
         std::any::type_name::<Alignment>(),
         std::any::type_name::<PhraseTable>(),
@@ -482,7 +482,8 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
     assert!(sid.polarity_scores("good!").compound > 0.4);
     assert!(sid.polarity_scores("bad!").compound < -0.5);
     let neg_marked =
-        nltk::sentiment::mark_negation(&["I", "did", "not", "like", "it", "."], false).unwrap();
+        nltk_resf::sentiment::mark_negation(&["I", "did", "not", "like", "it", "."], false)
+            .unwrap();
     assert_eq!(
         neg_marked,
         vec!["I", "did", "not", "like_NEG", "it_NEG", "."]
@@ -490,7 +491,7 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
 
     let mut sa = SentimentAnalyzer::new();
     sa.add_feat_extractor(|doc: &[&str]| {
-        nltk::sentiment::extract_unigram_feats(doc, &["great", "awful"], false)
+        nltk_resf::sentiment::extract_unigram_feats(doc, &["great", "awful"], false)
     });
     let labeled = vec![
         (
@@ -532,7 +533,7 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
         .unwrap();
     pt.add(vec!["buch".into()], vec!["book".into()], 0.9_f64.ln())
         .unwrap();
-    let mut map_lm = nltk::translate::MapLanguageModel::default();
+    let mut map_lm = nltk_resf::translate::MapLanguageModel::default();
     map_lm.insert(vec!["the".into()], 0.5_f64.ln()).unwrap();
     map_lm.insert(vec!["book".into()], 0.5_f64.ln()).unwrap();
     let decoder = StackDecoder::new(pt, Arc::new(map_lm)).unwrap();
@@ -541,7 +542,8 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
         vec!["the", "book"]
     );
 
-    let phrases = nltk::translate::phrase_extraction("a b", "x y", &[(0, 0), (1, 1)], 0).unwrap();
+    let phrases =
+        nltk_resf::translate::phrase_extraction("a b", "x y", &[(0, 0), (1, 1)], 0).unwrap();
     assert_eq!(phrases.len(), 3);
 
     let r = vec![
@@ -554,10 +556,10 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
     ];
     let h = r.clone();
     assert!(
-        (nltk::translate::sentence_bleu(
+        (nltk_resf::translate::sentence_bleu(
             std::slice::from_ref(&r),
             &h,
-            &nltk::translate::DEFAULT_BLEU_WEIGHTS,
+            &nltk_resf::translate::DEFAULT_BLEU_WEIGHTS,
             None,
             false
         )
@@ -566,28 +568,30 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
             .abs()
             < 1e-9
     );
-    assert!(nltk::translate::sentence_nist(std::slice::from_ref(&r), &h, 5).unwrap() > 1.0);
+    assert!(nltk_resf::translate::sentence_nist(std::slice::from_ref(&r), &h, 5).unwrap() > 1.0);
     assert!(
-        (nltk::translate::sentence_chrf("the cat sat", "the cat sat", 1, 6, 3.0, true).unwrap()
+        (nltk_resf::translate::sentence_chrf("the cat sat", "the cat sat", 1, 6, 3.0, true)
+            .unwrap()
             - 1.0)
             .abs()
             < 1e-9
     );
     assert!(
-        nltk::translate::single_meteor_score(
+        nltk_resf::translate::single_meteor_score(
             &["the", "cat"],
             &["the", "cat"],
-            &nltk::translate::MeteorOptions::new()
+            &nltk_resf::translate::MeteorOptions::new()
         )
         .unwrap()
             > 0.9
     );
     assert!(
-        (nltk::translate::sentence_gleu(std::slice::from_ref(&r), &h, 1, 4).unwrap() - 1.0).abs()
+        (nltk_resf::translate::sentence_gleu(std::slice::from_ref(&r), &h, 1, 4).unwrap() - 1.0)
+            .abs()
             < 1e-9
     );
     assert!(
-        (nltk::translate::sentence_ribes(
+        (nltk_resf::translate::sentence_ribes(
             &[&["the", "cat", "sat"]],
             &["the", "cat", "sat"],
             0.25,
@@ -599,10 +603,10 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
             < 1e-9
     );
     assert_eq!(
-        nltk::translate::align_blocks(
+        nltk_resf::translate::align_blocks(
             &[5, 5],
             &[6, 6],
-            &nltk::translate::LanguageIndependent::default()
+            &nltk_resf::translate::LanguageIndependent::default()
         )
         .unwrap(),
         vec![(0, 0), (1, 1)]
@@ -623,8 +627,8 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
     let tc = TextCollection::new(vec![tokens.clone(), vec!["mat".to_owned()]]).unwrap();
     assert!(tc.tf_idf("cat", &tokens).unwrap() > 0.0);
 
-    // 4. Recovered tokenizers under `nltk::tokenize`.
-    let nist = nltk::tokenize::NISTTokenizer::new().unwrap();
+    // 4. Recovered tokenizers under `nltk_resf::tokenize`.
+    let nist = nltk_resf::tokenize::NISTTokenizer::new().unwrap();
     assert_eq!(
         nist.tokenize("Good muffins cost $3.88.").unwrap(),
         vec!["Good", "muffins", "cost", "$", "3.88", "."]
@@ -634,8 +638,10 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
         "quantum mechanics electrons photons wave superposition interference atoms orbitals laser .\n\n".repeat(4),
         "medieval agriculture harvest wheat barley ploughman feudal manor village windmill .\n\n".repeat(4),
     );
-    let tt = nltk::tokenize::TextTilingTokenizer::new(
-        nltk::tokenize::TextTilingConfig::new().with_w(8).with_k(3),
+    let tt = nltk_resf::tokenize::TextTilingTokenizer::new(
+        nltk_resf::tokenize::TextTilingConfig::new()
+            .with_w(8)
+            .with_k(3),
     )
     .unwrap();
     assert_eq!(tt.tokenize(&tt_doc).unwrap().concat(), tt_doc);
@@ -658,13 +664,13 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
             );
         }
         if finder.find("corpora/wordnet/index.noun").is_ok() {
-            let sense = nltk::wsd::lesk_with_finder(
+            let sense = nltk_resf::wsd::lesk_with_finder(
                 &finder,
                 &[
                     "I", "went", "to", "the", "bank", "to", "deposit", "money", ".",
                 ],
                 "bank",
-                Some(nltk::corpus::wordnet::NOUN),
+                Some(nltk_resf::corpus::wordnet::NOUN),
                 "eng",
             )
             .unwrap()
@@ -672,16 +678,18 @@ fn sentiment_wsd_translate_text_and_recovered_tokenizers_facade_e2e_and_issue404
             assert_eq!(sense.name(), "depository_financial_institution.n.01");
         }
         if finder.find("corpora/stopwords/english").is_ok() {
-            let live_tt = nltk::tokenize::TextTilingTokenizer::load(
+            let live_tt = nltk_resf::tokenize::TextTilingTokenizer::load(
                 &finder,
                 "english",
-                nltk::tokenize::TextTilingConfig::new().with_w(8).with_k(3),
+                nltk_resf::tokenize::TextTilingConfig::new()
+                    .with_w(8)
+                    .with_k(3),
             )
             .unwrap();
             assert_eq!(live_tt.tokenize(&tt_doc).unwrap().concat(), tt_doc);
         }
         if finder.find("misc/perluniprops/Number.txt").is_ok() {
-            let live_nist = nltk::tokenize::NISTTokenizer::load(&finder).unwrap();
+            let live_nist = nltk_resf::tokenize::NISTTokenizer::load(&finder).unwrap();
             assert_eq!(
                 live_nist
                     .international_tokenize("this is a foo\u{2604}sentence.", false)

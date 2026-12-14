@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::logic::Expression;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::Expression;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::ccg::api::{CcgCategory, CcgSubst, Direction};
 use crate::limits::ParseLimits;
@@ -93,11 +93,20 @@ impl CCGLexicon {
     }
 
     /// Parse a [`CCGLexicon`] from string notation using [`ParseLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_string(lex_str: &str, include_semantics: bool) -> Result<Self> {
         Self::from_string_with_limits(lex_str, include_semantics, &ParseLimits::default())
     }
 
     /// Parse a [`CCGLexicon`] from string notation under explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_string_with_limits(
         lex_str: &str,
         include_semantics: bool,
@@ -301,6 +310,11 @@ fn split_rhs(rhs: &str, line_no: usize) -> Result<(&str, Option<&str>)> {
 }
 
 /// Parse a CCG category string linearly with cursor threading and depth/length caps.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn parse_category(
     input: &str,
     known_primitives: &BTreeSet<String>,

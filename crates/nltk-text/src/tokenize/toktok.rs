@@ -1,6 +1,6 @@
 //! Multilingual Toktok tokenizer ported from `tok-tok.pl` / `nltk.tokenize.toktok`.
 
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::{TokenizeLimits, TokenizerI, align_tokens};
 
@@ -249,6 +249,11 @@ impl ToktokTokenizer {
     }
 
     /// Tokenize `text` and return the space-joined string form (matching `return_str=True`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn tokenize_to_string(&self, text: &str) -> Result<String> {
         self.limits.check_input_bytes(text)?;
 

@@ -1,8 +1,8 @@
 //! Classifier evaluation helpers (`accuracy`, `log_likelihood`, `apply_features`).
 
-use nltk_core::probability::ProbDistI;
-use nltk_infra::collections::{LazyMap, LazySequence};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::ProbDistI;
+use nltk_resf_infra::collections::{LazyMap, LazySequence};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::api::{ClassifierI, FeatureSet};
 
@@ -10,6 +10,10 @@ use super::api::{ClassifierI, FeatureSet};
 /// Compute classification accuracy as the fraction of `gold` examples predicted correctly.
 ///
 /// Returns `Ok(0.0)` when `gold` is empty, matching upstream `nltk.classify.util.accuracy`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn accuracy<L, C>(classifier: &C, gold: &[(FeatureSet, L)]) -> Result<f64>
 where
     L: Ord + Clone,
@@ -35,6 +39,12 @@ where
 /// Matches upstream `nltk.classify.util.log_likelihood` (natural logarithm of the arithmetic mean
 /// probability assigned to gold labels). Returns [`NltkError::InvalidArgument`] when `gold` is
 /// empty and [`NltkError::Domain`] when the mean probability is non-positive or non-finite.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn log_likelihood<L, C>(classifier: &C, gold: &[(FeatureSet, L)]) -> Result<f64>
 where
     L: Ord + Clone + Send + Sync,

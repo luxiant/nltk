@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -25,6 +25,11 @@ pub struct WordListCorpusReader {
 
 impl WordListCorpusReader {
     /// Construct a [`WordListCorpusReader`] with default UTF-8 encoding and default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -35,6 +40,11 @@ impl WordListCorpusReader {
     }
 
     /// Construct a [`WordListCorpusReader`] with explicit encoding and resource limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -46,11 +56,21 @@ impl WordListCorpusReader {
     }
 
     /// Return all non-empty lines from `fileids` (or all files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         self.words_ignoring(fileids, None)
     }
 
     /// Return all non-empty lines, skipping lines that start with `ignore_prefix` if provided.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words_ignoring(
         &self,
         fileids: Option<&[&str]>,
@@ -61,6 +81,11 @@ impl WordListCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words_view(&self, fileids: Option<&[&str]>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(fileids)?))
     }
@@ -126,6 +151,11 @@ impl StopwordsCorpusReader {
     pub const ENGLISH_EXTENDED_FILEID: &'static str = "english-extended";
 
     /// Construct a [`StopwordsCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -136,6 +166,11 @@ impl StopwordsCorpusReader {
     }
 
     /// Construct a [`StopwordsCorpusReader`] with explicit encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -175,11 +210,21 @@ impl StopwordsCorpusReader {
     }
 
     /// Return stopwords for `fileids` (or all physical + virtual fileids when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         self.words_ignoring(fileids, None)
     }
 
     /// Return stopwords skipping lines beginning with `ignore_prefix`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words_ignoring(
         &self,
         fileids: Option<&[&str]>,
@@ -276,6 +321,11 @@ pub struct SwadeshCorpusReader {
 
 impl SwadeshCorpusReader {
     /// Construct a [`SwadeshCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -286,6 +336,11 @@ impl SwadeshCorpusReader {
     }
 
     /// Construct a [`SwadeshCorpusReader`] with explicit encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -298,12 +353,22 @@ impl SwadeshCorpusReader {
     }
 
     /// Return all words from `fileids` (or all files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         self.inner.words(fileids)
     }
 
     /// Zip parallel word lists across `fileids` (or all languages when `None`), truncating to
     /// the shortest list to match upstream Python `zip(*wordlists)` semantics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn entries(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         let ids = self.inner.resolve_fileids(fileids)?;
         if ids.is_empty() {

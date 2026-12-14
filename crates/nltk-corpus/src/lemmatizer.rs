@@ -1,10 +1,24 @@
-//! Stateless, thread-safe WordNet lemmatizer (`nltk::stem::WordNetLemmatizer`).
+//! Stateless, thread-safe WordNet lemmatizer (`nltk_resf::stem::WordNetLemmatizer`).
 //!
-//! Implemented inside layer-3 `nltk-corpus` and re-exported on the top-level `nltk::stem` facade
-//! to preserve Python NLTK import continuity while keeping the crate DAG strictly acyclic.
+//! Implemented inside `nltk-resf-corpus` and re-exported on the top-level `nltk_resf::stem`
+//! facade to preserve Python NLTK import continuity while keeping the crate DAG strictly acyclic.
+//!
+//! # Examples
+//!
+//! ```rust,no_run
+//! use nltk_resf_corpus::lemmatizer::WordNetLemmatizer;
+//! use nltk_resf_corpus::reader::wordnet::WordNetPos;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let lemmatizer = WordNetLemmatizer::from_env()?;
+//! assert_eq!(lemmatizer.lemmatize("cats", WordNetPos::Noun)?, "cat");
+//! assert_eq!(lemmatizer.lemmatize("better", WordNetPos::Adjective)?, "good");
+//! # Ok(())
+//! # }
+//! ```
 
-use nltk_infra::Result;
-use nltk_infra::data::DataFinder;
+use nltk_resf_infra::Result;
+use nltk_resf_infra::data::DataFinder;
 
 use crate::loaders::wordnet_with_finder;
 use crate::reader::wordnet::{WordNetCorpusReader, WordNetPos};
@@ -24,12 +38,22 @@ impl WordNetLemmatizer {
     }
 
     /// Load a [`WordNetLemmatizer`] using an explicit [`DataFinder`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn load(finder: &DataFinder) -> Result<Self> {
         let wordnet = wordnet_with_finder(finder)?;
         Ok(Self { wordnet })
     }
 
     /// Load a [`WordNetLemmatizer`] using [`DataFinder::from_env`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn from_env() -> Result<Self> {
         Self::load(&DataFinder::from_env())
     }
@@ -40,6 +64,11 @@ impl WordNetLemmatizer {
     }
 
     /// Delegate to [`WordNetCorpusReader::morphy`], returning the first WordNet base form or `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn morphy(
         &self,
         form: &str,
@@ -51,6 +80,11 @@ impl WordNetLemmatizer {
 
     /// Lemmatize `word` for `pos` by picking the shortest candidate lemma from WordNet `_morphy`,
     /// or returning `word` unchanged when no lemma is found.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn lemmatize(&self, word: &str, pos: WordNetPos) -> Result<String> {
         let candidates = self.wordnet.morphy_candidates(word, pos, true)?;
         let shortest = candidates.into_iter().min_by_key(|s| s.chars().count());
@@ -58,6 +92,11 @@ impl WordNetLemmatizer {
     }
 
     /// Lemmatize `word` using the default part of speech ([`WordNetPos::Noun`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn lemmatize_default(&self, word: &str) -> Result<String> {
         self.lemmatize(word, WordNetPos::Noun)
     }

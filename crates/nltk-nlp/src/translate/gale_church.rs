@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -145,6 +145,11 @@ pub fn trace(
 }
 
 /// Compute the negative log alignment cost of bead `alignment = (s, t)` ending at `(i, j)`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn align_log_prob(
     i: usize,
     j: usize,
@@ -177,6 +182,11 @@ pub fn align_log_prob(
 // DD:DQ-112 — Enforce NlpLimits::max_alignment_sent_len in Gale-Church DP alignment (CWE-407/400).
 // DD:DQ-116 — Align sentence lengths within a block using Gale-Church dynamic programming.
 /// Align two blocks of sentence character lengths under explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn align_blocks_with_limits(
     source_sents_lens: &[usize],
     target_sents_lens: &[usize],
@@ -232,6 +242,10 @@ pub fn align_blocks_with_limits(
 }
 
 /// Align two blocks of sentence character lengths using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn align_blocks(
     source_sents_lens: &[usize],
     target_sents_lens: &[usize],
@@ -246,6 +260,10 @@ pub fn align_blocks(
 }
 
 /// Align multiple parallel blocks of sentence lengths without crossing block boundaries.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn align_texts(
     source_blocks: &[Vec<usize>],
     target_blocks: &[Vec<usize>],

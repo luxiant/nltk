@@ -1,4 +1,25 @@
 //! Pure infrastructure sequence, n-gram, combinatorics, and deterministic graph utilities.
+//!
+//! Mirrors Python `nltk.util` sequence combinators ([`pad_sequence`], [`ngrams`], [`bigrams`],
+//! [`trigrams`], [`everygrams`], [`skipgrams`], [`choose`]) and graph utilities
+//! ([`breadth_first`], [`transitive_closure`], [`invert_dict`], [`invert_graph`]), using
+//! `BTreeMap` and `BTreeSet` for deterministic iteration and rejecting degenerate or unbounded
+//! parameters with [`NltkError::InvalidArgument`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::util::{bigrams, choose, everygrams, ngrams};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let grams: Vec<_> = ngrams(["a", "b", "c"], 2)?.collect();
+//! assert_eq!(grams, vec![vec!["a", "b"], vec!["b", "c"]]);
+//! assert_eq!(bigrams([1, 2, 3]).collect::<Vec<_>>(), vec![(1, 2), (2, 3)]);
+//! assert_eq!(everygrams(["x", "y"], 1, Some(2))?.count(), 3);
+//! assert_eq!(choose(5, 2)?, 10);
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -72,6 +93,8 @@ impl<T> PadOptions<T> {
 // DD:DQ-11 — Reject n == 0 with InvalidArgument and preserve None padding semantics via Option<T>.
 /// Pad an iterator for `n`-gram extraction using [`PadOptions`].
 ///
+/// # Errors
+///
 /// Returns [`NltkError::InvalidArgument`] when `n == 0`.
 pub fn pad_sequence<I, T>(
     iter: I,
@@ -111,6 +134,8 @@ where
 
 // DD:DQ-11 — Provide concrete-typed padding when explicit padding symbols are supplied.
 /// Pad an iterator with concrete left and/or right symbols without wrapping elements in `Option`.
+///
+/// # Errors
 ///
 /// Returns [`NltkError::InvalidArgument`] when `n == 0`.
 pub fn pad_sequence_with<I>(
@@ -205,6 +230,8 @@ where
 // DD:DQ-11 — Reject n == 0 with InvalidArgument instead of yielding empty tuples.
 /// Generate contiguous `n`-grams from `iter` as `Vec` windows.
 ///
+/// # Errors
+///
 /// Returns [`NltkError::InvalidArgument`] when `n == 0`.
 pub fn ngrams<I>(iter: I, n: usize) -> Result<impl Iterator<Item = Vec<I::Item>>>
 where
@@ -222,6 +249,8 @@ where
 
 // DD:DQ-11 — Expose PadOptions-based ngrams variant while keeping base ngrams unboxed.
 /// Generate contiguous `n`-grams after applying [`PadOptions`].
+///
+/// # Errors
 ///
 /// Returns [`NltkError::InvalidArgument`] when `n == 0`.
 pub fn ngrams_with_options<I>(
@@ -387,8 +416,11 @@ impl<T: Clone> Iterator for EverygramsIter<T> {
 /// When `max_len` is `None`, the maximum length defaults to the input length, bounded by
 /// [`MAX_EVERYGRAMS_DEFAULT_LEN`] to guard against cubic allocation blow-up.
 ///
-/// Returns [`NltkError::InvalidArgument`] when `min_len == 0`, when `max_len < Some(min_len)`,
-/// or when `max_len` is `None` and the sequence exceeds [`MAX_EVERYGRAMS_DEFAULT_LEN`].
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when `min_len == 0`,
+/// when `max_len < Some(min_len)`, or when `max_len` is `None` and the sequence exceeds
+/// [`MAX_EVERYGRAMS_DEFAULT_LEN`].
 pub fn everygrams<I>(
     iter: I,
     min_len: usize,
@@ -462,8 +494,10 @@ fn next_combination(indices: &mut [usize], pool_len: usize) -> bool {
 // DD:DQ-11 — Generate k-skip-n-grams with combinatorial window limit validation.
 /// Generate all `k`-skip-`n`-grams from `iter`.
 ///
-/// Returns [`NltkError::InvalidArgument`] when `n == 0` or when `n > 1` exceeds
-/// [`MAX_SKIPGRAMS_COMBINATIONS_PER_WINDOW`].
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when `n == 0` or
+/// when `n > 1` exceeds [`MAX_SKIPGRAMS_COMBINATIONS_PER_WINDOW`].
 pub fn skipgrams<I>(iter: I, n: usize, k: usize) -> Result<impl Iterator<Item = Vec<I::Item>>>
 where
     I: IntoIterator,
@@ -684,8 +718,12 @@ fn gcd(mut a: u128, mut b: u128) -> u128 {
 // DD:DQ-11 — Cancel common factors per step and report u128 overflow as InvalidArgument.
 /// Compute the binomial coefficient `C(n, k)` ("`n` choose `k`").
 ///
-/// Returns `Ok(0)` when `k > n`, `Ok(1)` when `k == 0 || k == n`, and
-/// [`NltkError::InvalidArgument`] if the exact result overflows `u128`.
+/// Returns `Ok(0)` when `k > n` and `Ok(1)` when `k == 0 || k == n`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] if the exact
+/// binomial coefficient overflows `u128`.
 pub fn choose(n: usize, k: usize) -> Result<u128> {
     if k > n {
         return Ok(0);

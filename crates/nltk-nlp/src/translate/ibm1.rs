@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use crate::translate::api::{AlignedSent, Alignment};
 use crate::translate::ibm_model::{Counts, IBM_MIN_PROB, IBMModel, IbmTrainConfig};
@@ -16,11 +16,21 @@ pub struct IBMModel1 {
 
 impl IBMModel1 {
     /// Train an [`IBMModel1`] on `corpus` for `iterations` EM steps using default [`crate::limits::NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn train(corpus: &mut [AlignedSent], iterations: usize) -> Result<Self> {
         Self::train_with_config(corpus, &IbmTrainConfig::new(iterations))
     }
 
     /// Train an [`IBMModel1`] on `corpus` using an explicit [`IbmTrainConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn train_with_config(corpus: &mut [AlignedSent], config: &IbmTrainConfig) -> Result<Self> {
         config.validate_corpus(corpus)?;
         let mut model = IBMModel::new(corpus);
@@ -106,6 +116,11 @@ impl IBMModel1 {
     }
 
     /// Align all sentences in `corpus` in place.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn align_all(&self, corpus: &mut [AlignedSent]) -> Result<()> {
         for sent in corpus {
             self.align(sent)?;
@@ -114,6 +129,11 @@ impl IBMModel1 {
     }
 
     /// Compute and store the best Model 1 word alignment on `sentence_pair`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn align(&self, sentence_pair: &mut AlignedSent) -> Result<()> {
         let mut best_alignment = Vec::with_capacity(sentence_pair.words().len());
         for (j, trg_word) in sentence_pair.words().iter().enumerate() {

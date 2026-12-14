@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::sync::RwLock;
 
-use nltk_core::probability::FreqDist;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::FreqDist;
+use nltk_resf_infra::{NltkError, Result};
 
 use super::counter::NgramCounter;
 use super::vocabulary::Vocabulary;
@@ -19,9 +19,19 @@ pub const DEFAULT_KNESER_NEY_DISCOUNT: f64 = 0.1;
 /// Interface for n-gram smoothing estimators consumed by [`super::InterpolatedLanguageModel`].
 pub trait Smoothing: Send + Sync {
     /// Compute the base unigram probability estimate for `word`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn unigram_score(&self, word: &str, vocab: &Vocabulary, counts: &NgramCounter) -> Result<f64>;
 
     /// Return `(alpha, gamma)` interpolation components for `word` given non-empty `context`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn alpha_gamma(
         &self,
         word: &str,
@@ -90,6 +100,10 @@ impl Default for AbsoluteDiscounting {
 
 impl AbsoluteDiscounting {
     /// Construct an [`AbsoluteDiscounting`] estimator with explicit `discount` (`>= 0.0`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(discount: f64) -> Result<Self> {
         if !discount.is_finite() || discount < 0.0 {
             return Err(NltkError::invalid_argument(
@@ -166,6 +180,10 @@ impl Clone for KneserNey {
 
 impl KneserNey {
     /// Create a [`KneserNey`] estimator for `order >= 1` and `discount` in `[0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(order: usize, discount: f64) -> Result<Self> {
         if order == 0 {
             return Err(NltkError::invalid_argument(

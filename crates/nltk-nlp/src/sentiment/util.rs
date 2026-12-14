@@ -3,9 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use nltk_infra::Result;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::util::bigrams;
+use nltk_resf_infra::Result;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::util::bigrams;
 
 use crate::classify::{FeatureSet, FeatureValue};
 use crate::rng::SplitMix64;
@@ -38,6 +38,11 @@ pub const SAD: &[&str] = &[
 ///
 /// When `double_neg_flip` is `true`, encountering another negation inside an active negation
 /// scope deactivates the scope instead of appending `_NEG` to that cue.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn mark_negation(document: &[&str], double_neg_flip: bool) -> Result<Vec<String>> {
     let limits = RedosLimits::default();
     let neg_re = BoundedRegex::new(NEGATION_PATTERN, limits)?;
@@ -69,6 +74,11 @@ pub fn mark_negation(document: &[&str], double_neg_flip: bool) -> Result<Vec<Str
 /// Populate a [`FeatureSet`] mapping `"contains(<word>)"` to boolean presence in `document`.
 ///
 /// If `handle_negation` is `true`, [`mark_negation`] is applied to `document` before lookup.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn extract_unigram_feats(
     document: &[&str],
     unigrams: &[&str],

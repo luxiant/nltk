@@ -1,7 +1,7 @@
 //! Language model trait (`LanguageModel`), base-2 log scoring (`NEG_INF`, `log_base2`),
 //! cross-entropy, perplexity, and deterministic seeded generation.
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::rng::SplitMix64;
@@ -19,6 +19,10 @@ pub const POS_INF: f64 = f64::INFINITY;
 
 // DD:DQ-99 — Compute base-2 logarithm returning NEG_INF for score == 0.0 and rejecting invalid scores.
 /// Compute $\log_2(\text{score})$, returning [`NEG_INF`] when `score == 0.0`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn log_base2(score: f64) -> Result<f64> {
     if !score.is_finite() || score < 0.0 {
         return Err(NltkError::invalid_argument(
@@ -51,12 +55,27 @@ pub trait LanguageModel: Send + Sync {
 
     /// Train the model on sentences of n-gram tuples, optionally initializing an empty vocabulary
     /// from `vocabulary_text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn fit(&mut self, text: &[Vec<Vec<String>>], vocabulary_text: Option<&[String]>) -> Result<()>;
 
     /// Compute the score of `word` given `context` without OOV vocabulary masking.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn unmasked_score(&self, word: &str, context: Option<&[&str]>) -> Result<f64>;
 
     /// Mask `word` and `context` through [`Self::vocab`] and compute the model score.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn score(&self, word: &str, context: Option<&[&str]>) -> Result<f64> {
         let masked_word = self.vocab().lookup(word);
         match context {
@@ -69,6 +88,11 @@ pub trait LanguageModel: Send + Sync {
     }
 
     /// Compute $\log_2(\text{self.score(word, context)})$, returning [`NEG_INF`] when the score is `0.0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     fn logscore(&self, word: &str, context: Option<&[&str]>) -> Result<f64> {
         log_base2(self.score(word, context)?)
     }
@@ -77,6 +101,11 @@ pub trait LanguageModel: Send + Sync {
     ///
     /// Returns `Ok(f64::INFINITY)` if any evaluated n-gram has score `0.0`, and
     /// [`NltkError::InvalidArgument`] if `text_ngrams` or any n-gram tuple is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     fn entropy(&self, text_ngrams: &[Vec<String>]) -> Result<f64> {
         if text_ngrams.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -107,6 +136,11 @@ pub trait LanguageModel: Send + Sync {
     }
 
     /// Calculate perplexity $2^{\text{entropy(text\_ngrams)}}$.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     fn perplexity(&self, text_ngrams: &[Vec<String>]) -> Result<f64> {
         let h = self.entropy(text_ngrams)?;
         if h.is_infinite() && h.is_sign_positive() {
@@ -120,6 +154,12 @@ pub trait LanguageModel: Send + Sync {
     /// an explicit `random_seed` (`SplitMix64`).
     ///
     /// Does not stop early on `"<s>"` or `"</s>"`, matching upstream `nltk.lm.api.LanguageModel.generate`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     fn generate(
         &self,
         num_words: usize,
@@ -221,6 +261,12 @@ pub trait LanguageModel: Send + Sync {
     }
 
     /// Convenience helper generating a single token deterministically from `random_seed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     fn generate_one(&self, text_seed: Option<&[&str]>, random_seed: u64) -> Result<String> {
         let mut tokens = self.generate(1, text_seed, random_seed)?;
         match tokens.pop() {

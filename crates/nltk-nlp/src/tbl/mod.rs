@@ -1,4 +1,28 @@
-//! Transformation-Based Learning (`Feature`, `FeatureKind`, `Template`, `TagRule`, `error_list`).
+//! Transformation-Based Learning ([`Feature`], [`FeatureKind`], [`Template`], [`TagRule`],
+//! [`error_list`]).
+//!
+//! Mirrors Python `nltk.tbl` without global mutable template registries (`ALLTEMPLATES`),
+//! using immutable templates and non-interacting two-pass rule application.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::tbl::{Feature, FeatureKind, TagRule, Template};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let feat = Feature::new(FeatureKind::Word, vec![0])?;
+//! let template = Template::new(vec![feat.clone()])?;
+//! let rule = TagRule::new(
+//!     template.id(),
+//!     Some("NN".to_owned()),
+//!     Some("VB".to_owned()),
+//!     vec![(feat, Some("run".to_owned()))],
+//! );
+//! assert_eq!(rule.original_tag.as_deref(), Some("NN"));
+//! assert_eq!(rule.replacement_tag.as_deref(), Some("VB"));
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod erroranalysis;
 pub mod feature;
@@ -14,7 +38,7 @@ pub use template::Template;
 mod tests {
     use super::*;
     use crate::limits::NlpLimits;
-    use nltk_infra::NltkError;
+    use nltk_resf_infra::NltkError;
 
     fn tagged(pairs: &[(&str, &str)]) -> Vec<(String, Option<String>)> {
         pairs

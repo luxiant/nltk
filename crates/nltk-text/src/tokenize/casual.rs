@@ -6,8 +6,8 @@
 
 use std::sync::OnceLock;
 
-use nltk_infra::error::{NltkError, Result};
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::error::{NltkError, Result};
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
 
 use super::{TokenizeLimits, TokenizerI, align_tokens};
 
@@ -624,6 +624,10 @@ impl TokenizerI for TweetTokenizer {
 
 // DD:DQ-54 — Provide casual_tokenize convenience wrapper mirroring nltk.tokenize.casual_tokenize.
 /// Convenience function that tokenizes `text` using [`TweetTokenizer`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn casual_tokenize(
     text: &str,
     preserve_case: bool,

@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use nltk_core::grammar::{PCFG, Symbol};
-use nltk_core::probability::NINF;
-use nltk_core::tree::{ProbabilisticTree, Tree, TreeNode};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::grammar::{PCFG, Symbol};
+use nltk_resf_core::probability::NINF;
+use nltk_resf_core::tree::{ProbabilisticTree, Tree, TreeNode};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 use crate::parse::api::ProbabilisticParserI;
@@ -73,6 +73,11 @@ impl ViterbiParser {
     }
 
     /// Construct a [`ViterbiParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: PCFG, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { grammar, limits })

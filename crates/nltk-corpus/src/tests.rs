@@ -5,12 +5,12 @@ mod suite {
     use std::io::Cursor;
     use std::path::{Path, PathBuf};
 
-    use nltk_core::tree::{Tree, TreeNode};
-    use nltk_infra::collections::{LazyMap, LazySequence, LazySubsequence};
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::redos::{BoundedRegex, RedosLimits};
-    use nltk_infra::{NltkError, SecurityErrorKind};
-    use nltk_text::tokenize::LineTokenizer;
+    use nltk_resf_core::tree::{Tree, TreeNode};
+    use nltk_resf_infra::collections::{LazyMap, LazySequence, LazySubsequence};
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+    use nltk_resf_infra::{NltkError, SecurityErrorKind};
+    use nltk_resf_text::tokenize::LineTokenizer;
 
     use crate::encoding::{CorpusEncoding, EncodingSpec};
     use crate::limits::CorpusLimits;
@@ -169,7 +169,7 @@ mod suite {
         assert!(read_blankline_block(&mut cur).unwrap().is_empty());
 
         let iter = CorpusBlockIter::new(Cursor::new(b"a b\nc d\n"), read_whitespace_block);
-        let collected: Vec<String> = iter.collect::<nltk_infra::Result<Vec<_>>>().unwrap();
+        let collected: Vec<String> = iter.collect::<nltk_resf_infra::Result<Vec<_>>>().unwrap();
         assert_eq!(collected, vec!["a", "b", "c", "d"]);
 
         let sexprs =

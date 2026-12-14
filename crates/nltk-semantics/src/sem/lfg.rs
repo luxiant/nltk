@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use nltk_core::dependency::{DependencyGraph, DependencyNode};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::dependency::{DependencyGraph, DependencyNode};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::sem::glue::{GlueDict, GlueFormula};
 
@@ -64,6 +64,11 @@ impl FStructure {
     }
 
     /// Convert a [`DependencyGraph`] into an [`FStructure`] starting from its root node.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn read_depgraph(depgraph: &DependencyGraph) -> Result<Self> {
         let Some(root) = depgraph.root() else {
             return Err(sem_err("dependency graph has no root node"));
@@ -78,6 +83,11 @@ impl FStructure {
     }
 
     /// Convert this [`FStructure`] back into a [`DependencyGraph`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_depgraph(&self) -> Result<DependencyGraph> {
         let mut graph = DependencyGraph::new();
         let mut next_addr = 1usize;
@@ -100,6 +110,11 @@ impl FStructure {
     }
 
     /// Convert this [`FStructure`] into a [`GlueFormula`] list via [`Self::to_depgraph`] and `glue_dict`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn to_glueformula_list(&self, glue_dict: &GlueDict) -> Result<Vec<GlueFormula>> {
         let dg = self.to_depgraph()?;
         glue_dict.to_glueformula_list(&dg)

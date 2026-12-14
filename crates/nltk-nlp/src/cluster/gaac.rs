@@ -1,6 +1,6 @@
 //! Group Average Agglomerative Clusterer (`GAAClusterer`) with deterministic tie-breaking.
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::api::{ClusterI, VectorSpaceConfig, VectorSpaceModel};
 use super::util::{Dendrogram, cosine_distance};
@@ -70,6 +70,11 @@ pub struct GAAClusterer {
 
 impl GAAClusterer {
     /// Create a new [`GAAClusterer`] with `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(config: GaacConfig) -> Result<Self> {
         config.validate()?;
         let num_clusters = config.num_clusters;
@@ -96,6 +101,12 @@ impl GAAClusterer {
 
     /// Re-cut the fitted dendrogram into `num_clusters` groups and recompute centroids in the
     /// transformed vector space.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn update_clusters(&mut self, num_clusters: usize) -> Result<()> {
         if num_clusters == 0 || num_clusters > self.config.vector_space.limits.max_clusters {
             return Err(NltkError::invalid_argument(

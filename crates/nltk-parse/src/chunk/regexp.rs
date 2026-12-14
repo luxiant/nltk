@@ -3,9 +3,9 @@
 
 use std::fmt;
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::chunk::api::{ChunkNode, ChunkParserI, ChunkTree};
 use crate::limits::ParseLimits;
@@ -31,11 +31,23 @@ fn chunk_err(msg: impl Into<String>) -> NltkError {
 // DD:DQ-123 — Convert NLTK chunk tag patterns into linear-time regex patterns with ReDoS bounds.
 /// Convert an NLTK tag pattern (such as `"<DT>?<JJ>*<NN.*>+"`) into a regular expression pattern
 /// matching `<TAG>` sequences under [`RedosLimits::default`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+/// [`NltkError::Domain`] if input validation, security/resource limits, or processing constraints
+/// fail.
 pub fn tag_pattern2re_pattern(tag_pattern: &str) -> Result<String> {
     tag_pattern2re_pattern_with_limits(tag_pattern, RedosLimits::default())
 }
 
 /// Convert an NLTK tag pattern into a regular expression pattern while enforcing `limits`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+/// [`NltkError::Domain`] if input validation, security/resource limits, or processing constraints
+/// fail.
 pub fn tag_pattern2re_pattern_with_limits(
     tag_pattern: &str,
     limits: RedosLimits,
@@ -277,11 +289,23 @@ pub struct ChunkString {
 
 impl ChunkString {
     /// Construct a new [`ChunkString`] from a [`ChunkTree`], initially unchunked at the top level.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn new(chunk_struct: &ChunkTree) -> Result<Self> {
         Self::with_debug(chunk_struct, 1)
     }
 
     /// Construct a new [`ChunkString`] with an explicit validation `debug_level` (`0..=3`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn with_debug(chunk_struct: &ChunkTree, debug_level: u8) -> Result<Self> {
         let pieces = chunk_struct.children().to_vec();
         let mut encoded = String::new();
@@ -321,6 +345,12 @@ impl ChunkString {
 
     /// Validate that `s` has balanced, non-nested `{...}` braces and (when `verify_tags` is `true`)
     /// preserves the exact tag sequence of `self.pieces`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn verify(&self, s: &str, verify_tags: bool) -> Result<()> {
         let segments = split_segments(s)?;
         let mut tags: Vec<&str> = Vec::with_capacity(self.pieces.len());
@@ -370,6 +400,12 @@ impl ChunkString {
 
     /// Decode this [`ChunkString`] back into a [`ChunkTree`], labeling each `{...}` chunk with
     /// `chunk_label`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn to_chunkstruct(&self, chunk_label: &str) -> Result<ChunkTree> {
         if self.debug_level > 0 {
             self.verify(&self.encoded, true)?;
@@ -410,6 +446,12 @@ impl ChunkString {
     /// Apply a raw regular expression transformation using [`BoundedRegex`] and validate the result.
     ///
     /// Supports `$0`, `$N`, `${N}`, `\N`, `\g<N>` capture references, plus `$$` and `\\` escapes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn xform(&mut self, regexp: &BoundedRegex, repl: &str) -> Result<()> {
         let matches = regexp.find_all(&self.encoded)?;
         let mut rebuilt = String::with_capacity(self.encoded.len() + 16);
@@ -669,6 +711,12 @@ pub enum RegexpChunkRule {
 
 impl RegexpChunkRule {
     /// Construct a validated [`RegexpChunkRule::Chunk`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn chunk(tag_pattern: impl Into<String>, descr: impl Into<String>) -> Result<Self> {
         let tag_pattern = tag_pattern.into();
         let _ = tag_pattern2re_pattern(&tag_pattern)?;
@@ -679,6 +727,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::Strip`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn strip(tag_pattern: impl Into<String>, descr: impl Into<String>) -> Result<Self> {
         let tag_pattern = tag_pattern.into();
         let _ = tag_pattern2re_pattern(&tag_pattern)?;
@@ -689,6 +743,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::UnChunk`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn unchunk(tag_pattern: impl Into<String>, descr: impl Into<String>) -> Result<Self> {
         let tag_pattern = tag_pattern.into();
         let _ = tag_pattern2re_pattern(&tag_pattern)?;
@@ -699,6 +759,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::Merge`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn merge(
         left_tag_pattern: impl Into<String>,
         right_tag_pattern: impl Into<String>,
@@ -716,6 +782,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::Split`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn split(
         left_tag_pattern: impl Into<String>,
         right_tag_pattern: impl Into<String>,
@@ -733,6 +805,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::ExpandLeft`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn expand_left(
         left_tag_pattern: impl Into<String>,
         right_tag_pattern: impl Into<String>,
@@ -750,6 +828,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::ExpandRight`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn expand_right(
         left_tag_pattern: impl Into<String>,
         right_tag_pattern: impl Into<String>,
@@ -767,6 +851,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::ChunkWithContext`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn chunk_with_context(
         left_context_tag_pattern: impl Into<String>,
         chunk_tag_pattern: impl Into<String>,
@@ -788,6 +878,12 @@ impl RegexpChunkRule {
     }
 
     /// Construct a validated [`RegexpChunkRule::Custom`] rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn custom(
         pattern: impl Into<String>,
         replacement: impl Into<String>,
@@ -803,11 +899,23 @@ impl RegexpChunkRule {
     }
 
     /// Parse a chunk rule string (`{pat}`, `}pat{`, `l}{r`, `l{}r`, `l{c}r`, with optional `# comment`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn from_string(s: &str) -> Result<Self> {
         Self::from_string_with_limits(s, RedosLimits::default())
     }
 
     /// Parse a chunk rule string while enforcing `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn from_string_with_limits(s: &str, limits: RedosLimits) -> Result<Self> {
         let (rule_raw, comment) = split_unescaped_comment(s);
         let rule = rule_raw.trim();
@@ -896,11 +1004,23 @@ impl RegexpChunkRule {
     }
 
     /// Apply this rule to `chunkstr` using [`RedosLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn apply(&self, chunkstr: &mut ChunkString) -> Result<()> {
         self.apply_with_limits(chunkstr, RedosLimits::default())
     }
 
     /// Apply this rule to `chunkstr` while enforcing `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn apply_with_limits(&self, chunkstr: &mut ChunkString, limits: RedosLimits) -> Result<()> {
         let compiled = CompiledRule::compile(self, limits)?;
         compiled.apply(chunkstr)
@@ -1435,6 +1555,12 @@ pub struct RegexpChunkParser {
 impl RegexpChunkParser {
     /// Construct a new [`RegexpChunkParser`] with default labels (`chunk_label = "NP"`,
     /// `root_label = "S"`) and default resource limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn new(rules: Vec<RegexpChunkRule>) -> Result<Self> {
         Self::with_options(
             rules,
@@ -1447,6 +1573,12 @@ impl RegexpChunkParser {
 
     /// Construct a [`RegexpChunkParser`] with explicit `chunk_label`, `root_label`,
     /// [`ParseLimits`], and [`RedosLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn with_options(
         rules: Vec<RegexpChunkRule>,
         chunk_label: impl Into<String>,
@@ -1566,6 +1698,12 @@ pub struct RegexpParser {
 impl RegexpParser {
     /// Parse a multi-stage chunk grammar string using default `root_label = "S"`, `loop = 1`,
     /// and default resource limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn new(grammar: &str) -> Result<Self> {
         Self::with_options(
             grammar,
@@ -1578,6 +1716,12 @@ impl RegexpParser {
 
     /// Parse a chunk grammar string with explicit `root_label`, `loop_count`, [`ParseLimits`],
     /// and [`RedosLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Domain`] if input validation, security/resource limits, or processing
+    /// constraints fail.
     pub fn with_options(
         grammar: &str,
         root_label: impl Into<String>,
@@ -1607,6 +1751,11 @@ impl RegexpParser {
     }
 
     /// Construct a [`RegexpParser`] directly from pre-built [`RegexpChunkParser`] stages.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_stages(
         stages: Vec<RegexpChunkParser>,
         root_label: impl Into<String>,

@@ -2,10 +2,10 @@
 //! test-suite extraction (`extract_test_sentences`), and CoNLL sentence conversion
 //! (`taggedsent_to_conll`, `taggedsents_to_conll`).
 
-use nltk_core::grammar::{CfgDecoder, FeatureGrammarDecoder, PcfgDecoder};
-use nltk_core::tree::Tree;
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_core::grammar::{CfgDecoder, FeatureGrammarDecoder, PcfgDecoder};
+use nltk_resf_core::tree::Tree;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::limits::ParseLimits;
 use crate::parse::api::{ParserI, ProbabilisticParserI};
@@ -43,7 +43,12 @@ impl LoadedParser {
     ///
     /// For [`LoadedParser::Fcfg`], each [`FeatureTree`] is converted via
     /// [`feature_tree_to_string_tree`]. Use [`LoadedParser::parse_features`] to preserve
-    /// [`nltk_core::featstruct::FeatStruct`] and `SEM` logic labels losslessly.
+    /// [`nltk_resf_core::featstruct::FeatStruct`] and `SEM` logic labels losslessly.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn parse(&self, tokens: &[&str]) -> Result<Vec<Tree<String, String>>> {
         match self {
             Self::Cfg(parser) => parser.parse(tokens),
@@ -63,6 +68,10 @@ impl LoadedParser {
     /// Parse `tokens` and return lossless [`FeatureTree`] derivations for [`LoadedParser::Fcfg`].
     ///
     /// Returns [`NltkError::Domain`] when invoked on a non-feature (`Cfg` or `Pcfg`) parser.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn parse_features(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>> {
         match self {
             Self::Fcfg(parser) => parser.parse(tokens),
@@ -77,12 +86,23 @@ impl LoadedParser {
 // DD:rej:pickle-deserialization — Reject .pickle/.pkl grammar URLs before I/O.
 /// Load a `.cfg` or `.pcfg` grammar through `finder` and build a [`LoadedParser`] using
 /// default `beam_size = 0` and [`ParseLimits::default`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+/// out-of-range arguments or security or resource-bound policies occur.
 pub fn load_parser_with_finder(finder: &DataFinder, resource_url: &str) -> Result<LoadedParser> {
     load_parser_with_options(finder, resource_url, 0, ParseLimits::default())
 }
 
 /// Load a `.cfg` or `.pcfg` grammar through `finder` with explicit `beam_size` (used for `.pcfg`)
 /// and [`ParseLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+/// out-of-range arguments or security or resource-bound policies occur, or propagates underlying
+/// [`NltkError`] failures.
 pub fn load_parser_with_options(
     finder: &DataFinder,
     resource_url: &str,
@@ -132,6 +152,11 @@ pub fn load_parser_with_options(
 }
 
 /// Convenience wrapper for [`load_parser_with_finder`] using [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::SecurityViolation`] when invalid or
+/// out-of-range arguments or security or resource-bound policies occur.
 pub fn load_parser(resource_url: &str) -> Result<LoadedParser> {
     load_parser_with_finder(&DataFinder::from_env(), resource_url)
 }
@@ -153,6 +178,11 @@ pub enum ExpectedParseResult {
 /// Blank lines and lines starting with any character in `comment_chars` (default `"#%;"`) are
 /// skipped. Lines of the form `True: the dog runs`, `False: dog the`, or `2: I saw the man`
 /// decode their prefix into [`ExpectedParseResult`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn extract_test_sentences(
     input: &str,
     comment_chars: &str,
@@ -222,6 +252,10 @@ fn has_line_unsafe_char(value: &str) -> bool {
 /// Convert a single POS-tagged sentence into 10-column CoNLL lines (`"i\tword\t_\ttag\ttag\t_\t0\ta\t_\t_\n"`).
 ///
 /// Rejects tabs, newlines, NUL bytes, Unicode line separators, and control characters (CWE-93).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn taggedsent_to_conll(sentence: &[(String, String)]) -> Result<Vec<String>> {
     let mut lines = Vec::with_capacity(sentence.len());
     for (idx, (word, tag)) in sentence.iter().enumerate() {
@@ -244,6 +278,11 @@ pub fn taggedsent_to_conll(sentence: &[(String, String)]) -> Result<Vec<String>>
 
 // DD:F-3 — Enforce CWE-93 line-safety across multi-sentence CoNLL streams.
 /// Convert multiple POS-tagged sentences into CoNLL lines separated by `"\n\n"`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn taggedsents_to_conll(sentences: &[&[(String, String)]]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for &sent in sentences {

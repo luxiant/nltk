@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-139 — Eliminate global mutable counters in linear logic compilation and use deterministic BTreeMap bindings.
 // DD:DQ-143 — Implement LinearLogicExpression, BindingDict, LinearLogicParser, unify, applyto, and simplify_compiled.
@@ -95,6 +95,11 @@ impl LinearLogicExpression {
     }
 
     /// Parse a linear logic expression using [`LinearLogicParser`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         LinearLogicParser::new().parse(input)
     }
@@ -144,6 +149,11 @@ impl LinearLogicExpression {
     }
 
     /// Apply this linear logic expression to `argument` with optional compiled `argument_indices`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn applyto(
         &self,
         argument: &Self,
@@ -191,6 +201,11 @@ impl LinearLogicExpression {
     }
 
     /// Simplify this linear logic expression under optional `bindings`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn simplify(&self, bindings: Option<&BindingDict>) -> Result<Self> {
         match self {
             Self::Constant { .. } => Ok(self.clone()),
@@ -255,11 +270,20 @@ impl LinearLogicExpression {
     }
 
     /// Simplify a compiled linear logic expression (alias for [`Self::simplify`] without extra bindings).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn simplify_compiled(&self) -> Result<Self> {
         self.simplify(None)
     }
 
     /// Unify `self` with `other` consistently with `bindings`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn unify(&self, other: &Self, bindings: &BindingDict) -> Result<BindingDict> {
         match (self, other) {
             (Self::Constant { name: a, .. }, Self::Constant { name: b, .. }) => {
@@ -310,6 +334,11 @@ impl LinearLogicExpression {
     ///
     /// Returns `(compiled_expr, newly_created_assumptions)` where each newly created assumption
     /// is `(var_name, linear_expr, fresh_index)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn compile_pos(&self, next_index: &mut usize) -> Result<CompiledLinearLogic> {
         match self {
             Self::Constant { name, .. } => Ok((Self::constant(name.clone()), Vec::new())),
@@ -328,6 +357,11 @@ impl LinearLogicExpression {
     }
 
     /// Negative compilation step (Iddo Lev's dissertation, pp. 108-109).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn compile_neg(&self, next_index: &mut usize) -> Result<CompiledLinearLogic> {
         match self {
             Self::Constant { name, .. } => Ok((Self::constant(name.clone()), Vec::new())),
@@ -386,6 +420,11 @@ impl BindingDict {
     }
 
     /// Construct a [`BindingDict`] from an iterable of `(var_name, expression)` pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_pairs<I, S>(pairs: I) -> Result<Self>
     where
         I: IntoIterator<Item = (S, LinearLogicExpression)>,
@@ -399,6 +438,10 @@ impl BindingDict {
     }
 
     /// Insert a consistent binding `var -> expr`, failing on contradiction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn bind(&mut self, var: impl Into<String>, expr: LinearLogicExpression) -> Result<()> {
         let var = var.into();
         if !var.chars().next().is_some_and(char::is_uppercase) {
@@ -424,6 +467,10 @@ impl BindingDict {
     }
 
     /// Resolve `var` transitively through chained variable bindings with cycle protection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn resolve(&self, var: &str) -> Result<Option<LinearLogicExpression>> {
         let Some(mut cur) = self.map.get(var).cloned() else {
             return Ok(None);
@@ -456,6 +503,11 @@ impl BindingDict {
     }
 
     /// Combine two binding dictionaries, failing if any variable is bound inconsistently.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn combine(&self, other: &Self) -> Result<Self> {
         let mut combined = self.clone();
         for (k, v) in &other.map {
@@ -523,6 +575,12 @@ impl LinearLogicParser {
     }
 
     /// Parse `input` into a [`LinearLogicExpression`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse(&self, input: &str) -> Result<LinearLogicExpression> {
         if self.max_depth == 0 {
             return Err(NltkError::invalid_argument(

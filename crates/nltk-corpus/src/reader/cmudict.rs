@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -21,6 +21,11 @@ pub struct CMUDictCorpusReader {
 
 impl CMUDictCorpusReader {
     /// Construct a [`CMUDictCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -31,6 +36,11 @@ impl CMUDictCorpusReader {
     }
 
     /// Construct a [`CMUDictCorpusReader`] with explicit encoding and resource limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -42,6 +52,11 @@ impl CMUDictCorpusReader {
     }
 
     /// Return all `(lowercase_word, phonemes)` entries across the corpus in file order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn entries(&self) -> Result<Vec<(String, Vec<String>)>> {
         let mut out = Vec::new();
         for fid in self.base.fileids() {
@@ -69,17 +84,32 @@ impl CMUDictCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::entries`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn entries_view(&self) -> Result<CorpusView<(String, Vec<String>)>> {
         Ok(CorpusView::from_vec(self.entries()?))
     }
 
     /// Return all lowercase word entries in corpus order (including duplicates for multi-pronunciation words).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self) -> Result<Vec<String>> {
         Ok(self.entries()?.into_iter().map(|(w, _)| w).collect())
     }
 
     // DD:F-3 — Return deterministic BTreeMap mapping lowercase words to lists of phoneme transcriptions.
     /// Return the pronunciation dictionary as a deterministic `BTreeMap<String, Vec<Vec<String>>>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn dict(&self) -> Result<BTreeMap<String, Vec<Vec<String>>>> {
         let mut map: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();
         for (word, phones) in self.entries()? {

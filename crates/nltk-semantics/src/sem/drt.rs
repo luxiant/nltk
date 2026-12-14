@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use nltk_core::logic::{
+use nltk_resf_core::logic::{
     DEFAULT_MAX_BETA_STEPS, DEFAULT_MAX_EXPR_NODES, Expression, Variable, unique_variable,
 };
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::SemanticsLimits;
 
@@ -246,11 +246,21 @@ impl DrtExpression {
     }
 
     /// Parse a DRT expression string using default [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         DrtParser::new().parse(input)
     }
 
     /// Parse a DRT expression string enforcing `limits.max_drs_depth()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string_with_limits(input: &str, limits: &SemanticsLimits) -> Result<Self> {
         DrtParser::with_limits(*limits).parse(input)
     }
@@ -588,6 +598,12 @@ impl DrtExpression {
     }
 
     /// Deterministically alpha-convert a [`Self::Lambda`] binder to `new_var`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn alpha_convert(&self, new_var: Variable) -> Result<Self> {
         if new_var.is_constant() {
             return Err(sem_err(format!(
@@ -609,6 +625,11 @@ impl DrtExpression {
     }
 
     /// Capture-avoiding substitution replacing `variable` with `expression`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn replace(
         &self,
         variable: &Variable,
@@ -1078,6 +1099,11 @@ impl DrtExpression {
     }
 
     /// Perform bounded beta reduction and DRS `+` merge simplification.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn simplify(&self) -> Result<Self> {
         let mut steps = 0usize;
         self.simplify_inner(&mut steps)
@@ -1242,6 +1268,12 @@ impl DrtExpression {
     }
 
     /// Translate this DRT expression into a first-order logic [`Expression`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn fol(&self) -> Result<Expression> {
         match self {
             Self::IndividualVariable(v)
@@ -1357,16 +1389,32 @@ impl DrtExpression {
     }
 
     /// Resolve `PRO(x)` anaphoric conditions using default [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn resolve_anaphora(&self) -> Result<Self> {
         resolve_anaphora(self)
     }
 
     /// Resolve `PRO(x)` anaphoric conditions enforcing `limits.max_anaphora_operations()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn resolve_anaphora_with_limits(&self, limits: &SemanticsLimits) -> Result<Self> {
         resolve_anaphora_with_limits(self, limits)
     }
 
     /// Eliminate variable-variable equality conditions (`x = y`) inside DRS boxes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn eliminate_equality(&self) -> Result<Self> {
         match self {
             Self::DRS { .. } => {
@@ -2026,12 +2074,23 @@ impl AnaphoraBudget {
 }
 
 /// Resolve `PRO(x)` anaphoric expressions within `expr` using default [`SemanticsLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn resolve_anaphora(expr: &DrtExpression) -> Result<DrtExpression> {
     resolve_anaphora_with_limits(expr, &SemanticsLimits::default())
 }
 
 /// Resolve `PRO(x)` anaphoric expressions within `expr` enforcing `limits.max_anaphora_operations()`
 /// (CVE-2026-12873 / CWE-770).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn resolve_anaphora_with_limits(
     expr: &DrtExpression,
     limits: &SemanticsLimits,
@@ -2299,6 +2358,12 @@ impl DrtParser {
     }
 
     /// Parse `input` into a [`DrtExpression`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse(&self, input: &str) -> Result<DrtExpression> {
         self.limits.validate()?;
         let tokens = tokenize_drt(input)?;

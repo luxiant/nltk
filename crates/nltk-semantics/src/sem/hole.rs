@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::featstruct::{FeatKey, FeatValue};
-use nltk_core::logic::Expression;
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
-use nltk_parse::parse::featurechart::FeatureParserI;
-use nltk_parse::parse::util::{LoadedParser, load_parser_with_finder};
+use nltk_resf_core::featstruct::{FeatKey, FeatValue};
+use nltk_resf_core::logic::Expression;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_parse::parse::featurechart::FeatureParserI;
+use nltk_resf_parse::parse::util::{LoadedParser, load_parser_with_finder};
 
 use crate::limits::SemanticsLimits;
 use crate::sem::skolemize::skolemize;
@@ -55,6 +55,11 @@ pub struct HoleSemantics {
 
 impl HoleSemantics {
     /// Decompose a Skolemized USR conjunction into holes, labels, fragments, and dominance constraints.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn new(usr: &Expression) -> Result<Self> {
         let mut holes = BTreeSet::new();
         let mut labels = BTreeSet::new();
@@ -121,11 +126,20 @@ impl HoleSemantics {
     }
 
     /// Compute all legal pluggings (hole -> label maps) using default [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn pluggings(&self) -> Result<Vec<BTreeMap<Expression, Expression>>> {
         self.pluggings_with_limits(&SemanticsLimits::default())
     }
 
     /// Compute all legal pluggings enforcing `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn pluggings_with_limits(
         &self,
         limits: &SemanticsLimits,
@@ -146,6 +160,10 @@ impl HoleSemantics {
     }
 
     /// Build the concrete first-order [`Expression`] corresponding to a legal `plugging`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn formula_tree(&self, plugging: &BTreeMap<Expression, Expression>) -> Result<Expression> {
         self.build_formula_tree(plugging, &self.top_hole, 0)
     }
@@ -488,6 +506,10 @@ fn find_top_nodes(
 }
 
 /// Compute all Hole Semantics FOL readings for `sentence` using a pre-loaded [`FeatureParserI`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn hole_readings_with_parser<P: FeatureParserI + ?Sized>(
     sentence: &str,
     parser: &P,
@@ -496,6 +518,11 @@ pub fn hole_readings_with_parser<P: FeatureParserI + ?Sized>(
 }
 
 /// Compute all Hole Semantics FOL readings with explicit [`SemanticsLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn hole_readings_with_parser_and_limits<P: FeatureParserI + ?Sized>(
     sentence: &str,
     parser: &P,
@@ -524,6 +551,11 @@ pub fn hole_readings_with_parser_and_limits<P: FeatureParserI + ?Sized>(
 
 /// Compute Hole Semantics FOL readings by loading `grammar_resource` (e.g.
 /// `"grammars/sample_grammars/hole.fcfg"`) through an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn hole_readings_with_finder(
     sentence: &str,
     grammar_resource: &str,
@@ -539,6 +571,10 @@ pub fn hole_readings_with_finder(
 }
 
 /// Compute Hole Semantics FOL readings via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn hole_readings(sentence: &str, grammar_resource: Option<&str>) -> Result<Vec<Expression>> {
     let finder = DataFinder::from_env();
     let resource = grammar_resource.unwrap_or("grammars/sample_grammars/hole.fcfg");

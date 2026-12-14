@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::logic::{Expression, Variable};
-use nltk_infra::data::ResourceDecoder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{Expression, Variable};
+use nltk_resf_infra::data::ResourceDecoder;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::SemanticsLimits;
 
@@ -96,6 +96,10 @@ impl fmt::Display for EvalValue {
 /// Check whether `rel` is a valid uniform-arity relation (empty relations are valid).
 ///
 /// Returns `Err(NltkError::Domain { module: "sem", .. })` if tuples have inconsistent lengths.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn is_rel(rel: &BTreeSet<Vec<String>>) -> Result<bool> {
     let mut expected: Option<usize> = None;
     for tuple in rel {
@@ -135,6 +139,11 @@ pub struct Valuation {
 
 impl Valuation {
     /// Construct a [`Valuation`] from `(symbol, value)` pairs, validating uniform relation arity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn new<I, S>(pairs: I) -> Result<Self>
     where
         I: IntoIterator<Item = (S, ValuationValue)>,
@@ -151,11 +160,21 @@ impl Valuation {
     }
 
     /// Parse a valuation string using default [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] or [`NltkError::Domain`] when malformed encoded or
+    /// textual formats or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         read_valuation(input)
     }
 
     /// Parse a valuation string using explicit [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] or [`NltkError::Domain`] when malformed encoded or
+    /// textual formats or domain or algorithmic constraints occur.
     pub fn from_string_with_limits(input: &str, limits: &SemanticsLimits) -> Result<Self> {
         read_valuation_with_limits(input, limits)
     }
@@ -166,6 +185,11 @@ impl Valuation {
     }
 
     /// Insert or update a single `(symbol, value)` mapping after validating relation arity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn insert(&mut self, symbol: impl Into<String>, value: ValuationValue) -> Result<()> {
         if let ValuationValue::Relation(ref rel) = value {
             is_rel(rel)?;
@@ -365,11 +389,22 @@ fn parse_valuation_line(
 }
 
 /// Parse a valuation string into a [`Valuation`] using default [`SemanticsLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Serialization`] or [`NltkError::Domain`] when malformed encoded or
+/// textual formats or domain or algorithmic constraints occur.
 pub fn read_valuation(input: &str) -> Result<Valuation> {
     read_valuation_with_limits(input, &SemanticsLimits::default())
 }
 
 /// Parse a valuation string into a [`Valuation`] enforcing `limits`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Serialization`] or [`NltkError::Domain`] when malformed encoded or
+/// textual formats or domain or algorithmic constraints occur, or propagates underlying
+/// [`NltkError`] failures.
 pub fn read_valuation_with_limits(input: &str, limits: &SemanticsLimits) -> Result<Valuation> {
     limits.validate()?;
     let mut pairs = Vec::new();
@@ -421,6 +456,11 @@ pub struct Assignment {
 
 impl Assignment {
     /// Create an [`Assignment`] over `domain` with initial `(variable, entity)` pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn new<I, K, V>(domain: BTreeSet<String>, assign: I) -> Result<Self>
     where
         I: IntoIterator<Item = (K, V)>,
@@ -461,6 +501,11 @@ impl Assignment {
     }
 
     /// Bind individual variable `var` to domain entity `val`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn add(&mut self, var: impl Into<String>, val: impl Into<String>) -> Result<&mut Self> {
         let var = var.into();
         let val = val.into();
@@ -573,11 +618,20 @@ pub struct Model {
 
 impl Model {
     /// Construct a [`Model`] using default [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn new(domain: BTreeSet<String>, valuation: Valuation) -> Result<Self> {
         Self::with_limits(domain, valuation, SemanticsLimits::default())
     }
 
     /// Construct a [`Model`] enforcing explicit [`SemanticsLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(
         domain: BTreeSet<String>,
         valuation: Valuation,
@@ -620,6 +674,12 @@ impl Model {
     }
 
     /// Parse `expr_str` and evaluate it under this model and assignment `g`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] or [`NltkError::Domain`] when malformed encoded or
+    /// textual formats or domain or algorithmic constraints occur, or propagates underlying
+    /// [`NltkError`] failures.
     pub fn evaluate(&self, expr_str: &str, g: &Assignment) -> Result<EvalValue> {
         let parsed = Expression::from_string(expr_str)?;
         self.satisfy(&parsed, g)
@@ -629,6 +689,11 @@ impl Model {
     ///
     /// Enforces `|domain| ** max_binder_depth(parsed) <= limits.max_satisfy_operations()`
     /// before recursing (CVE-2026-12840 / CWE-770).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn satisfy(&self, parsed: &Expression, g: &Assignment) -> Result<EvalValue> {
         self.check_satisfy_cost(parsed)?;
         match self.satisfy_inner(parsed, g)? {
@@ -638,6 +703,11 @@ impl Model {
     }
 
     /// Interpret an atomic [`Expression`] using the model's [`Valuation`] and assignment `g`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn i(&self, parsed: &Expression, g: &Assignment) -> Result<ValuationValue> {
         let Some(var) = parsed.as_variable() else {
             return Ok(ValuationValue::Undefined);
@@ -654,6 +724,11 @@ impl Model {
     }
 
     /// Return all entities in `self.domain` that satisfy open formula `parsed` for free variable `var`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn satisfiers(
         &self,
         parsed: &Expression,

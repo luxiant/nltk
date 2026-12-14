@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
 
 /// Default maximum input length (in Unicode scalar values) accepted by super-linear
 /// two-string distance and similarity functions (aligned with CVE-2026-12926 / CWE-407).
@@ -71,12 +71,21 @@ fn check_len_bound(len1: usize, len2: usize, max_len: usize, func_name: &str) ->
 
 /// Compute the Levenshtein (or Damerau-Levenshtein) edit distance between `s1` and `s2`
 /// using default [`EditDistanceConfig`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-63 — Unicode char-level edit_distance with default length and cost bounds.
 pub fn edit_distance(s1: &str, s2: &str) -> Result<usize> {
     edit_distance_with_config(s1, s2, EditDistanceConfig::default())
 }
 
 /// Compute the edit distance between `s1` and `s2` using explicit [`EditDistanceConfig`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 // DD:DQ-63 — Unicode char-level edit_distance supporting substitution_cost, transpositions, and max_len.
 pub fn edit_distance_with_config(s1: &str, s2: &str, config: EditDistanceConfig) -> Result<usize> {
     let c1: Vec<char> = s1.chars().collect();
@@ -132,6 +141,10 @@ pub fn edit_distance_with_config(s1: &str, s2: &str, config: EditDistanceConfig)
 
 /// Compute the minimum Levenshtein edit-distance alignment path from `s1` to `s2`
 /// using default [`EditDistanceConfig`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-63 — Unicode char-level edit_distance_align with upstream precedence tie-breaking.
 pub fn edit_distance_align(s1: &str, s2: &str) -> Result<Vec<(usize, usize)>> {
     edit_distance_align_with_config(s1, s2, EditDistanceConfig::default())
@@ -140,6 +153,11 @@ pub fn edit_distance_align(s1: &str, s2: &str) -> Result<Vec<(usize, usize)>> {
 /// Compute the minimum Levenshtein alignment path using explicit [`EditDistanceConfig`].
 ///
 /// Transpositions are not supported by alignment backtracing and are rejected if enabled.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 // DD:DQ-63 — Honor Issue #3017 backtrace cost calculation (preferring delete+insert when substitution_cost > 2).
 pub fn edit_distance_align_with_config(
     s1: &str,
@@ -277,6 +295,10 @@ pub fn masi_distance<T: Ord>(label1: &BTreeSet<T>, label2: &BTreeSet<T>) -> f64 
 }
 
 /// Krippendorff's interval distance `(label1 - label2)^2`, rejecting non-finite values.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-60 — Reject non-finite floating-point arguments with NltkError::InvalidArgument.
 // DD:DQ-63 — Implement interval_distance.
 pub fn interval_distance(label1: f64, label2: f64) -> Result<f64> {
@@ -310,6 +332,10 @@ pub fn presence<T: Ord>(label: &T, x: &BTreeSet<T>, y: &BTreeSet<T>) -> f64 {
 }
 
 /// Fractional presence distance for a target label across two label sets.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 // DD:DQ-63 — Implement fractional_presence matching nltk.metrics.distance.fractional_presence.
 pub fn fractional_presence<T: Ord>(label: &T, x: &BTreeSet<T>, y: &BTreeSet<T>) -> Result<f64> {
     let in_x = x.contains(label);
@@ -332,6 +358,12 @@ pub struct CustomDistance {
 
 impl CustomDistance {
     /// Parse a tab-separated `labelA\tlabelB\tdistance` string into a symmetric lookup table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse_tsv(tsv: &str) -> Result<Self> {
         let mut distances = BTreeMap::new();
         for (idx, raw_line) in tsv.lines().enumerate() {
@@ -376,12 +408,23 @@ impl CustomDistance {
     }
 
     /// Load a TSV custom distance table through `DataFinder` (enforcing `SafeRoot` containment).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn load(finder: &DataFinder, resource: &str) -> Result<Self> {
         let text = finder.load_text(resource)?;
         Self::parse_tsv(&text)
     }
 
     /// Look up the symmetric distance between `label1` and `label2`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn distance(&self, label1: &str, label2: &str) -> Result<f64> {
         let key = canonical_pair(label1, label2);
         self.distances.get(&key).copied().ok_or_else(|| {
@@ -411,12 +454,21 @@ fn canonical_pair(a: &str, b: &str) -> (String, String) {
 }
 
 /// Compute the Jaro similarity between `s1` and `s2` with default length cap `2000`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-63 — O(n^2) Jaro similarity with CVE-2026-12926 length cap.
 pub fn jaro_similarity(s1: &str, s2: &str) -> Result<f64> {
     jaro_similarity_with_max_len(s1, s2, DEFAULT_MAX_EDIT_DISTANCE_LEN)
 }
 
 /// Compute the Jaro similarity between `s1` and `s2` with an explicit character length cap.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 // DD:DQ-63 — Bounded Jaro similarity matching upstream edge cases (empty and single-char strings).
 pub fn jaro_similarity_with_max_len(s1: &str, s2: &str, max_len: usize) -> Result<f64> {
     if s1 == s2 {
@@ -474,12 +526,21 @@ pub fn jaro_similarity_with_max_len(s1: &str, s2: &str, max_len: usize) -> Resul
 
 /// Compute the Jaro-Winkler similarity between `s1` and `s2` with scaling factor `p`
 /// (typically `0.1`) and maximum prefix length `max_l` (typically `4`), bounded by `2000` chars.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-63 — Jaro-Winkler similarity with finite non-negative p validation and [0.0, 1.0] clamping.
 pub fn jaro_winkler_similarity(s1: &str, s2: &str, p: f64, max_l: usize) -> Result<f64> {
     jaro_winkler_similarity_with_max_len(s1, s2, p, max_l, DEFAULT_MAX_EDIT_DISTANCE_LEN)
 }
 
 /// Compute the Jaro-Winkler similarity with an explicit character length cap.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 // DD:DQ-63 — Reject non-finite or negative p while preserving upstream max_l=100 parity.
 pub fn jaro_winkler_similarity_with_max_len(
     s1: &str,

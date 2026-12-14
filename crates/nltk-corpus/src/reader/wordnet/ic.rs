@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -55,6 +55,10 @@ impl WordNetIc {
     }
 
     /// Insert or overwrite a count for `(pos, offset)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn insert(&mut self, pos: WordNetPos, offset: u32, value: f64) -> Result<()> {
         if !value.is_finite() || value < 0.0 {
             return Err(NltkError::invalid_argument(
@@ -84,11 +88,21 @@ pub struct WordNetICCorpusReader {
 
 impl WordNetICCorpusReader {
     /// Construct a [`WordNetICCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, CorpusLimits::default())
     }
 
     /// Construct a [`WordNetICCorpusReader`] with explicit [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -99,6 +113,12 @@ impl WordNetICCorpusReader {
     }
 
     /// Parse an information content `.dat` file (such as `"ic-brown.dat"`) into a [`WordNetIc`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn ic(&self, fileid: &str) -> Result<WordNetIc> {
         let raw = self.base.read_file_text(fileid)?;
         parse_wordnet_ic_str(&raw)
@@ -133,6 +153,12 @@ impl CorpusReader for WordNetICCorpusReader {
 }
 
 /// Parse the text of a WordNet Information Content `.dat` file.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn parse_wordnet_ic_str(text: &str) -> Result<WordNetIc> {
     let mut counts: BTreeMap<WordNetPos, BTreeMap<u32, f64>> = BTreeMap::new();
     counts.insert(WordNetPos::Noun, BTreeMap::new());

@@ -1,5 +1,29 @@
-//! Shallow chunking framework (`ChunkParserI`, `RegexpParser`, `ChunkScore`, `chunk::util`)
-//! and stateless named-entity chunking (`NEChunkParser`, `ne_chunk`, `ne_chunk_sents`).
+//! Shallow chunking framework ([`ChunkParserI`], [`RegexpParser`], [`ChunkScore`],
+//! [`util`]) and stateless named-entity chunking ([`NEChunkParser`], [`ne_chunk`],
+//! [`ne_chunk_sents`]).
+//!
+//! Mirrors Python `nltk.chunk` using linear-time `BoundedRegex` tag matching, bounded cascade
+//! iterations, and non-pickle Maxent named-entity parameter tables.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_parse::chunk::{ChunkParserI, RegexpParser, tree2conlltags};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let parser = RegexpParser::new("NP: {<DT>?<JJ>*<NN>}")?;
+//! let sent = [
+//!     ("the".to_owned(), "DT".to_owned()),
+//!     ("little".to_owned(), "JJ".to_owned()),
+//!     ("cat".to_owned(), "NN".to_owned()),
+//! ];
+//! let tree = parser.parse(&sent)?;
+//! let iob = tree2conlltags(&tree)?;
+//! assert_eq!(iob[0].2, "B-NP");
+//! assert_eq!(iob[2].2, "I-NP");
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod named_entity;

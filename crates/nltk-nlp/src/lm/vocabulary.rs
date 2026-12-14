@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Default minimum frequency cutoff (`1`) for [`VocabularyConfig`].
 pub const DEFAULT_UNK_CUTOFF: usize = 1;
@@ -87,6 +87,11 @@ impl Default for Vocabulary {
 
 impl Vocabulary {
     /// Create an empty [`Vocabulary`] with the given `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(config: VocabularyConfig) -> Result<Self> {
         config.validate()?;
         Ok(Self {
@@ -98,6 +103,12 @@ impl Vocabulary {
     }
 
     /// Create and populate a [`Vocabulary`] from an iterator of tokens.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn from_tokens<I, S>(tokens: I, config: VocabularyConfig) -> Result<Self>
     where
         I: IntoIterator<Item = S>,
@@ -109,6 +120,11 @@ impl Vocabulary {
     }
 
     /// Update vocabulary frequency counts from `tokens` and refresh cached vocabulary size.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn update<I, S>(&mut self, tokens: I) -> Result<()>
     where
         I: IntoIterator<Item = S>,

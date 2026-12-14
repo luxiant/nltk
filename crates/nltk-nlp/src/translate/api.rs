@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:F-3 — Use sparse BTreeMap indexing in Alignment to eliminate CWE-770 / CVE-2026-12837 dense allocation DoS.
 // DD:DQ-115 — Implement immutable deterministic Alignment supporting NULL-target pairs (`Option<usize>`).
@@ -39,6 +39,11 @@ impl Alignment {
     }
 
     /// Parse a GIZA-formatted alignment string such as `"0-0 2-1 9-2"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_string(s: &str) -> Result<Self> {
         if s.contains('\0') {
             return Err(NltkError::invalid_argument(
@@ -262,6 +267,11 @@ pub struct AlignedSent {
 
 impl AlignedSent {
     /// Construct a validated [`AlignedSent`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(
         words: Vec<String>,
         mots: Vec<String>,
@@ -305,6 +315,11 @@ impl AlignedSent {
     }
 
     /// Replace the alignment after verifying all indices lie within sentence bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn set_alignment(&mut self, alignment: Alignment) -> Result<()> {
         validate_alignment_bounds(self.words.len(), self.mots.len(), &alignment)?;
         self.alignment = alignment;
@@ -322,6 +337,11 @@ impl AlignedSent {
     }
 
     /// Render a Graphviz DOT string with CWE-116 escaping and NUL rejection (no external `dot` subprocess).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn to_dot(&self) -> Result<String> {
         let escaped_words: Vec<String> = self
             .words
@@ -416,6 +436,10 @@ impl PhraseTable {
     ///
     /// Options for the same source phrase are kept sorted by descending `log_prob` with
     /// ascending lexicographic `trg_phrase` tie-breaking.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn add(
         &mut self,
         src_phrase: Vec<String>,

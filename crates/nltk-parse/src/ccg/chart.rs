@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::logic::{Expression, ReduceConfig};
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{Expression, ReduceConfig};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::ccg::api::CcgCategory;
 use crate::ccg::combinator::CcgRuleKind;
@@ -208,6 +208,11 @@ pub struct CCGChart {
 
 impl CCGChart {
     /// Construct an empty [`CCGChart`] for `tokens` under `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(tokens: Vec<String>, limits: ParseLimits) -> Result<Self> {
         limits.check_token_count(tokens.len())?;
         Ok(Self {
@@ -258,6 +263,11 @@ impl CCGChart {
     }
 
     /// Insert `edge` with child-pointer list `cpl`. Returns `Ok(true)` if new edge or new CPL.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn insert(&mut self, edge: CcgChartEdge, cpl: Vec<CcgChartEdge>) -> Result<bool> {
         self.tick_step()?;
         let is_new = !self.edge_set.contains(&edge);
@@ -285,6 +295,11 @@ impl CCGChart {
     }
 
     /// Extract all complete [`CcgTree`] derivations whose root category equals `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parses(&self, start: &CcgCategory) -> Result<Vec<CcgTree>> {
         let mut results = Vec::new();
         let mut node_budget = self.limits.max_parse_tree_nodes;
@@ -487,6 +502,11 @@ impl CCGChartParser {
     }
 
     /// Construct a [`CCGChartParser`] under explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(
         lexicon: CCGLexicon,
         rules: &[CcgRuleKind],
@@ -516,6 +536,11 @@ impl CCGChartParser {
     }
 
     /// Populate and return the deterministic [`CCGChart`] for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<CCGChart> {
         self.limits.check_token_count(tokens.len())?;
         let owned: Vec<String> = tokens.iter().map(|&t| t.to_string()).collect();
@@ -594,6 +619,11 @@ impl CCGChartParser {
     }
 
     /// Parse `tokens` into all valid [`CcgTree`] derivations.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse(&self, tokens: &[&str]) -> Result<Vec<CcgTree>> {
         if tokens.is_empty() {
             return Ok(Vec::new());
@@ -603,11 +633,21 @@ impl CCGChartParser {
     }
 
     /// Parse `tokens` and return the first [`CcgTree`] derivation, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse_one(&self, tokens: &[&str]) -> Result<Option<CcgTree>> {
         Ok(self.parse(tokens)?.into_iter().next())
     }
 
     /// Parse a batch of tokenized sentences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse_sents(&self, sents: &[&[&str]]) -> Result<Vec<Vec<CcgTree>>> {
         let mut out = Vec::with_capacity(sents.len());
         for sent in sents {

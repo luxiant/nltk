@@ -1,7 +1,23 @@
 //! Resource bounds for formal semantics evaluation, DRT, Cooper storage, Glue semantics,
 //! and first-order theorem proving.
+//!
+//! Centralizes domain size, DRS depth, Cooper/Hole reading counts, Glue premise limits, and
+//! prover depth/step/clause/agenda ceilings in [`SemanticsLimits`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_semantics::limits::SemanticsLimits;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let limits = SemanticsLimits::default().with_max_prover_steps(50_000);
+//! limits.validate()?;
+//! assert_eq!(limits.max_prover_steps(), 50_000);
+//! # Ok(())
+//! # }
+//! ```
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-139 — Provide explicit Default + builder SemanticsLimits with zero magic numbers.
 // DD:DQ-140 — Bound model evaluation domain size, satisfy operations, and valuation tuples.
@@ -81,6 +97,10 @@ impl Default for SemanticsLimits {
 
 impl SemanticsLimits {
     /// Validate that every configured limit is at least `1`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn validate(&self) -> Result<()> {
         let checks = [
             ("max_eval_domain_size", self.max_eval_domain_size),

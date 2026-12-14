@@ -6,9 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_corpus::reader::wordnet::WordNetCorpusReader;
-use nltk_infra::{NltkError, Result};
-use nltk_text::stem::{PorterStemmer, StemmerI};
+use nltk_resf_corpus::reader::wordnet::WordNetCorpusReader;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::stem::{PorterStemmer, StemmerI};
 
 /// Default precision/recall balance `alpha` (`0.9`).
 pub const DEFAULT_METEOR_ALPHA: f64 = 0.9;
@@ -231,6 +231,10 @@ fn enum_stem_match(
 }
 
 /// Stage 2: Stemmed token matching using `stemmer`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn stem_match(
     hypothesis: &[&str],
     reference: &[&str],
@@ -314,6 +318,10 @@ fn enum_wordnetsyn_match(
 }
 
 /// Stage 3: WordNet synonym matching using an explicit [`WordNetCorpusReader`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn wordnetsyn_match(
     hypothesis: &[&str],
     reference: &[&str],
@@ -324,6 +332,10 @@ pub fn wordnetsyn_match(
 }
 
 /// Sequentially align `hypothesis` to `reference` through exact, stem, and (optional) WordNet stages.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn align_words(
     hypothesis: &[&str],
     reference: &[&str],
@@ -363,6 +375,11 @@ fn count_chunks(matches: &[(usize, usize)]) -> usize {
 
 // DD:DQ-116 — Compute single-reference METEOR score with explicit stateless MeteorOptions.
 /// Compute sentence-level METEOR score between a single `reference` and `hypothesis`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn single_meteor_score(
     reference: &[&str],
     hypothesis: &[&str],
@@ -395,6 +412,11 @@ pub fn single_meteor_score(
 }
 
 /// Compute multi-reference METEOR score by taking the maximum [`single_meteor_score`] across `references`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn meteor_score(
     references: &[&[&str]],
     hypothesis: &[&str],
@@ -421,8 +443,8 @@ pub fn meteor_score(
 mod tests {
     use std::path::PathBuf;
 
-    use nltk_corpus::loaders::wordnet_with_finder;
-    use nltk_infra::data::DataFinder;
+    use nltk_resf_corpus::loaders::wordnet_with_finder;
+    use nltk_resf_infra::data::DataFinder;
 
     use super::*;
 

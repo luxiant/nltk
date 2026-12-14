@@ -1,5 +1,27 @@
-//! Pure-Rust vector-space clustering algorithms (`KMeansClusterer`, `GAAClusterer`,
-//! `EMClusterer`), distance metrics, pure-Rust SVD reduction, and ASCII [`Dendrogram`].
+//! Pure-Rust vector-space clustering algorithms ([`KMeansClusterer`], [`GAAClusterer`],
+//! [`EMClusterer`]), distance metrics, pure-Rust SVD reduction, and ASCII [`Dendrogram`].
+//!
+//! Mirrors Python `nltk.cluster` without external BLAS/NumPy dependencies, using deterministic
+//! Jacobi SVD, seeded `SplitMix64` initialization, and explicit vector/cluster limits.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_nlp::cluster::{ClusterI, DistanceMetric, GAAClusterer, GaacConfig};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let mut config = GaacConfig::default();
+//! config.num_clusters = 2;
+//! let mut gaac = GAAClusterer::new(config)?;
+//! let vectors = vec![vec![1.0, 0.0], vec![0.99, 0.01], vec![0.0, 1.0], vec![0.01, 0.99]];
+//! let labels = gaac.cluster(&vectors, true)?.expect("cluster assignments");
+//! assert_eq!(labels.len(), 4);
+//! assert_eq!(labels[0], labels[1]);
+//! assert_ne!(labels[0], labels[2]);
+//! assert_eq!(DistanceMetric::Euclidean.distance(&[0.0, 0.0], &[3.0, 4.0])?, 5.0);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod em;
@@ -15,8 +37,8 @@ pub use util::{Dendrogram, DistanceMetric, cosine_distance, euclidean_distance};
 
 #[cfg(test)]
 mod tests {
-    use nltk_core::probability::ProbDistI;
-    use nltk_infra::NltkError;
+    use nltk_resf_core::probability::ProbDistI;
+    use nltk_resf_infra::NltkError;
 
     use super::*;
 

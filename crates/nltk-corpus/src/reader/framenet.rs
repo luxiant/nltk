@@ -3,15 +3,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::redos::BoundedRegex;
-use nltk_infra::xml::{XmlElement, parse_xml_with_config};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_infra::redos::BoundedRegex;
+use nltk_resf_infra::xml::{XmlElement, parse_xml_with_config};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
 use crate::reader::api::{CorpusBase, CorpusReader, CorpusRoot, FileIdSpec};
 
-/// Lightweight index entry from `frameIndex.xml`.
+/// Compact index entry parsed from `frameIndex.xml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrameIndexEntry {
     /// Numeric FrameNet frame ID.
@@ -261,11 +261,21 @@ pub struct FrameNetCorpusReader {
 
 impl FrameNetCorpusReader {
     /// Construct a [`FrameNetCorpusReader`] over `root` using default [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot) -> Result<Self> {
         Self::with_options(root, CorpusLimits::default())
     }
 
     /// Construct a [`FrameNetCorpusReader`] over `root` with explicit [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(root: CorpusRoot, limits: CorpusLimits) -> Result<Self> {
         let index_files = [
             "frRelation.xml",
@@ -485,6 +495,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Parse and return a [`Frame`] on demand by numeric frame ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur.
     pub fn frame_by_id(&self, id: u32) -> Result<Frame> {
         let Some(entry) = self.frames_by_id.get(&id) else {
             return Err(NltkError::domain(
@@ -498,6 +513,12 @@ impl FrameNetCorpusReader {
     /// Parse and return a [`Frame`] on demand by exact frame name (`frame/<name>.xml`).
     ///
     /// Rejects path traversal components (`..`, separators, Windows drive prefixes) before I/O.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn frame_by_name(&self, name: &str) -> Result<Frame> {
         reject_unsafe_path_component(name, "frame name")?;
         let fileid = format!("frame/{name}.xml");
@@ -511,6 +532,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Convenience lookup matching FrameNet `frame(id_or_name)`: parses digits as an ID or falls back to name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur.
     pub fn frame(&self, id_or_name: &str) -> Result<Frame> {
         if let Ok(id) = id_or_name.parse::<u32>() {
             self.frame_by_id(id)
@@ -520,6 +546,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Return frame index entries whose name matches optional `pattern` (using [`BoundedRegex`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn frames(&self, pattern: Option<&str>) -> Result<Vec<FrameIndexEntry>> {
         let re = compile_optional_regex(pattern, self.base.limits())?;
         let mut out = Vec::new();
@@ -532,6 +563,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Return frame index entries containing at least one lexical unit whose name matches `lemma_pattern`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn frames_by_lemma(&self, lemma_pattern: &str) -> Result<Vec<FrameIndexEntry>> {
         let re = BoundedRegex::new(lemma_pattern, self.base.limits().redos_limits)?;
         let mut matched_ids = BTreeSet::new();
@@ -549,7 +585,11 @@ impl FrameNetCorpusReader {
         Ok(out)
     }
 
-    /// Return the lightweight index metadata for a lexical unit ID without reading `lu/lu<id>.xml`.
+    /// Return the pre-indexed metadata for a lexical unit ID without reading `lu/lu<id>.xml`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn lu_basic(&self, id: u32) -> Result<&LexicalUnitIndexEntry> {
         self.lus_by_id.get(&id).ok_or_else(|| {
             NltkError::domain("corpus", format!("unknown FrameNet lexical unit ID {id}"))
@@ -557,6 +597,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Parse and return detailed [`LexicalUnit`] data on demand from `lu/lu<id>.xml`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn lu(&self, id: u32) -> Result<LexicalUnit> {
         let fileid = format!("lu/lu{id}.xml");
         let Some(xml) = self.parse_strict_xml_optional(&fileid)? else {
@@ -569,6 +614,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Return lexical unit index entries whose name matches optional `pattern`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lus(&self, pattern: Option<&str>) -> Result<Vec<LexicalUnitIndexEntry>> {
         let re = compile_optional_regex(pattern, self.base.limits())?;
         let mut out = Vec::new();
@@ -581,6 +631,12 @@ impl FrameNetCorpusReader {
     }
 
     /// Return matching [`FrameElement`]s across frames matching `frame_pattern` and FE names matching `fe_pattern`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn fes(
         &self,
         fe_pattern: Option<&str>,
@@ -657,6 +713,11 @@ impl FrameNetCorpusReader {
     }
 
     /// Return full-text document index metadata filtered optionally by `name_pattern`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn docs_metadata(&self, name_pattern: Option<&str>) -> Result<Vec<FulltextDocIndexEntry>> {
         let re = compile_optional_regex(name_pattern, self.base.limits())?;
         let mut out = Vec::new();
@@ -671,6 +732,12 @@ impl FrameNetCorpusReader {
     }
 
     /// Parse and return a single full-text document on demand by document ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn doc(&self, id: u32) -> Result<FulltextDoc> {
         let Some(meta) = self.docs_by_id.get(&id) else {
             return Err(NltkError::domain(
@@ -694,6 +761,12 @@ impl FrameNetCorpusReader {
     }
 
     /// Parse and return full-text documents matching optional `name_pattern`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn docs(&self, name_pattern: Option<&str>) -> Result<Vec<FulltextDoc>> {
         let metas = self.docs_metadata(name_pattern)?;
         let mut out = Vec::with_capacity(metas.len());
@@ -704,6 +777,12 @@ impl FrameNetCorpusReader {
     }
 
     /// Return all sentences across full-text documents matching optional `doc_pattern`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] or [`NltkError::Domain`] when security or
+    /// resource-bound policies or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn sents(&self, doc_pattern: Option<&str>) -> Result<Vec<FulltextSentence>> {
         let docs = self.docs(doc_pattern)?;
         let mut out = Vec::new();

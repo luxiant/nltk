@@ -3,9 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use nltk_core::grammar::{CFG, Production, Symbol};
-use nltk_core::tree::{ImmutableTree, Tree, TreeNode, TreeNodeMut, TreeNodeRef, TreePosition};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::grammar::{CFG, Production, Symbol};
+use nltk_resf_core::tree::{ImmutableTree, Tree, TreeNode, TreeNodeMut, TreeNodeRef, TreePosition};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 use crate::parse::api::ParserI;
@@ -70,6 +70,11 @@ impl RecursiveDescentParser {
     }
 
     /// Construct a [`RecursiveDescentParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { grammar, limits })
@@ -224,6 +229,11 @@ impl SteppingRecursiveDescentParser {
     }
 
     /// Construct a [`SteppingRecursiveDescentParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         let mut parser = Self::new(grammar);
@@ -232,6 +242,11 @@ impl SteppingRecursiveDescentParser {
     }
 
     /// Initialize (or reset) the parser state for `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn initialize(&mut self, tokens: &[&str]) -> Result<()> {
         self.limits.check_token_count(tokens.len())?;
         self.remaining_text = tokens.iter().map(|&t| t.to_owned()).collect();
@@ -321,6 +336,11 @@ impl SteppingRecursiveDescentParser {
     }
 
     /// Perform a single stepping operation: try match, else try expand, else backtrack.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn step(&mut self) -> Result<RdStepOutcome> {
         if self.untried_match()
             && let Some(tok) = self.match_token()?
@@ -337,6 +357,11 @@ impl SteppingRecursiveDescentParser {
     }
 
     /// Expand the leading frontier nonterminal using `production` (or the next untried one).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn expand(&mut self, production: Option<&Production>) -> Result<Option<Production>> {
         let Some(ref cur_tree) = self.tree else {
             return Ok(None);
@@ -388,6 +413,11 @@ impl SteppingRecursiveDescentParser {
     }
 
     /// Attempt to match the leading frontier terminal against the next remaining token.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn match_token(&mut self) -> Result<Option<String>> {
         let Some(ref cur_tree) = self.tree else {
             return Ok(None);

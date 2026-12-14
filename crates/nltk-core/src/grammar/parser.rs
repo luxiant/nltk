@@ -1,6 +1,6 @@
 //! Hand-written parsers for CFG, PCFG, FeatureGrammar, and DependencyGrammar text formats.
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::featstruct::{FeatStruct, FeatStructParseConfig};
 

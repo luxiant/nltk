@@ -1,6 +1,6 @@
 //! Hand-written lexer and bounded recursive-descent parser for [`Expression`] and [`Type`].
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use super::{DEFAULT_MAX_LOGIC_DEPTH, Expression, LogicParseConfig, Type, Variable};
 

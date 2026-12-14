@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, Cursor};
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -19,6 +19,11 @@ pub struct OpinionLexiconCorpusReader {
 
 impl OpinionLexiconCorpusReader {
     /// Construct an [`OpinionLexiconCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -29,6 +34,11 @@ impl OpinionLexiconCorpusReader {
     }
 
     /// Construct an [`OpinionLexiconCorpusReader`] with explicit encoding and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -41,6 +51,12 @@ impl OpinionLexiconCorpusReader {
 
     /// Return all opinion words from `fileids` (or all files when `None`), skipping the initial
     /// README block of each file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`](nltk_resf_infra::NltkError::Io) when filesystem or stream I/O
+    /// failures occur, or propagates underlying [`NltkError`](nltk_resf_infra::NltkError)
+    /// failures from delegated operations.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let max_line = self.base.limits().max_line_bytes;
@@ -53,7 +69,7 @@ impl OpinionLexiconCorpusReader {
             let mut rest = String::new();
             cursor
                 .read_line(&mut rest)
-                .map_err(|err| nltk_infra::NltkError::io("reading opinion lexicon", err))?;
+                .map_err(|err| nltk_resf_infra::NltkError::io("reading opinion lexicon", err))?;
             let pos = cursor.position() as usize;
             // Re-read remaining text from right after the skipped header block.
             let remaining_start = pos.saturating_sub(rest.len());
@@ -70,11 +86,21 @@ impl OpinionLexiconCorpusReader {
     }
 
     /// Return all positive opinion words from `"positive-words.txt"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`](nltk_resf_infra::NltkError::Io) when filesystem or stream I/O
+    /// failures occur.
     pub fn positive(&self) -> Result<Vec<String>> {
         self.words(Some(&["positive-words.txt"]))
     }
 
     /// Return all negative opinion words from `"negative-words.txt"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`](nltk_resf_infra::NltkError::Io) when filesystem or stream I/O
+    /// failures occur.
     pub fn negative(&self) -> Result<Vec<String>> {
         self.words(Some(&["negative-words.txt"]))
     }

@@ -1,7 +1,26 @@
-//! Pure-Rust safe lightweight XML parser for NLTK data indexes and XML corpora.
+//! Pure-Rust bounded XML parser for NLTK data indexes and XML corpora.
 //!
-//! Defends against XXE, entity expansion (billion laughs), DTD declarations, and unbounded
-//! document size or element nesting without depending on external XML crates.
+//! Parses documents into [`XmlElement`] trees while defending against XXE, entity expansion
+//! (billion laughs), DTD declarations, and unbounded document size or element nesting via
+//! [`XmlParseConfig`], with zero external XML dependencies.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::xml::{DEFAULT_MAX_XML_BYTES, DEFAULT_MAX_XML_DEPTH, parse_xml};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let doc = parse_xml(
+//!     "<corpus><item id=\"1\">hello</item></corpus>",
+//!     DEFAULT_MAX_XML_BYTES,
+//!     DEFAULT_MAX_XML_DEPTH,
+//! )?;
+//! let item = doc.find("item").expect("item element");
+//! assert_eq!(item.attr("id"), Some("1"));
+//! assert_eq!(item.text_content(), "hello");
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::BTreeMap;
 
@@ -175,6 +194,14 @@ impl XmlElement {
 // DD:DQ-22 — Parse XML strictly in safe Rust while rejecting DTD, ENTITY, and external references.
 // DD:DQ-72 — Expose parse_xml and parse_xml_with_config for corpus readers and index loading.
 /// Parse an XML document into a single root [`XmlElement`] under byte and depth limits.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] if `max_depth` is
+/// `0`, [`NltkError::SecurityViolation`] with
+/// [`SecurityErrorKind::UnsafeXml`] if the input exceeds `max_bytes` or `max_depth` or contains
+/// DTD/entity declarations, or [`NltkError::Serialization`] if
+/// the XML document is malformed.
 pub fn parse_xml(input: &str, max_bytes: usize, max_depth: usize) -> Result<XmlElement> {
     parse_xml_with_config(
         input,
@@ -187,6 +214,15 @@ pub fn parse_xml(input: &str, max_bytes: usize, max_depth: usize) -> Result<XmlE
 }
 
 /// Parse an XML document into a single root [`XmlElement`] using [`XmlParseConfig`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] if
+/// `config.max_depth` is `0`,
+/// [`NltkError::SecurityViolation`] with
+/// [`SecurityErrorKind::UnsafeXml`] if forbidden DTD/entity constructs appear or byte/depth
+/// bounds are exceeded, or [`NltkError::Serialization`] if the
+/// XML document is malformed.
 pub fn parse_xml_with_config(input: &str, config: &XmlParseConfig) -> Result<XmlElement> {
     if config.max_depth == 0 {
         return Err(NltkError::invalid_argument(

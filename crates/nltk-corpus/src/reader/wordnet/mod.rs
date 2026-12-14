@@ -11,7 +11,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::{CorpusLimits, WordNetLimits};
 use crate::reader::api::CorpusRoot;
@@ -113,6 +113,10 @@ impl WordNetPos {
     }
 
     /// Parse a single-letter WordNet POS code (`"n"`, `"v"`, `"a"`, `"s"`, `"r"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_code(code: &str) -> Result<Self> {
         match code {
             "n" | "N" => Ok(Self::Noun),
@@ -139,6 +143,10 @@ impl WordNetPos {
     }
 
     /// Parse a numeric WordNet sense-key POS code (`1..=5`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_pos_number(num: u8) -> Result<Self> {
         match num {
             1 => Ok(Self::Noun),
@@ -188,7 +196,7 @@ impl fmt::Display for SynsetId {
 }
 
 // DD:DQ-84 — Identify lemmas deterministically via (synset_id, name, lang).
-/// Lightweight deterministic key identifying a [`Lemma`].
+/// Compact deterministic key identifying a [`Lemma`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LemmaKey {
     /// Owning synset identifier.
@@ -220,7 +228,7 @@ impl Synset {
         Arc::clone(&self.store)
     }
 
-    /// Return the lightweight [`SynsetId`].
+    /// Return the [`SynsetId`] handle for this synset.
     pub fn id(&self) -> SynsetId {
         self.id
     }
@@ -252,6 +260,11 @@ impl Synset {
     }
 
     /// Return definitions in a specific language (`"eng"` or an attached OMW-1.4 language).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn definitions_in_lang(&self, lang: &str) -> Result<Vec<String>> {
         if lang == "eng" {
             return Ok(vec![self.definition().to_owned()]);
@@ -272,6 +285,11 @@ impl Synset {
     }
 
     /// Return example sentences in a specific language (`"eng"` or an attached OMW-1.4 language).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn examples_in_lang(&self, lang: &str) -> Result<Vec<String>> {
         if lang == "eng" {
             return Ok(self.examples().to_vec());
@@ -308,6 +326,11 @@ impl Synset {
     }
 
     /// Return lemma names belonging to this synset in `lang` (`"eng"` or an OMW-1.4 language).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lemma_names_in_lang(&self, lang: &str) -> Result<Vec<String>> {
         if lang == "eng" {
             return Ok(self.lemma_names());
@@ -340,6 +363,11 @@ impl Synset {
     }
 
     /// Return [`Lemma`] handles belonging to this synset in `lang`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lemmas_in_lang(&self, lang: &str) -> Result<Vec<Lemma>> {
         if lang == "eng" {
             return Ok(self.lemmas());
@@ -472,6 +500,10 @@ impl Synset {
     ///
     /// When `max_depth` is `None`, traversal is still bounded by `WordNetLimits::max_closure_depth`
     /// and returns `Err(NltkError::Domain { module: "wordnet", .. })` if exceeded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn closure<F>(&self, rel: F, max_depth: Option<usize>) -> Result<Vec<Synset>>
     where
         F: Fn(&Synset) -> Vec<Synset>,
@@ -517,6 +549,10 @@ impl Synset {
     }
 
     /// Return all topmost hypernym roots reachable from this synset (cycle-safe).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn root_hypernyms(&self) -> Result<Vec<Synset>> {
         let mut seen: BTreeSet<SynsetId> = BTreeSet::new();
         let mut queue: VecDeque<(SynsetId, usize)> = VecDeque::new();
@@ -553,6 +589,10 @@ impl Synset {
     /// Return the length (in edges) of the longest hypernym path to a root.
     ///
     /// Rejects cycles or depths exceeding `WordNetLimits::max_closure_depth` with `NltkError::Domain`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn max_depth(&self) -> Result<usize> {
         let mut on_path = BTreeSet::new();
         let mut memo = BTreeMap::new();
@@ -562,6 +602,10 @@ impl Synset {
     /// Return the length (in edges) of the shortest hypernym path to a root.
     ///
     /// Rejects cycles or depths exceeding `WordNetLimits::max_closure_depth` with `NltkError::Domain`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn min_depth(&self) -> Result<usize> {
         let mut on_path = BTreeSet::new();
         let mut memo = BTreeMap::new();
@@ -616,6 +660,11 @@ impl Synset {
     }
 
     /// Return all paths from a root synset down to `self`, bounded by `WordNetLimits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn hypernym_paths(&self) -> Result<Vec<Vec<Synset>>> {
         let mut on_path = BTreeSet::new();
         let mut raw_paths: Vec<Vec<SynsetId>> = Vec::new();
@@ -682,6 +731,11 @@ impl Synset {
     }
 
     /// Return all synsets that are hypernyms (or equal to) both `self` and `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn common_hypernyms(&self, other: &Synset) -> Result<Vec<Synset>> {
         let a_anc = self.all_broader_set()?;
         let b_anc = other.all_broader_set()?;
@@ -721,6 +775,11 @@ impl Synset {
     /// Return the lowest common hypernym(s) of `self` and `other`.
     ///
     /// Mirrors NLTK's `lowest_common_hypernyms(other, use_min_depth=...)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn lowest_common_hypernyms(
         &self,
         other: &Synset,
@@ -752,6 +811,11 @@ impl Synset {
     }
 
     /// Shortest path distance (number of edges) linking `self` and `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn shortest_path_distance(
         &self,
         other: &Synset,
@@ -761,31 +825,61 @@ impl Synset {
     }
 
     /// Path distance similarity in `(0.0, 1.0]`, or `None` when disconnected.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn path_similarity(&self, other: &Synset, simulate_root: bool) -> Result<Option<f64>> {
         similarity::path_similarity(self, other, simulate_root)
     }
 
     /// Leacock-Chodorow similarity `-ln((d + 1) / (2 * max_depth))`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lch_similarity(&self, other: &Synset, simulate_root: bool) -> Result<Option<f64>> {
         similarity::lch_similarity(self, other, simulate_root)
     }
 
     /// Wu-Palmer similarity based on LCS depth and shortest distances.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn wup_similarity(&self, other: &Synset, simulate_root: bool) -> Result<Option<f64>> {
         similarity::wup_similarity(self, other, simulate_root)
     }
 
     /// Resnik similarity (`IC(lcs)`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn res_similarity(&self, other: &Synset, ic: &WordNetIc) -> Result<f64> {
         similarity::res_similarity(self, other, ic)
     }
 
     /// Jiang-Conrath similarity (`1 / (IC(s1) + IC(s2) - 2 * IC(lcs))`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn jcn_similarity(&self, other: &Synset, ic: &WordNetIc) -> Result<f64> {
         similarity::jcn_similarity(self, other, ic)
     }
 
     /// Lin similarity (`2 * IC(lcs) / (IC(s1) + IC(s2))`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lin_similarity(&self, other: &Synset, ic: &WordNetIc) -> Result<f64> {
         similarity::lin_similarity(self, other, ic)
     }
@@ -842,7 +936,7 @@ pub struct Lemma {
 }
 
 impl Lemma {
-    /// Return the lightweight [`LemmaKey`].
+    /// Return the [`LemmaKey`] identifying this lemma.
     pub fn lemma_key(&self) -> &LemmaKey {
         &self.key
     }
@@ -1016,12 +1110,22 @@ pub struct WordNetCorpusReader {
 
 impl WordNetCorpusReader {
     /// Load a WordNet corpus from `root` with default [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot) -> Result<Self> {
         Self::with_options(root, None, None, CorpusLimits::default())
     }
 
     /// Load a WordNet corpus from `root` with optional OMW-1.4 root, optional WordNet 3.0 sense
     /// mapping root (for WordNet 3.1 + OMW-1.4), and explicit [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         omw_root: Option<CorpusRoot>,
@@ -1036,6 +1140,11 @@ impl WordNetCorpusReader {
     }
 
     /// Return a new [`WordNetCorpusReader`] over the same WordNet root with an attached OMW-1.4 root.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_omw_root(
         &self,
         omw_root: CorpusRoot,
@@ -1079,6 +1188,12 @@ impl WordNetCorpusReader {
     }
 
     /// Look up a synset by `<lemma>.<pos>.<nn>` name (for example `"dog.n.01"` or `"go.v.21"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn synset(&self, name: &str) -> Result<Synset> {
         let lower = name.to_lowercase();
         let parts: Vec<&str> = lower.rsplitn(3, '.').collect();
@@ -1152,6 +1267,11 @@ impl WordNetCorpusReader {
     }
 
     /// Look up a synset from a `"00001740-n"` offset-pos string (`of2ss`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn of2ss(&self, offset_pos: &str) -> Result<Option<Synset>> {
         let Some((off_str, pos_str)) = offset_pos.split_once('-') else {
             return Err(NltkError::invalid_argument(
@@ -1175,11 +1295,22 @@ impl WordNetCorpusReader {
     }
 
     /// Look up a [`Lemma`] by `<synset_name>.<lemma_name>` in English (for example `"eat.v.03.eat"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn lemma(&self, name: &str) -> Result<Lemma> {
         self.lemma_in_lang(name, "eng")
     }
 
     /// Look up a [`Lemma`] by `<synset_name>.<lemma_name>` in `lang`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn lemma_in_lang(&self, name: &str, lang: &str) -> Result<Lemma> {
         let (synset_name, lemma_name) = split_lemma_spec(name).ok_or_else(|| {
             NltkError::domain(
@@ -1203,6 +1334,10 @@ impl WordNetCorpusReader {
     }
 
     /// Look up an English [`Lemma`] from its WordNet sense key (case-insensitive, for example `"eat%2:34:02::"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn lemma_from_key(&self, sense_key: &str) -> Result<Lemma> {
         let lower = sense_key.to_lowercase();
         let Some(&(synset_id, lemma_idx)) = self.store.sense_key_map.get(&lower) else {
@@ -1235,16 +1370,32 @@ impl WordNetCorpusReader {
     }
 
     /// Look up a [`Synset`] from a WordNet sense key (for example `"driving%1:04:03::"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn synset_from_sense_key(&self, sense_key: &str) -> Result<Synset> {
         Ok(self.lemma_from_key(sense_key)?.synset())
     }
 
     /// Return all English synsets matching `word` and optional `pos` (using `morphy` with exceptions).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn synsets(&self, word: &str, pos: Option<WordNetPos>) -> Result<Vec<Synset>> {
         self.synsets_with_options(word, pos, "eng", true)
     }
 
     /// Return all synsets matching `word` and optional `pos` in `lang` (`"eng"` or OMW-1.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn synsets_in_lang(
         &self,
         word: &str,
@@ -1255,6 +1406,11 @@ impl WordNetCorpusReader {
     }
 
     /// Return all synsets matching `word`, optional `pos`, `lang`, and `check_exceptions`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn synsets_with_options(
         &self,
         word: &str,
@@ -1309,11 +1465,21 @@ impl WordNetCorpusReader {
     }
 
     /// Return all English [`Lemma`] handles matching `word` and optional `pos`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lemmas(&self, word: &str, pos: Option<WordNetPos>) -> Result<Vec<Lemma>> {
         self.lemmas_in_lang(word, pos, "eng")
     }
 
     /// Return all [`Lemma`] handles matching `word` and optional `pos` in `lang`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lemmas_in_lang(
         &self,
         word: &str,
@@ -1351,6 +1517,11 @@ impl WordNetCorpusReader {
     }
 
     /// Return all synsets present in `lang` (optionally filtered by `pos`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn all_synsets_in_lang(&self, pos: Option<WordNetPos>, lang: &str) -> Result<Vec<Synset>> {
         if lang == "eng" {
             return Ok(self.all_synsets(pos));
@@ -1390,6 +1561,11 @@ impl WordNetCorpusReader {
     }
 
     /// Return all unique lemma names in `lang` (optionally filtered by `pos`), sorted deterministically.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn all_lemma_names_in_lang(
         &self,
         pos: Option<WordNetPos>,
@@ -1417,6 +1593,11 @@ impl WordNetCorpusReader {
     }
 
     /// Return nested sorted synonym lists per sense of `word` in `lang` (excluding `word` itself).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn synonyms(&self, word: &str, lang: &str) -> Result<Vec<Vec<String>>> {
         let synsets = self.synsets_in_lang(word, None, lang)?;
         let mut out = Vec::with_capacity(synsets.len());
@@ -1429,6 +1610,11 @@ impl WordNetCorpusReader {
     }
 
     /// Morphological base-form lookup returning the first matching WordNet lemma, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn morphy(
         &self,
         form: &str,
@@ -1439,6 +1625,11 @@ impl WordNetCorpusReader {
     }
 
     /// Return all candidate base forms found in WordNet for `form` and `pos` (`_morphy`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn morphy_candidates(
         &self,
         form: &str,
@@ -1449,6 +1640,11 @@ impl WordNetCorpusReader {
     }
 
     /// Compute a [`WordNetIc`] table from a corpus token stream with optional equal sense weighting and smoothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn ic<I, S>(
         &self,
         tokens: I,

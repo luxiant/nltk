@@ -1,7 +1,7 @@
 //! N-gram association measures (`BigramAssocMeasures`, `TrigramAssocMeasures`,
 //! `QuadgramAssocMeasures`), contingency tables, and pure-Rust Fisher's exact test.
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Numerical stabilization constant (`1e-20`) matching upstream `nltk.metrics.association._SMALL`.
 // DD:DQ-66 — Match upstream SMALL = 1e-20 stabilization constant.
@@ -67,6 +67,11 @@ pub struct BigramContingency {
 
 impl BigramContingency {
     /// Construct directly from 4 cell values after validating non-negativity and positive total.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(n_ii: f64, n_oi: f64, n_io: f64, n_oo: f64) -> Result<Self> {
         validate_cell("n_ii", n_ii)?;
         validate_cell("n_oi", n_oi)?;
@@ -82,6 +87,11 @@ impl BigramContingency {
     }
 
     /// Derive the 4 contingency cells from marginal counts `(n_ii, (n_ix, n_xi), n_xx)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_marginals(n_ii: f64, (n_ix, n_xi): (f64, f64), n_xx: f64) -> Result<Self> {
         validate_finite_non_neg("n_ii", n_ii)?;
         validate_finite_non_neg("n_ix", n_ix)?;
@@ -109,6 +119,11 @@ impl BigramContingency {
     }
 
     /// Compute expected cell values under the independence hypothesis.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn expected_values(&self) -> Result<[f64; 4]> {
         let cont = self.as_array();
         let n_xx = validate_finite_pos("n_xx", cont.iter().sum())?;
@@ -130,6 +145,11 @@ pub struct TrigramContingency {
 
 impl TrigramContingency {
     /// Construct from 8 raw cell values after validating non-negativity and positive total.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(cells: [f64; 8]) -> Result<Self> {
         for &c in &cells {
             validate_cell("trigram_cell", c)?;
@@ -139,6 +159,11 @@ impl TrigramContingency {
     }
 
     /// Derive the 8 cells from trigram marginal counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_marginals(
         n_iii: f64,
         (n_iix, n_ixi, n_xii): (f64, f64, f64),
@@ -180,6 +205,11 @@ impl TrigramContingency {
     }
 
     /// Compute expected cell values under the independence hypothesis.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn expected_values(&self) -> Result<[f64; 8]> {
         let n_all = validate_finite_pos("n_xxx", self.cells.iter().sum())?;
         let denom = n_all * n_all;
@@ -211,6 +241,11 @@ pub struct QuadgramContingency {
 
 impl QuadgramContingency {
     /// Construct from 16 raw cell values after validating non-negativity and positive total.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(cells: [f64; 16]) -> Result<Self> {
         for &c in &cells {
             validate_cell("quadgram_cell", c)?;
@@ -220,6 +255,11 @@ impl QuadgramContingency {
     }
 
     /// Derive the 16 cells from quadgram marginal counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_marginals(
         n_iiii: f64,
         (n_iiix, n_iixi, n_ixii, n_xiii): (f64, f64, f64, f64),
@@ -333,6 +373,11 @@ impl QuadgramContingency {
     }
 
     /// Compute expected cell values under the independence hypothesis.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn expected_values(&self) -> Result<[f64; 16]> {
         let n_all = validate_finite_pos("n_xxxx", self.cells.iter().sum())?;
         let denom = n_all.powi(3);
@@ -608,35 +653,64 @@ pub struct BigramAssocMeasures;
 
 impl BigramAssocMeasures {
     /// Compute the 4-cell bigram contingency table from marginals.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn contingency(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<BigramContingency> {
         BigramContingency::from_marginals(n_ii, marginals, n_xx)
     }
 
     /// Raw frequency `n_ii / n_xx`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn raw_freq(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<f64> {
         let _ = BigramContingency::from_marginals(n_ii, marginals, n_xx)?;
         common_raw_freq(n_ii, n_xx)
     }
 
     /// Student's t score.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn student_t(n_ii: f64, (n_ix, n_xi): (f64, f64), n_xx: f64) -> Result<f64> {
         let _ = BigramContingency::from_marginals(n_ii, (n_ix, n_xi), n_xx)?;
         common_student_t(2, n_ii, &[n_ix, n_xi], n_xx)
     }
 
     /// Mutual-information-like measure with configurable exponent `power` (default `3.0`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn mi_like(n_ii: f64, (n_ix, n_xi): (f64, f64), n_xx: f64, power: f64) -> Result<f64> {
         let _ = BigramContingency::from_marginals(n_ii, (n_ix, n_xi), n_xx)?;
         common_mi_like(n_ii, &[n_ix, n_xi], power)
     }
 
     /// Pointwise mutual information (base 2).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn pmi(n_ii: f64, (n_ix, n_xi): (f64, f64), n_xx: f64) -> Result<f64> {
         let _ = BigramContingency::from_marginals(n_ii, (n_ix, n_xi), n_xx)?;
         common_pmi(2, n_ii, &[n_ix, n_xi], n_xx)
     }
 
     /// Log-likelihood ratio (Manning & Schutze 5.3.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn likelihood_ratio(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<f64> {
         validate_finite_pos("n_ii", n_ii)?;
         let cont = BigramContingency::from_marginals(n_ii, marginals, n_xx)?;
@@ -645,18 +719,33 @@ impl BigramAssocMeasures {
     }
 
     /// Poisson-Stirling measure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn poisson_stirling(n_ii: f64, (n_ix, n_xi): (f64, f64), n_xx: f64) -> Result<f64> {
         let _ = BigramContingency::from_marginals(n_ii, (n_ix, n_xi), n_xx)?;
         common_poisson_stirling(2, n_ii, &[n_ix, n_xi], n_xx)
     }
 
     /// Jaccard index.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn jaccard(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<f64> {
         let cont = BigramContingency::from_marginals(n_ii, marginals, n_xx)?;
         common_jaccard(&cont.as_array())
     }
 
     /// Squared Pearson correlation coefficient ($\phi^2$).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn phi_sq(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<f64> {
         validate_finite_pos("n_ii", n_ii)?;
         let c = BigramContingency::from_marginals(n_ii, marginals, n_xx)?;
@@ -667,12 +756,22 @@ impl BigramAssocMeasures {
     }
 
     /// Bigram Pearson chi-square (`n_xx * phi_sq`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn chi_sq(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<f64> {
         let phi = Self::phi_sq(n_ii, marginals, n_xx)?;
         validate_result("chi_sq", n_xx * phi)
     }
 
     /// Dice coefficient `2 * n_ii / (n_ix + n_xi)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn dice(n_ii: f64, (n_ix, n_xi): (f64, f64), n_xx: f64) -> Result<f64> {
         validate_finite_pos("n_ii", n_ii)?;
         let _ = BigramContingency::from_marginals(n_ii, (n_ix, n_xi), n_xx)?;
@@ -684,6 +783,11 @@ impl BigramAssocMeasures {
     ///
     /// Positive fractional cells (from `window_size > 2` scaling) are truncated to integers
     /// identically to `scipy.stats.fisher_exact`, and the result is clamped to `[0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     // DD:DQ-60 — Pure-Rust statistical implementation without scipy dependency.
     // DD:DQ-66 — Pure-Rust Lanczos ln_gamma Fisher exact test matching alternative="less".
     pub fn fisher(n_ii: f64, marginals: (f64, f64), n_xx: f64) -> Result<f64> {
@@ -697,6 +801,10 @@ impl BigramAssocMeasures {
     }
 
     /// Dispatch a [`BigramMeasure`] enum variant on marginal counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn score(
         measure: BigramMeasure,
         n_ii: f64,
@@ -719,6 +827,10 @@ impl BigramAssocMeasures {
     }
 
     /// Evaluate a [`BigramMeasure`] directly on a [`BigramContingency`] (equivalent to `ContingencyMeasures`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn score_contingency(measure: BigramMeasure, cont: BigramContingency) -> Result<f64> {
         let (n_ii, marginals, n_xx) = cont.to_marginals();
         Self::score(measure, n_ii, marginals, n_xx)
@@ -732,6 +844,10 @@ pub struct TrigramAssocMeasures;
 
 impl TrigramAssocMeasures {
     /// Compute the 8-cell trigram contingency table from marginals.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn contingency(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -742,6 +858,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Raw frequency `n_iii / n_xxx`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn raw_freq(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -753,6 +874,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Student's t score.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn student_t(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -769,6 +895,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Pearson's chi-square across the 8 contingency cells.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn chi_sq(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -782,6 +913,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Mutual-information-like measure with configurable exponent `power`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn mi_like(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -798,6 +934,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Pointwise mutual information (base 2).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn pmi(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -814,6 +955,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Log-likelihood ratio across the 8 contingency cells.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn likelihood_ratio(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -827,6 +973,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Poisson-Stirling measure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn poisson_stirling(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -843,6 +994,11 @@ impl TrigramAssocMeasures {
     }
 
     /// Jaccard index.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn jaccard(
         n_iii: f64,
         pair_counts: (f64, f64, f64),
@@ -854,6 +1010,10 @@ impl TrigramAssocMeasures {
     }
 
     /// Dispatch a [`TrigramMeasure`] enum variant on marginal counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn score(
         measure: TrigramMeasure,
         n_iii: f64,
@@ -880,6 +1040,10 @@ impl TrigramAssocMeasures {
     }
 
     /// Evaluate a [`TrigramMeasure`] directly on a [`TrigramContingency`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn score_contingency(measure: TrigramMeasure, cont: TrigramContingency) -> Result<f64> {
         let (n_iii, pairs, unis, n_xxx) = cont.to_marginals();
         Self::score(measure, n_iii, pairs, unis, n_xxx)
@@ -893,6 +1057,10 @@ pub struct QuadgramAssocMeasures;
 
 impl QuadgramAssocMeasures {
     /// Compute the 16-cell quadgram contingency table from marginals.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn contingency(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -904,6 +1072,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Raw frequency `n_iiii / n_xxxx`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn raw_freq(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -916,6 +1089,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Student's t score.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn student_t(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -933,6 +1111,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Pearson's chi-square across the 16 contingency cells.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn chi_sq(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -947,6 +1130,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Mutual-information-like measure with configurable exponent `power`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn mi_like(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -964,6 +1152,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Pointwise mutual information (base 2).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn pmi(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -981,6 +1174,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Log-likelihood ratio across the 16 contingency cells.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn likelihood_ratio(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -995,6 +1193,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Poisson-Stirling measure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn poisson_stirling(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -1012,6 +1215,11 @@ impl QuadgramAssocMeasures {
     }
 
     /// Jaccard index.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn jaccard(
         n_iiii: f64,
         triplets: (f64, f64, f64, f64),
@@ -1024,6 +1232,10 @@ impl QuadgramAssocMeasures {
     }
 
     /// Dispatch a [`QuadgramMeasure`] enum variant on marginal counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn score(
         measure: QuadgramMeasure,
         n_iiii: f64,
@@ -1051,6 +1263,10 @@ impl QuadgramAssocMeasures {
     }
 
     /// Evaluate a [`QuadgramMeasure`] directly on a [`QuadgramContingency`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn score_contingency(measure: QuadgramMeasure, cont: QuadgramContingency) -> Result<f64> {
         let (n_iiii, triplets, pairs, unis, n_xxxx) = cont.to_marginals();
         Self::score(measure, n_iiii, triplets, pairs, unis, n_xxxx)

@@ -1,11 +1,50 @@
-//! Layer-3 corpus readers, pure-Rust character encodings, lazy views, and stateless corpus loaders.
+//! Layer-3 corpus readers, pure-Rust character encodings, lazy views, WordNet engine,
+//! and stateless corpus loaders for the `nltk-resf` workspace.
 //!
-//! Depends unidirectionally on `nltk-text`, `nltk-core`, and `nltk-infra` with zero additional
-//! external crates and `#![deny(unsafe_code)]`.
+//! Depends unidirectionally on [`nltk_resf_text`], [`nltk_resf_core`], and [`nltk_resf_infra`]
+//! with zero additional external crates.
+//!
+//! # Design Guarantees
+//!
+//! - Safe Rust only (`#![deny(unsafe_code)]`) with zero production panics or `unwrap()` calls.
+//! - Stateless, thread-safe (`Send + Sync`) corpus readers and two-tier loaders replacing Python
+//!   `LazyCorpusLoader` global singletons.
+//! - Pure-Rust character decoding for 9 legacy and Unicode encodings (`UTF-8`, `ASCII`, `Latin-1`,
+//!   `Windows-1252`, `ISO-8859-2`, `ISO-8859-15`, `UTF-16LE`, `UTF-16BE`, `EUC-JP`).
+//! - Explicit file count, file size, line length, XML depth, and WordNet closure depth ceilings.
+//!
+//! # Modules
+//!
+//! | Module | Responsibility |
+//! | --- | --- |
+//! | [`encoding`] | Pure-Rust character decoders ([`CorpusEncoding`], [`EncodingSpec`]). |
+//! | [`limits`] | Resource ceilings ([`CorpusLimits`], [`WordNetLimits`]) and default bounds. |
+//! | [`reader`] | Common corpus traits, lazy [`reader::CorpusView`], WordNet, and 20+ format readers. |
+//! | [`lemmatizer`] | Stateless [`WordNetLemmatizer`] decoupled from layer-2 stemming. |
+//! | [`loaders`] | Two-tier stateless corpus loaders (`<name>_with_finder` and `<name>`). |
+//!
+//! # Quick Start
+//!
+//! ```rust
+//! use nltk_resf_corpus::encoding::CorpusEncoding;
+//! use nltk_resf_corpus::reader::tagged::{str2tuple, tuple2str};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let decoded = CorpusEncoding::Latin1.decode_bytes(b"caf\xe9")?;
+//! assert_eq!(decoded, "café");
+//!
+//! let (word, tag) = str2tuple("flies/VBZ", "/");
+//! assert_eq!((word.as_str(), tag.as_deref()), ("flies", Some("VBZ")));
+//! assert_eq!(tuple2str("flies", Some("VBZ"), "/")?, "flies/VBZ");
+//! # Ok(())
+//! # }
+//! ```
 
 // DD:F-3 — Deny unsafe code across the layer-3 corpus crate.
 // DD:DQ-70 — Enforce #![deny(unsafe_code)] at the root of crates/nltk-corpus.
 #![deny(unsafe_code)]
+// DD:DQ-159 — Enforce missing_docs across lower library crates.
+#![warn(missing_docs)]
 
 mod jis0208;
 

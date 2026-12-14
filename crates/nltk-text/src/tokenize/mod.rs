@@ -1,5 +1,26 @@
 //! Tokenizers, UTF-8 span alignment, Punkt sentence boundary detection, and stateless
-//! top-level `sent_tokenize`/`word_tokenize` entry points.
+//! top-level `sent_tokenize` / `word_tokenize` entry points.
+//!
+//! Mirrors Python `nltk.tokenize` ([`TokenizerI`], [`NLTKWordTokenizer`],
+//! [`TreebankWordTokenizer`], [`RegexpTokenizer`], [`TweetTokenizer`],
+//! [`PunktSentenceTokenizer`]) while enforcing bounded input sizes ([`TokenizeLimits`]) and
+//! eliminating implicit global caches and pickle model loading. Corpus-dependent tokenizers
+//! (`TextTilingTokenizer` and `NISTTokenizer`) reside in `nltk_resf_nlp::tokenize`.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_text::tokenize::{TreebankWordDetokenizer, TreebankWordTokenizer, TokenizerI};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let tokens = TreebankWordTokenizer::new().tokenize("Don't stop!")?;
+//! assert_eq!(tokens, vec!["Do", "n't", "stop", "!"]);
+//! let refs: Vec<&str> = tokens.iter().map(String::as_str).collect();
+//! let detokenized = TreebankWordDetokenizer::new().detokenize(&refs)?;
+//! assert_eq!(detokenized, "Don't stop!");
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod casual;
 pub mod legality;
@@ -15,9 +36,9 @@ pub mod treebank;
 #[cfg(test)]
 mod tests;
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::error::{NltkError, Result};
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::error::{NltkError, Result};
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
 
 pub use casual::{
     TweetTokenizer, TweetTokenizerConfig, casual_tokenize, reduce_lengthening, remove_handles,
@@ -53,7 +74,7 @@ pub const DEFAULT_MAX_SEXPR_DEPTH: usize = 256;
 
 // DD:DQ-16 — Provide Default and builder methods on TokenizeLimits.
 // DD:DQ-52 — Guard pure-Rust tokenizers against oversized inputs and deep S-expression nesting.
-/// Resource limits applied by pure-Rust tokenizers in `nltk_text::tokenize`.
+/// Resource limits applied by pure-Rust tokenizers in `nltk_resf_text::tokenize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TokenizeLimits {
     /// Maximum allowed UTF-8 input length in bytes.

@@ -9,18 +9,18 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_corpus::loaders::words_with_finder;
-use nltk_infra::data::{ArchiveLimits, DataFinder, PathPointer};
-use nltk_infra::pathsec::{SafePath, SafeRoot};
-use nltk_infra::tabdata::{decode_lines, decode_table};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
-use nltk_nlp::classify::{
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_corpus::loaders::words_with_finder;
+use nltk_resf_infra::data::{ArchiveLimits, DataFinder, PathPointer};
+use nltk_resf_infra::pathsec::{SafePath, SafeRoot};
+use nltk_resf_infra::tabdata::{decode_lines, decode_table};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_nlp::classify::{
     BinaryMaxentFeatureEncoding, ClassifierI, FeatureSet, FeatureValue, MaxentClassifier,
     MaxentDecoder, MaxentFeatureEncoding, MaxentTabFiles, MaxentTrainConfig, save_maxent_params,
 };
-use nltk_nlp::limits::NlpLimits;
-use nltk_nlp::tag::{TaggedToken, TaggerI, str2tuple};
+use nltk_resf_nlp::limits::NlpLimits;
+use nltk_resf_nlp::tag::{TaggedToken, TaggerI, str2tuple};
 
 use crate::chunk::api::{ChunkNode, ChunkParserI, ChunkTree};
 use crate::chunk::util::DEFAULT_CHUNK_ROOT_LABEL;
@@ -284,6 +284,12 @@ impl NEChunkParserTagger {
     }
 
     /// Train an [`NEChunkParserTagger`] from IOB-labeled POS-tagged sentences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train(
         train_sents: &[Vec<((String, String), String)>],
         config: &MaxentTrainConfig,
@@ -332,6 +338,11 @@ impl NEChunkParserTagger {
     }
 
     /// Configure [`ParseLimits`] enforced during tagging.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(mut self, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         self.limits = limits;
@@ -349,6 +360,10 @@ impl NEChunkParserTagger {
     }
 
     /// Compute the 16-feature dictionary for token `index` given prior IOB `history`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn feature_detector(
         &self,
         tokens: &[(String, String)],
@@ -373,6 +388,11 @@ impl NEChunkParserTagger {
     }
 
     /// Assign an IOB named-entity tag to every `(word, pos)` token in `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn tag_pos(&self, tokens: &[(String, String)]) -> Result<Vec<((String, String), String)>> {
         self.limits.check_token_count(tokens.len())?;
         let mut history: Vec<String> = Vec::with_capacity(tokens.len());
@@ -428,12 +448,22 @@ impl NEChunkParser {
     }
 
     /// Construct an [`NEChunkParser`] from in-memory 4-file Maxent `tab` artifacts.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn from_maxent_files(files: &MaxentTabFiles) -> Result<Self> {
         Self::from_maxent_files_with_limits(files, &NlpLimits::default(), ParseLimits::default())
     }
 
     /// Construct an [`NEChunkParser`] from [`MaxentTabFiles`] under explicit [`NlpLimits`] and
     /// [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn from_maxent_files_with_limits(
         files: &MaxentTabFiles,
         nlp_limits: &NlpLimits,
@@ -458,6 +488,12 @@ impl NEChunkParser {
     ///
     /// Optionally loads `corpora/words` (`en-basic`, 850 words) from the same `finder`, falling
     /// back cleanly to an empty wordlist when `corpora/words` is not installed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Io`], or [`NltkError::Domain`] if input validation, security/resource limits,
+    /// or processing constraints fail.
     pub fn load(finder: &DataFinder, binary: bool) -> Result<Self> {
         Self::load_with_limits(
             finder,
@@ -468,6 +504,12 @@ impl NEChunkParser {
     }
 
     /// Load a pretrained `maxent_ne_chunker_tab` model through `finder` with explicit limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Io`], or [`NltkError::Domain`] if input validation, security/resource limits,
+    /// or processing constraints fail.
     pub fn load_with_limits(
         finder: &DataFinder,
         binary: bool,
@@ -488,16 +530,33 @@ impl NEChunkParser {
     }
 
     /// Load a pretrained `maxent_ne_chunker_tab` model using [`DataFinder::from_env`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Io`] if input validation, security/resource limits, or processing constraints
+    /// fail.
     pub fn from_env(binary: bool) -> Result<Self> {
         Self::load(&DataFinder::from_env(), binary)
     }
 
     /// Train a new [`NEChunkParser`] from gold-standard named-entity [`ChunkTree`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn train(train_trees: &[ChunkTree]) -> Result<Self> {
         Self::train_with_config(train_trees, &MaxentTrainConfig::default(), BTreeSet::new())
     }
 
     /// Train a new [`NEChunkParser`] with explicit [`MaxentTrainConfig`] and English wordlist.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train_with_config(
         train_trees: &[ChunkTree],
         config: &MaxentTrainConfig,
@@ -528,6 +587,11 @@ impl NEChunkParser {
     }
 
     /// Override [`ParseLimits`] enforced during parsing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(mut self, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         self.tagger = self.tagger.with_limits(limits)?;
@@ -546,6 +610,10 @@ impl NEChunkParser {
     }
 
     /// Save the Maxent model parameters as 4 LF-only UTF-8 `tab` files strictly inside `root`/`rel_dir`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn save_params(&self, root: &SafeRoot, rel_dir: impl AsRef<Path>) -> Result<SafePath> {
         let Some(ref enc) = self.tagger.binary_encoding else {
             return Err(chunk_err(
@@ -730,6 +798,10 @@ fn decode_maxent_with_encoding(
 
 // DD:DQ-124 — Tier 1 stateless ne_chunk reusing a caller-owned NEChunkParser (zero global cache).
 /// Chunk named entities in a single POS-tagged sentence using a caller-owned [`NEChunkParser`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn ne_chunk_with(
     chunker: &NEChunkParser,
     tagged_tokens: &[(String, String)],
@@ -739,6 +811,10 @@ pub fn ne_chunk_with(
 
 // DD:DQ-124 — Tier 1 stateless ne_chunk_sents reusing a caller-owned NEChunkParser.
 /// Chunk named entities across multiple POS-tagged sentences using a caller-owned [`NEChunkParser`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn ne_chunk_sents_with(
     chunker: &NEChunkParser,
     tagged_sents: &[&[(String, String)]],
@@ -749,6 +825,11 @@ pub fn ne_chunk_sents_with(
 // DD:DQ-124 — Tier 2 stateless ne_chunk loading NEChunkParser via an injected DataFinder.
 /// Chunk named entities in a single POS-tagged sentence by loading `maxent_ne_chunker_tab` via
 /// `finder` (`binary = true` yields `"NE"` labels; `binary = false` yields multiclass ACE labels).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or [`NltkError::Io`]
+/// if input validation, security/resource limits, or processing constraints fail.
 pub fn ne_chunk_with_finder(
     finder: &DataFinder,
     tagged_tokens: &[(String, String)],
@@ -761,6 +842,11 @@ pub fn ne_chunk_with_finder(
 // DD:DQ-124 — Tier 2 stateless ne_chunk_sents sharing one DataFinder load across all sentences.
 /// Chunk named entities across multiple POS-tagged sentences, loading `maxent_ne_chunker_tab` once
 /// through `finder`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or [`NltkError::Io`]
+/// if input validation, security/resource limits, or processing constraints fail.
 pub fn ne_chunk_sents_with_finder(
     finder: &DataFinder,
     tagged_sents: &[&[(String, String)]],
@@ -773,6 +859,11 @@ pub fn ne_chunk_sents_with_finder(
 // DD:F-1 — Preserve Python NLTK top-level ne_chunk convenience entry point without global cache.
 // DD:DQ-124 — Tier 3 convenience ne_chunk backed by DataFinder::from_env().
 /// Chunk named entities in a single POS-tagged sentence using [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or [`NltkError::Io`]
+/// if input validation, security/resource limits, or processing constraints fail.
 pub fn ne_chunk(tagged_tokens: &[(String, String)], binary: bool) -> Result<ChunkTree> {
     ne_chunk_with_finder(&DataFinder::from_env(), tagged_tokens, binary)
 }
@@ -780,6 +871,11 @@ pub fn ne_chunk(tagged_tokens: &[(String, String)], binary: bool) -> Result<Chun
 // DD:F-1 — Preserve Python NLTK top-level ne_chunk_sents convenience entry point without global cache.
 // DD:DQ-124 — Tier 3 convenience ne_chunk_sents backed by DataFinder::from_env().
 /// Chunk named entities across multiple POS-tagged sentences using [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`], or [`NltkError::Io`]
+/// if input validation, security/resource limits, or processing constraints fail.
 pub fn ne_chunk_sents(
     tagged_sents: &[&[(String, String)]],
     binary: bool,
@@ -790,7 +886,7 @@ pub fn ne_chunk_sents(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nltk_nlp::classify::MaxentAlgorithm;
+    use nltk_resf_nlp::classify::MaxentAlgorithm;
 
     #[test]
     fn shape_and_simplify_pos_match_upstream() {

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::logic::{Expression, Variable};
 
@@ -157,6 +157,10 @@ impl Bindings {
     /// Insert an atomic (non-`Ref`) [`FeatValue`] binding for `var`.
     ///
     /// To bind a nested [`FeatStruct`], use [`Bindings::insert_struct`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn insert(&mut self, var: Variable, value: FeatValue) -> Result<Option<FeatValue>> {
         if let FeatValue::Ref(id) = value
             && !self.arena.contains_key(&id)
@@ -291,6 +295,11 @@ fn collect_vars(
 /// If `vars_to_rename` is `Some`, only variables in that set are renamed; otherwise all
 /// variables appearing in `fs` are renamed. Naming follows NLTK's convention of stripping
 /// trailing ASCII digits and appending the smallest integer `>= 2` absent from `used_vars`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn rename_variables(
     fs: &FeatStruct,
     vars_to_rename: Option<&BTreeSet<Variable>>,
@@ -404,6 +413,11 @@ pub fn remove_variables(fs: &FeatStruct) -> FeatStruct {
 ///
 /// Embedded [`crate::logic::Expression`] values have their variables substituted using capture-avoiding
 /// replacement followed by bounded beta reduction (`Expression::simplify`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn substitute_bindings(fs: &FeatStruct, bindings: &Bindings) -> Result<FeatStruct> {
     if bindings.is_empty() {
         return Ok(fs.clone());
@@ -825,6 +839,10 @@ fn apply_bindings_to_node(
 /// Returns `Ok(Some(unified))` on success, `Ok(None)` when the two structures conflict,
 /// and `Err(NltkError::Domain { module: "featstruct", .. })` if a resource limit is exceeded
 /// or a forbidden cycle is detected.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn unify(
     fs1: &FeatStruct,
     fs2: &FeatStruct,
@@ -834,6 +852,11 @@ pub fn unify(
 }
 
 /// Unify two feature structures under an explicit [`UnifyConfig`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn unify_with_config(
     fs1: &FeatStruct,
     fs2: &FeatStruct,
@@ -982,6 +1005,11 @@ pub fn unify_with_config(
 // DD:DQ-44 — Subsumption defined as fs2 == unify(fs1, fs2) including reentrance parity.
 /// Return `true` if `fs1` subsumes `fs2` (that is, `fs2` is at least as specific as `fs1`,
 /// including reentrance structure).
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn subsumes(fs1: &FeatStruct, fs2: &FeatStruct) -> Result<bool> {
     match unify(fs1, fs2, None)? {
         Some(unified) => Ok(fs2.equal_values(&unified, true)),

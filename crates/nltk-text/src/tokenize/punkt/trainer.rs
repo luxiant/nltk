@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use nltk_core::probability::FreqDist;
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_core::probability::FreqDist;
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::{
     ORTHO_BEG_UC, ORTHO_MID_UC, PunktLanguageVars, PunktParameters, PunktToken,
@@ -187,6 +187,11 @@ impl PunktTrainer {
     }
 
     /// Create a [`PunktTrainer`] with custom [`PunktTrainConfig`] and [`PunktLanguageVars`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_config(config: PunktTrainConfig, lang_vars: PunktLanguageVars) -> Result<Self> {
         config.validate()?;
         Ok(Self {
@@ -213,6 +218,11 @@ impl PunktTrainer {
     }
 
     /// Collect statistics from `text`, optionally running [`Self::finalize_training`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(&mut self, text: &str, finalize: bool) -> Result<()> {
         self.config.validate()?;
         self.config.limits.check_input_bytes(text)?;
@@ -225,6 +235,11 @@ impl PunktTrainer {
     }
 
     /// Collect statistics from a pre-tokenized slice of token strings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_tokens(&mut self, tokens: &[&str], finalize: bool) -> Result<()> {
         self.config.validate()?;
         let total_bytes: usize = tokens.iter().map(|t| t.len()).sum();

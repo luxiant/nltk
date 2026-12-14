@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use nltk_core::logic::{DEFAULT_MAX_EXPR_NODES, Expression, Variable, unique_variable};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::logic::{DEFAULT_MAX_EXPR_NODES, Expression, Variable, unique_variable};
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-139 — Eliminate global mutable counters in Skolemization using deterministic local BTreeSet tracking.
 // DD:DQ-144 — Provide pure first-order Skolemization and CNF distribution for ResolutionProver and HoleSemantics.
@@ -48,6 +48,10 @@ pub(crate) fn collect_all_vars(expr: &Expression, out: &mut BTreeSet<Variable>) 
 
 /// Construct a fresh Skolem function application `F<n>(u1, ..., uk)` over `univ_scope`,
 /// updating `used_vars` deterministically.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`] if input validation, configured limits, or delegated operations fail.
 pub fn skolem_function(
     univ_scope: &BTreeSet<Variable>,
     used_vars: &mut BTreeSet<Variable>,
@@ -66,11 +70,21 @@ pub fn skolem_function(
 ///
 /// Uses deterministic local variable tracking (no process-global counter) and guards CNF
 /// distribution against exponential AST blow-up.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn skolemize(expression: &Expression) -> Result<Expression> {
     skolemize_with_max_nodes(expression, DEFAULT_MAX_EXPR_NODES)
 }
 
 /// Skolemize `expression` into CNF with an explicit maximum AST node budget.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn skolemize_with_max_nodes(expression: &Expression, max_nodes: usize) -> Result<Expression> {
     if max_nodes == 0 {
         return Err(NltkError::invalid_argument(
@@ -241,6 +255,11 @@ fn skolemize_inner(
 }
 
 /// Distribute disjunction `first | second` over conjunctions to produce conjunctive normal form.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn to_cnf(first: Expression, second: Expression, max_nodes: usize) -> Result<Expression> {
     if first.node_count().saturating_add(second.node_count()) > max_nodes {
         return Err(sem_err(format!(

@@ -6,8 +6,8 @@ pub mod trainer;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::error::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::error::{NltkError, Result, SecurityErrorKind};
 
 pub use codec::{PunktDecoder, PunktTabFiles};
 pub use trainer::{
@@ -750,6 +750,11 @@ impl PunktSentenceTokenizer {
     }
 
     /// Train a [`PunktSentenceTokenizer`] directly on `train_text` using default training settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn train(train_text: &str) -> Result<Self> {
         let mut trainer = PunktTrainer::new();
         trainer.train(train_text, true)?;
@@ -760,6 +765,11 @@ impl PunktSentenceTokenizer {
     ///
     /// Pre-validates `language` before invoking `finder` to block path traversal, control
     /// characters, combining marks, and Windows device names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn load(finder: &DataFinder, language: &str) -> Result<Self> {
         let params = codec::load_punkt_params_from_finder(finder, language)?;
         Ok(Self::from_parameters(params))
@@ -793,6 +803,11 @@ impl PunktSentenceTokenizer {
     }
 
     /// Split `text` into sentences with configurable `realign_boundaries`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn sentences_from_text(&self, text: &str, realign_boundaries: bool) -> Result<Vec<String>> {
         let spans = self.span_sentences_from_text(text, realign_boundaries)?;
         Ok(spans
@@ -802,6 +817,11 @@ impl PunktSentenceTokenizer {
     }
 
     /// Return UTF-8 byte spans `(start, end)` of sentences in `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn span_sentences_from_text(
         &self,
         text: &str,
@@ -817,12 +837,22 @@ impl PunktSentenceTokenizer {
     }
 
     /// Return `true` if `text` contains at least one internal sentence break.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn text_contains_sentbreak(&self, text: &str) -> Result<bool> {
         self.limits.check_input_bytes(text)?;
         Ok(self.text_contains_sentbreak_unchecked(text))
     }
 
     /// Return diagnostic decision records for every candidate sentence boundary in `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn debug_decisions(&self, text: &str) -> Result<Vec<PunktDecision>> {
         self.limits.check_input_bytes(text)?;
         let mut out = Vec::new();

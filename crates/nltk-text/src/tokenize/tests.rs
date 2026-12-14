@@ -4,9 +4,9 @@ mod suite {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::error::{NltkError, SecurityErrorKind};
-    use nltk_infra::redos::RedosLimits;
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::error::{NltkError, SecurityErrorKind};
+    use nltk_resf_infra::redos::RedosLimits;
 
     use super::super::*;
 

@@ -1,7 +1,7 @@
 //! Text segmentation evaluation metrics: `windowdiff`, Beeferman's `pk`,
 //! and Generalized Hamming Distance (`ghd`).
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 /// Maximum segmentation length accepted by [`ghd`] (CWE-770 quadratic DP bound).
 // DD:DQ-60 — Named upper bound preventing O(boundaries^2) memory/CPU exhaustion in ghd.
@@ -11,6 +11,10 @@ pub const MAX_GHD_INPUT_LEN: usize = 10_000;
 /// Compute Pevzner & Hearst (2002) `windowdiff` in O(n) time over generic slices.
 ///
 /// Rejects unequal lengths, empty inputs, `k == 0`, or `k > seg1.len()`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-65 — Linear sliding-window windowdiff with strict window bounds.
 pub fn windowdiff<T: PartialEq>(
     seg1: &[T],
@@ -70,6 +74,10 @@ pub fn windowdiff<T: PartialEq>(
 }
 
 /// String convenience wrapper for [`windowdiff`] over Unicode characters.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-65 — Provide windowdiff_str convenience wrapper for string segmentations.
 pub fn windowdiff_str(
     seg1: &str,
@@ -87,6 +95,10 @@ pub fn windowdiff_str(
 ///
 /// When `k` is `None`, derives `round(len / (max(ref_boundaries, 1) * 2.0)).max(1)`
 /// (preventing CWE-369 division by zero on boundary-free references).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-65 — Linear sliding-window pk with CWE-369 boundary-free guard.
 pub fn pk<T: PartialEq>(
     reference: &[T],
@@ -164,6 +176,10 @@ pub fn pk<T: PartialEq>(
 }
 
 /// String convenience wrapper for [`pk`] over Unicode characters.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-65 — Provide pk_str convenience wrapper for string segmentations.
 pub fn pk_str(reference: &str, hypothesis: &str, k: Option<usize>, boundary: char) -> Result<f64> {
     let c1: Vec<char> = reference.chars().collect();
@@ -174,6 +190,10 @@ pub fn pk_str(reference: &str, hypothesis: &str, k: Option<usize>, boundary: cha
 /// Compute the Generalized Hamming Distance (`ghd`) in pure Rust without `numpy`.
 ///
 /// Rejects non-finite or negative cost parameters and inputs longer than [`MAX_GHD_INPUT_LEN`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-60 — Pure-Rust 2D Vec<f64> DP replacing numpy dependency with finite cost checks.
 // DD:DQ-65 — Implement bounded ghd matching Bookstein et al. (2002) and upstream NLTK.
 pub fn ghd<T: PartialEq>(
@@ -260,6 +280,10 @@ pub fn ghd<T: PartialEq>(
 }
 
 /// String convenience wrapper for [`ghd`] over Unicode characters.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 // DD:DQ-65 — Provide ghd_str convenience wrapper for string segmentations.
 pub fn ghd_str(
     reference: &str,

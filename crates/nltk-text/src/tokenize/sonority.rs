@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::{TokenizeLimits, TokenizerI, align_tokens};
 
@@ -46,6 +46,10 @@ impl SyllableTokenizer {
     /// Create a [`SyllableTokenizer`] with a custom descending sonority hierarchy.
     ///
     /// The first level (`hierarchy[0]`) defines the vowel inventory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_hierarchy<S: AsRef<str>>(hierarchy: &[S]) -> Result<Self> {
         if hierarchy.is_empty() {
             return Err(NltkError::invalid_argument(

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::tbl::feature::Feature;
@@ -24,6 +24,10 @@ impl Template {
     /// Construct a new [`Template`] with an unassigned (`""`) identifier.
     ///
     /// Returns [`NltkError::InvalidArgument`] if `features` is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(features: Vec<Feature>) -> Result<Self> {
         Self::with_id("", features)
     }
@@ -31,6 +35,10 @@ impl Template {
     /// Construct a new [`Template`] with an explicit identifier `id`.
     ///
     /// Returns [`NltkError::InvalidArgument`] if `features` is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_id(id: impl Into<String>, features: Vec<Feature>) -> Result<Self> {
         if features.is_empty() {
             return Err(NltkError::invalid_argument(
@@ -158,6 +166,11 @@ impl Template {
     ///
     /// When `combinations` is `None`, all subset sizes `1..=feature_lists.len()` are explored.
     /// Assigned template IDs are deterministic zero-padded strings `"000"`, `"001"`, ...
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn expand(
         feature_lists: &[Vec<Feature>],
         combinations: Option<(usize, usize)>,

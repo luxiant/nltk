@@ -1,8 +1,8 @@
 //! Kyoto University and NTT Blog Corpus reader (`KNBCorpusReader`).
 
-use nltk_core::dependency::DependencyGraph;
-use nltk_core::tree::Tree;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::dependency::DependencyGraph;
+use nltk_resf_core::tree::Tree;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -162,6 +162,11 @@ pub struct KNBCorpusReader {
 
 impl KNBCorpusReader {
     /// Construct a [`KNBCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -173,6 +178,11 @@ impl KNBCorpusReader {
 
     /// Construct a [`KNBCorpusReader`] with explicit encoding (such as [`CorpusEncoding::EucJp`])
     /// and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -184,6 +194,11 @@ impl KNBCorpusReader {
     }
 
     /// Return morpheme-tagged sentences `(surface, annotation_str)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<KnbMorph>>> {
         let ids = self.base.resolve_fileids(fileids)?;
         let mut sents = Vec::new();
@@ -215,6 +230,11 @@ impl KNBCorpusReader {
     }
 
     /// Return flat morpheme-tagged words.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<KnbMorph>> {
         let mut out = Vec::new();
         for sent in self.tagged_sents(fileids)? {
@@ -224,6 +244,11 @@ impl KNBCorpusReader {
     }
 
     /// Return untagged sentences of morpheme surface forms.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         Ok(self
             .tagged_sents(fileids)?
@@ -233,6 +258,11 @@ impl KNBCorpusReader {
     }
 
     /// Return flat morpheme surface forms.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for sent in self.sents(fileids)? {
@@ -242,11 +272,20 @@ impl KNBCorpusReader {
     }
 
     /// Return parsed bunsetsu [`DependencyGraph`] objects using [`default_knbc_morphs2str`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn dependency_graphs(&self, fileids: Option<&[&str]>) -> Result<Vec<DependencyGraph>> {
         self.dependency_graphs_with(fileids, default_knbc_morphs2str)
     }
 
     /// Return parsed bunsetsu [`DependencyGraph`] objects using a custom `morphs2str` formatter.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn dependency_graphs_with<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -276,11 +315,20 @@ impl KNBCorpusReader {
     }
 
     /// Return parsed bunsetsu trees (`Tree<String, String>`) using [`default_knbc_morphs2str`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn parsed_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Tree<String, String>>> {
         self.parsed_sents_with(fileids, default_knbc_morphs2str)
     }
 
     /// Return parsed bunsetsu trees using a custom `morphs2str` formatter.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parsed_sents_with<F>(
         &self,
         fileids: Option<&[&str]>,

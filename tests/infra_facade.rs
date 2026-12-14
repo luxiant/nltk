@@ -5,54 +5,56 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use nltk::collections::{
+use nltk_resf::collections::{
     LazyConcatenation, LazyEnumerate, LazyMap, LazySequence, LazySubsequence, LazyZip, OrderedMap,
 };
-use nltk::data::{
+use nltk_resf::data::{
     ArchiveLimits, DEFAULT_MAX_ARCHIVE_ENTRIES, DEFAULT_MAX_ARCHIVE_ENTRY_BYTES,
     DEFAULT_MAX_ARCHIVE_TOTAL_BYTES, DEFAULT_MAX_COMPRESSION_RATIO, DataFinder,
     MAX_ZIP_FALLBACK_DEPTH, PathPointer, ResourceDecoder, ResourceFormat,
 };
-use nltk::downloader::{
+use nltk_resf::downloader::{
     DEFAULT_INDEX_URL, DEFAULT_MAX_DOWNLOAD_BYTES, DownloadConfig, Downloader, InstallStatus,
     MemoryTransport, OfflineTransport, parse_index_xml,
 };
-use nltk::jsontags::{
+use nltk_resf::jsontags::{
     DEFAULT_MAX_JSON_DEPTH, JsonTagCodec, JsonTagRegistry, JsonValue, TAG_PREFIX,
 };
-use nltk::pathsec::{SafeRoot, validate_archive_member_path};
-use nltk::redos::{
+use nltk_resf::pathsec::{SafeRoot, validate_archive_member_path};
+use nltk_resf::redos::{
     BoundedRegex, DEFAULT_COMPILED_SIZE_LIMIT, DEFAULT_DFA_SIZE_LIMIT, DEFAULT_MAX_INPUT_LEN,
     DEFAULT_MAX_PATTERN_LEN, RedosLimits,
 };
-use nltk::tabdata::{
+use nltk_resf::tabdata::{
     decode_int_map, decode_lines, decode_row, decode_string_map, decode_string_set, decode_table,
     encode_int_map, encode_lines, encode_row, encode_string_map, encode_string_set, encode_table,
 };
-use nltk::util::{
+use nltk_resf::util::{
     MAX_EVERYGRAMS_DEFAULT_LEN, MAX_SKIPGRAMS_COMBINATIONS_PER_WINDOW, PadOptions,
     bigrams_with_options, breadth_first, choose, flatten, invert_dict, invert_graph,
     ngrams_with_options, pad_sequence_with, transitive_closure, trigrams_with_options, unique_list,
 };
-use nltk::{NltkError, Result, SecurityErrorKind};
+use nltk_resf::{NltkError, Result, SecurityErrorKind};
 
 // DD:DQ-14 — Verify top-level convenience function re-exports on the nltk crate root.
 #[test]
 fn top_level_facade_convenience_functions_work() {
     assert_eq!(
-        nltk::bigrams(["the", "quick", "fox"]).collect::<Vec<_>>(),
+        nltk_resf::bigrams(["the", "quick", "fox"]).collect::<Vec<_>>(),
         vec![("the", "quick"), ("quick", "fox")]
     );
     assert_eq!(
-        nltk::trigrams([1, 2, 3, 4]).collect::<Vec<_>>(),
+        nltk_resf::trigrams([1, 2, 3, 4]).collect::<Vec<_>>(),
         vec![(1, 2, 3), (2, 3, 4)]
     );
     assert_eq!(
-        nltk::ngrams([1, 2, 3, 4], 2).unwrap().collect::<Vec<_>>(),
+        nltk_resf::ngrams([1, 2, 3, 4], 2)
+            .unwrap()
+            .collect::<Vec<_>>(),
         vec![vec![1, 2], vec![2, 3], vec![3, 4]]
     );
     assert_eq!(
-        nltk::everygrams(["a", "b", "c"], 1, Some(2))
+        nltk_resf::everygrams(["a", "b", "c"], 1, Some(2))
             .unwrap()
             .collect::<Vec<_>>(),
         vec![
@@ -64,7 +66,7 @@ fn top_level_facade_convenience_functions_work() {
         ]
     );
     assert_eq!(
-        nltk::skipgrams(["a", "b", "c", "d"], 2, 1)
+        nltk_resf::skipgrams(["a", "b", "c", "d"], 2, 1)
             .unwrap()
             .collect::<Vec<_>>(),
         vec![
@@ -76,7 +78,7 @@ fn top_level_facade_convenience_functions_work() {
         ]
     );
     assert_eq!(
-        nltk::pad_sequence(
+        nltk_resf::pad_sequence(
             ["hi"],
             2,
             PadOptions::new()
@@ -90,7 +92,7 @@ fn top_level_facade_convenience_functions_work() {
         vec![Some("<s>"), Some("hi"), Some("</s>")]
     );
     assert_eq!(
-        nltk::pairwise([10, 20, 30]).collect::<Vec<_>>(),
+        nltk_resf::pairwise([10, 20, 30]).collect::<Vec<_>>(),
         vec![(10, 20), (20, 30)]
     );
 }
@@ -214,7 +216,7 @@ fn facade_pathsec_redos_and_error_scenarios() {
         })
     ));
     assert!(matches!(
-        nltk::ngrams([1, 2], 0),
+        nltk_resf::ngrams([1, 2], 0),
         Err(NltkError::InvalidArgument { .. })
     ));
 }

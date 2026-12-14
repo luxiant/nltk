@@ -7,15 +7,15 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use nltk_core::featstruct::{
+use nltk_resf_core::featstruct::{
     Bindings, FeatStruct, FeatValue, UnifyConfig, find_variables, rename_variables,
     substitute_bindings, unify_with_config,
 };
-use nltk_core::grammar::{FeatureGrammar, FeatureProduction, FeatureSymbol};
-use nltk_core::logic::{Variable, unique_variable};
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::util::{invert_graph, transitive_closure};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::grammar::{FeatureGrammar, FeatureProduction, FeatureSymbol};
+use nltk_resf_core::logic::{Variable, unique_variable};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::util::{invert_graph, transitive_closure};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 use crate::parse::chart::LeafEdge;
@@ -53,14 +53,31 @@ pub trait FeatureParserI: Send + Sync {
 
     /// Parse a tokenized sentence into all valid [`FeatureTree`] derivations permitted by the
     /// parser's grammar and resource limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn parse(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>>;
 
     /// Parse a tokenized sentence and return the first derivation, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     fn parse_one(&self, tokens: &[&str]) -> Result<Option<FeatureTree>> {
         Ok(self.parse(tokens)?.into_iter().next())
     }
 
     /// Parse a batch of tokenized sentences in order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     fn parse_sents(&self, sents: &[&[&str]]) -> Result<Vec<Vec<FeatureTree>>> {
         let mut out = Vec::with_capacity(sents.len());
         for sent in sents {
@@ -182,6 +199,12 @@ impl Hash for FeatureTreeEdge {
 impl FeatureTreeEdge {
     /// Construct a validated [`FeatureTreeEdge`], applying and clearing `bindings` automatically
     /// when `dot == rhs.len()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn new(
         span: (usize, usize),
         lhs: FeatStruct,
@@ -302,6 +325,11 @@ impl FeatureTreeEdge {
     }
 
     /// Return the next unmatched symbol with current `bindings` substituted in.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn next_with_bindings(&self) -> Result<Option<FeatureSymbol>> {
         match self.nextsym() {
             None => Ok(None),
@@ -330,6 +358,11 @@ impl FeatureTreeEdge {
     }
 
     /// Advance the dot by one with updated `new_end` and `bindings`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn move_dot_forward(&self, new_end: usize, bindings: Bindings) -> Result<Self> {
         if self.is_complete() {
             return Err(parse_err(
@@ -501,6 +534,11 @@ impl FeatureLeftCornerTable {
     ///
     /// Rejects grammars containing empty (`epsilon`) productions with
     /// [`NltkError::InvalidArgument`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_grammar(grammar: &FeatureGrammar) -> Result<Self> {
         if !is_feature_grammar_nonempty(grammar) {
             return Err(NltkError::invalid_argument(
@@ -554,11 +592,22 @@ pub struct FeatureChart {
 
 impl FeatureChart {
     /// Construct an empty [`FeatureChart`] for `tokens` using [`ParseLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(tokens: Vec<String>) -> Result<Self> {
         Self::with_limits(tokens, ParseLimits::default())
     }
 
     /// Construct an empty [`FeatureChart`] for `tokens` under explicit `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(tokens: Vec<String>, limits: ParseLimits) -> Result<Self> {
         limits.check_token_count(tokens.len())?;
         Ok(Self {
@@ -632,6 +681,12 @@ impl FeatureChart {
     /// Insert `edge` together with child-pointer lists `cpls`.
     ///
     /// Returns `Ok(true)` if `edge` is new or if at least one new child-pointer list was added.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn insert(&mut self, edge: FeatureEdge, cpls: Vec<Vec<FeatureEdge>>) -> Result<bool> {
         self.tick_step()?;
         let is_new_edge = !self.edge_set.contains(&edge);
@@ -658,6 +713,11 @@ impl FeatureChart {
     }
 
     /// Insert `new_edge` created by advancing `previous_edge` over `child_edge`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn insert_with_backpointer(
         &mut self,
         new_edge: FeatureTreeEdge,
@@ -740,6 +800,12 @@ impl FeatureChart {
 
     /// Extract all complete parse [`FeatureTree`]s whose root spans `(0, num_leaves)` and unifies
     /// with `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parses(&self, start: &FeatStruct) -> Result<Vec<FeatureTree>> {
         let unify_cfg = UnifyConfig::default()
             .with_max_steps(self.limits.max_unify_steps)
@@ -903,11 +969,22 @@ pub struct InstantiateVarsChart {
 
 impl InstantiateVarsChart {
     /// Construct a new [`InstantiateVarsChart`] for `tokens` using [`ParseLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(tokens: Vec<String>) -> Result<Self> {
         Self::with_limits(tokens, ParseLimits::default())
     }
 
     /// Construct a new [`InstantiateVarsChart`] under explicit `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_limits(tokens: Vec<String>, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: FeatureChart::with_limits(tokens, limits)?,
@@ -928,6 +1005,12 @@ impl InstantiateVarsChart {
 
     /// Instantiate any `@`-prefixed variables in a complete [`FeatureTreeEdge`]'s LHS, returning
     /// the instantiated edge and whether instantiation was applied.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn instantiate_edge(&mut self, edge: &FeatureTreeEdge) -> Result<FeatureTreeEdge> {
         if !edge.is_complete()
             || self.inner.contains(&FeatureEdge::Tree(edge.clone()))
@@ -965,6 +1048,12 @@ impl InstantiateVarsChart {
     /// Insert `edge` after instantiating `@`-prefixed variables on completed edges.
     ///
     /// Returns `Ok(Some(stored_edge))` if the edge or a new child-pointer list was inserted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn insert(
         &mut self,
         edge: FeatureEdge,
@@ -989,6 +1078,12 @@ impl InstantiateVarsChart {
     /// Insert `new_edge` with backpointer after instantiating `@`-prefixed variables if complete.
     ///
     /// Returns `Ok(Some(stored_edge))` if inserted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn insert_with_backpointer(
         &mut self,
         new_edge: FeatureTreeEdge,
@@ -1014,6 +1109,11 @@ impl InstantiateVarsChart {
     }
 
     /// Extract complete parse trees unifying with `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn parses(&self, start: &FeatStruct) -> Result<Vec<FeatureTree>> {
         self.inner.parses(start)
     }
@@ -1719,6 +1819,12 @@ impl FeatureChartParser {
 
     /// Construct a [`FeatureChartParser`] with an explicit [`FeatureChartStrategy`] and
     /// [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_strategy(
         grammar: FeatureGrammar,
         strategy: FeatureChartStrategy,
@@ -1741,6 +1847,11 @@ impl FeatureChartParser {
     }
 
     /// Construct a [`FeatureChartParser`] using the default strategy and explicit `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn with_limits(grammar: FeatureGrammar, limits: ParseLimits) -> Result<Self> {
         Self::with_strategy(
             grammar,
@@ -1760,6 +1871,12 @@ impl FeatureChartParser {
     }
 
     /// Run chart recognition and return the populated [`FeatureChart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<FeatureChart> {
         self.limits.check_token_count(tokens.len())?;
         self.grammar.check_coverage(tokens)?;
@@ -1778,6 +1895,12 @@ impl FeatureChartParser {
     }
 
     /// Run chart recognition using [`InstantiateVarsChart`] to instantiate `@`-prefixed variables.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn chart_parse_instantiate_vars(&self, tokens: &[&str]) -> Result<InstantiateVarsChart> {
         self.limits.check_token_count(tokens.len())?;
         self.grammar.check_coverage(tokens)?;
@@ -1796,6 +1919,12 @@ impl FeatureChartParser {
     }
 
     /// Parse `tokens` using [`InstantiateVarsChart`] and return all resulting [`FeatureTree`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse_with_instantiate_vars(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>> {
         let chart = self.chart_parse_instantiate_vars(tokens)?;
         chart.parses(self.grammar.start())
@@ -1823,11 +1952,22 @@ macro_rules! define_feature_parser_wrapper {
 
         impl $name {
             /// Construct with [`ParseLimits::default`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur.
             pub fn new(grammar: FeatureGrammar) -> Result<Self> {
                 Self::with_limits(grammar, ParseLimits::default())
             }
 
             /// Construct with explicit [`ParseLimits`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+            /// underlying [`NltkError`] failures.
             pub fn with_limits(grammar: FeatureGrammar, limits: ParseLimits) -> Result<Self> {
                 Ok(Self {
                     inner: FeatureChartParser::with_strategy(
@@ -1839,11 +1979,21 @@ macro_rules! define_feature_parser_wrapper {
             }
 
             /// Run chart recognition and return the populated [`FeatureChart`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur.
             pub fn chart_parse(&self, tokens: &[&str]) -> Result<FeatureChart> {
                 self.inner.chart_parse(tokens)
             }
 
             /// Parse `tokens` with [`InstantiateVarsChart`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur.
             pub fn parse_with_instantiate_vars(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>> {
                 self.inner.parse_with_instantiate_vars(tokens)
             }
@@ -1887,6 +2037,12 @@ macro_rules! define_feature_parser_wrapper {
             }
 
             /// Construct with explicit [`ParseLimits`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+            /// underlying [`NltkError`] failures.
             pub fn with_limits(grammar: FeatureGrammar, limits: ParseLimits) -> Result<Self> {
                 Ok(Self {
                     inner: FeatureChartParser::with_strategy(
@@ -1898,11 +2054,21 @@ macro_rules! define_feature_parser_wrapper {
             }
 
             /// Run chart recognition and return the populated [`FeatureChart`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur.
             pub fn chart_parse(&self, tokens: &[&str]) -> Result<FeatureChart> {
                 self.inner.chart_parse(tokens)
             }
 
             /// Parse `tokens` with [`InstantiateVarsChart`].
+            ///
+            /// # Errors
+            ///
+            /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+            /// out-of-range arguments or domain or algorithmic constraints occur.
             pub fn parse_with_instantiate_vars(&self, tokens: &[&str]) -> Result<Vec<FeatureTree>> {
                 self.inner.parse_with_instantiate_vars(tokens)
             }
@@ -1974,7 +2140,7 @@ define_feature_parser_wrapper!(
 
 #[cfg(test)]
 mod tests {
-    use nltk_core::featstruct::FeatKey;
+    use nltk_resf_core::featstruct::FeatKey;
 
     use super::*;
 
@@ -2081,7 +2247,7 @@ mod tests {
             format!(
                 "{:?}",
                 FeatValue::Expression(
-                    nltk_core::logic::Expression::from_string("bark(cyril)").unwrap()
+                    nltk_resf_core::logic::Expression::from_string("bark(cyril)").unwrap()
                 )
             )
         );

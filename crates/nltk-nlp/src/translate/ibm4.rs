@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::translate::api::AlignedSent;
 use crate::translate::ibm_model::{
@@ -42,6 +42,10 @@ pub struct IBMModel4 {
 
 impl IBMModel4 {
     /// Train an [`IBMModel4`] on `corpus` for `iterations` EM steps using explicit word classes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn train(
         corpus: &mut [AlignedSent],
         iterations: usize,
@@ -57,6 +61,11 @@ impl IBMModel4 {
     }
 
     /// Train an [`IBMModel4`] on `corpus` using an explicit [`IbmTrainConfig`] and word classes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_config(
         corpus: &mut [AlignedSent],
         config: &IbmTrainConfig,
@@ -205,6 +214,11 @@ impl IBMModel4 {
     }
 
     /// Align `sentence_pair` in place using Model 4 hill-climbing and pegging.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn align(&self, sentence_pair: &mut AlignedSent) -> Result<()> {
         Self::validate_word_classes(
             std::slice::from_ref(sentence_pair),
@@ -218,6 +232,11 @@ impl IBMModel4 {
     }
 
     /// Align all sentences in `corpus` in place.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn align_all(&self, corpus: &mut [AlignedSent]) -> Result<()> {
         for sent in corpus {
             self.align(sent)?;

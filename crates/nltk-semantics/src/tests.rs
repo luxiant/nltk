@@ -4,17 +4,17 @@ mod suite {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use nltk_core::dependency::DependencyGraph;
-    use nltk_core::featstruct::{FeatKey, FeatList, FeatStruct, FeatValue};
-    use nltk_core::grammar::FeatureGrammar;
-    use nltk_core::logic::{Expression, Variable};
-    use nltk_core::tree::{Tree, TreeNode};
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::pathsec::SafeRoot;
-    use nltk_infra::redos::{BoundedRegex, RedosLimits};
-    use nltk_infra::{NltkError, Result};
-    use nltk_parse::chunk::{ChunkTree, IeerDocument};
-    use nltk_parse::parse::featurechart::FeatureEarleyChartParser;
+    use nltk_resf_core::dependency::DependencyGraph;
+    use nltk_resf_core::featstruct::{FeatKey, FeatList, FeatStruct, FeatValue};
+    use nltk_resf_core::grammar::FeatureGrammar;
+    use nltk_resf_core::logic::{Expression, Variable};
+    use nltk_resf_core::tree::{Tree, TreeNode};
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::pathsec::SafeRoot;
+    use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+    use nltk_resf_infra::{NltkError, Result};
+    use nltk_resf_parse::chunk::{ChunkTree, IeerDocument};
+    use nltk_resf_parse::parse::featurechart::FeatureEarleyChartParser;
 
     use crate::inference::api::{ModelBuilder, Prover};
     use crate::inference::discourse::{
@@ -981,7 +981,7 @@ VB : (\x.([],[<word>(x)]), (subj -o f)) : [subj]
 
     #[test]
     fn test_resolution_find_answers_and_valuation_decoder_utf8() {
-        use nltk_infra::data::ResourceDecoder;
+        use nltk_resf_infra::data::ResourceDecoder;
 
         let res = ResolutionProver::new();
         let p1 = Expression::from_string("man(Socrates)").unwrap();

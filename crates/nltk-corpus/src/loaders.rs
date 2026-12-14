@@ -1,14 +1,29 @@
 //! Two-tier stateless corpus loaders (`<name>_with_finder(&DataFinder)` and `<name>()`).
 //!
 //! Replaces Python NLTK's global `LazyCorpusLoader` singletons with explicit, thread-safe,
-//! test-isolated resource loading.
+//! test-isolated resource loading backed by [`DataFinder`].
+//!
+//! # Examples
+//!
+//! ```rust,no_run
+//! use nltk_resf_corpus::loaders::stopwords_with_finder;
+//! use nltk_resf_infra::data::DataFinder;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let finder = DataFinder::from_env();
+//! let reader = stopwords_with_finder(&finder)?;
+//! let english = reader.words(Some(&["english"]))?;
+//! assert!(!english.is_empty());
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use nltk_infra::Result;
-use nltk_infra::data::DataFinder;
-use nltk_text::tokenize::WhitespaceTokenizer;
+use nltk_resf_infra::Result;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_text::tokenize::WhitespaceTokenizer;
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -42,6 +57,11 @@ use crate::reader::xmldocs::XMLCorpusReader;
 // DD:DQ-76 — Provide stateless 2-tier loaders (<name>_with_finder and <name>) for 22 standard corpora.
 
 /// Load the `stopwords` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn stopwords_with_finder(finder: &DataFinder) -> Result<StopwordsCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/stopwords", &limits)?;
@@ -54,11 +74,21 @@ pub fn stopwords_with_finder(finder: &DataFinder) -> Result<StopwordsCorpusReade
 }
 
 /// Load the `stopwords` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn stopwords() -> Result<StopwordsCorpusReader> {
     stopwords_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `words` word-list corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn words_with_finder(finder: &DataFinder) -> Result<WordListCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/words", &limits)?;
@@ -71,11 +101,21 @@ pub fn words_with_finder(finder: &DataFinder) -> Result<WordListCorpusReader> {
 }
 
 /// Load the `words` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn words() -> Result<WordListCorpusReader> {
     words_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `names` word-list corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn names_with_finder(finder: &DataFinder) -> Result<WordListCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/names", &limits)?;
@@ -88,11 +128,21 @@ pub fn names_with_finder(finder: &DataFinder) -> Result<WordListCorpusReader> {
 }
 
 /// Load the `names` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn names() -> Result<WordListCorpusReader> {
     names_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `cmudict` pronouncing dictionary using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn cmudict_with_finder(finder: &DataFinder) -> Result<CMUDictCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/cmudict", &limits)?;
@@ -105,11 +155,21 @@ pub fn cmudict_with_finder(finder: &DataFinder) -> Result<CMUDictCorpusReader> {
 }
 
 /// Load the `cmudict` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn cmudict() -> Result<CMUDictCorpusReader> {
     cmudict_with_finder(&DataFinder::from_env())
 }
 
 /// Load the categorized POS-tagged `brown` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn brown_with_finder(finder: &DataFinder) -> Result<CategorizedTaggedCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/brown", &limits)?;
@@ -127,11 +187,21 @@ pub fn brown_with_finder(finder: &DataFinder) -> Result<CategorizedTaggedCorpusR
 }
 
 /// Load the `brown` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn brown() -> Result<CategorizedTaggedCorpusReader> {
     brown_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `gutenberg` plaintext corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn gutenberg_with_finder(finder: &DataFinder) -> Result<PlaintextCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/gutenberg", &limits)?;
@@ -145,11 +215,21 @@ pub fn gutenberg_with_finder(finder: &DataFinder) -> Result<PlaintextCorpusReade
 }
 
 /// Load the `gutenberg` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn gutenberg() -> Result<PlaintextCorpusReader> {
     gutenberg_with_finder(&DataFinder::from_env())
 }
 
 /// Load the categorized `reuters` plaintext corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn reuters_with_finder(finder: &DataFinder) -> Result<CategorizedPlaintextCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/reuters", &limits)?;
@@ -167,11 +247,21 @@ pub fn reuters_with_finder(finder: &DataFinder) -> Result<CategorizedPlaintextCo
 }
 
 /// Load the `reuters` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn reuters() -> Result<CategorizedPlaintextCorpusReader> {
     reuters_with_finder(&DataFinder::from_env())
 }
 
 /// Load the categorized `movie_reviews` plaintext corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn movie_reviews_with_finder(finder: &DataFinder) -> Result<CategorizedPlaintextCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/movie_reviews", &limits)?;
@@ -186,11 +276,21 @@ pub fn movie_reviews_with_finder(finder: &DataFinder) -> Result<CategorizedPlain
 }
 
 /// Load the `movie_reviews` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn movie_reviews() -> Result<CategorizedPlaintextCorpusReader> {
     movie_reviews_with_finder(&DataFinder::from_env())
 }
 
 /// Load the Penn Treebank sample (`treebank/combined`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn treebank_with_finder(finder: &DataFinder) -> Result<BracketParseCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/treebank/combined", &limits)?;
@@ -204,11 +304,21 @@ pub fn treebank_with_finder(finder: &DataFinder) -> Result<BracketParseCorpusRea
 }
 
 /// Load the `treebank` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn treebank() -> Result<BracketParseCorpusReader> {
     treebank_with_finder(&DataFinder::from_env())
 }
 
 /// Load the chunked Penn Treebank sample (`treebank/tagged`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn treebank_chunk_with_finder(finder: &DataFinder) -> Result<ChunkedCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/treebank/tagged", &limits)?;
@@ -224,11 +334,21 @@ pub fn treebank_chunk_with_finder(finder: &DataFinder) -> Result<ChunkedCorpusRe
 }
 
 /// Load the `treebank_chunk` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn treebank_chunk() -> Result<ChunkedCorpusReader> {
     treebank_chunk_with_finder(&DataFinder::from_env())
 }
 
 /// Load the raw plaintext Penn Treebank sample (`treebank/raw`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn treebank_raw_with_finder(finder: &DataFinder) -> Result<PlaintextCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/treebank/raw", &limits)?;
@@ -242,11 +362,21 @@ pub fn treebank_raw_with_finder(finder: &DataFinder) -> Result<PlaintextCorpusRe
 }
 
 /// Load the `treebank_raw` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn treebank_raw() -> Result<PlaintextCorpusReader> {
     treebank_raw_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `conll2000` chunking corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn conll2000_with_finder(finder: &DataFinder) -> Result<ConllChunkCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/conll2000", &limits)?;
@@ -261,11 +391,21 @@ pub fn conll2000_with_finder(finder: &DataFinder) -> Result<ConllChunkCorpusRead
 }
 
 /// Load the `conll2000` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn conll2000() -> Result<ConllChunkCorpusReader> {
     conll2000_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `conll2002` named-entity chunking corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn conll2002_with_finder(finder: &DataFinder) -> Result<ConllChunkCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/conll2002", &limits)?;
@@ -280,11 +420,21 @@ pub fn conll2002_with_finder(finder: &DataFinder) -> Result<ConllChunkCorpusRead
 }
 
 /// Load the `conll2002` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn conll2002() -> Result<ConllChunkCorpusReader> {
     conll2002_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `dependency_treebank` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn dependency_treebank_with_finder(finder: &DataFinder) -> Result<DependencyCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/dependency_treebank", &limits)?;
@@ -297,11 +447,21 @@ pub fn dependency_treebank_with_finder(finder: &DataFinder) -> Result<Dependency
 }
 
 /// Load the `dependency_treebank` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn dependency_treebank() -> Result<DependencyCorpusReader> {
     dependency_treebank_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `shakespeare` XML corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn shakespeare_with_finder(finder: &DataFinder) -> Result<XMLCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/shakespeare", &limits)?;
@@ -314,11 +474,21 @@ pub fn shakespeare_with_finder(finder: &DataFinder) -> Result<XMLCorpusReader> {
 }
 
 /// Load the `shakespeare` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn shakespeare() -> Result<XMLCorpusReader> {
     shakespeare_with_finder(&DataFinder::from_env())
 }
 
 /// Load the Japanese `knbc` (`knbc/corpus1`, EUC-JP) corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn knbc_with_finder(finder: &DataFinder) -> Result<KNBCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/knbc/corpus1", &limits)?;
@@ -331,11 +501,21 @@ pub fn knbc_with_finder(finder: &DataFinder) -> Result<KNBCorpusReader> {
 }
 
 /// Load the `knbc` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn knbc() -> Result<KNBCorpusReader> {
     knbc_with_finder(&DataFinder::from_env())
 }
 
 /// Load the comparative `swadesh` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn swadesh_with_finder(finder: &DataFinder) -> Result<SwadeshCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/swadesh", &limits)?;
@@ -348,11 +528,21 @@ pub fn swadesh_with_finder(finder: &DataFinder) -> Result<SwadeshCorpusReader> {
 }
 
 /// Load the `swadesh` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn swadesh() -> Result<SwadeshCorpusReader> {
     swadesh_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `opinion_lexicon` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn opinion_lexicon_with_finder(finder: &DataFinder) -> Result<OpinionLexiconCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/opinion_lexicon", &limits)?;
@@ -365,11 +555,21 @@ pub fn opinion_lexicon_with_finder(finder: &DataFinder) -> Result<OpinionLexicon
 }
 
 /// Load the `opinion_lexicon` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn opinion_lexicon() -> Result<OpinionLexiconCorpusReader> {
     opinion_lexicon_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `sentence_polarity` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn sentence_polarity_with_finder(
     finder: &DataFinder,
 ) -> Result<CategorizedSentencesCorpusReader> {
@@ -387,11 +587,21 @@ pub fn sentence_polarity_with_finder(
 }
 
 /// Load the `sentence_polarity` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn sentence_polarity() -> Result<CategorizedSentencesCorpusReader> {
     sentence_polarity_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `subjectivity` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn subjectivity_with_finder(finder: &DataFinder) -> Result<CategorizedSentencesCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/subjectivity", &limits)?;
@@ -410,11 +620,21 @@ pub fn subjectivity_with_finder(finder: &DataFinder) -> Result<CategorizedSenten
 }
 
 /// Load the `subjectivity` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn subjectivity() -> Result<CategorizedSentencesCorpusReader> {
     subjectivity_with_finder(&DataFinder::from_env())
 }
 
 /// Load the `qc` question-classification corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn qc_with_finder(finder: &DataFinder) -> Result<StringCategoryCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/qc", &limits)?;
@@ -428,24 +648,39 @@ pub fn qc_with_finder(finder: &DataFinder) -> Result<StringCategoryCorpusReader>
 }
 
 /// Load the `qc` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn qc() -> Result<StringCategoryCorpusReader> {
     qc_with_finder(&DataFinder::from_env())
 }
 
 /// Load the local JSON `twitter_samples` corpus using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn twitter_samples_with_finder(finder: &DataFinder) -> Result<TwitterCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/twitter_samples", &limits)?;
     TwitterCorpusReader::with_options(
         root,
         FileIdSpec::pattern(r".*\.json"),
-        Arc::new(nltk_text::tokenize::TweetTokenizer::new()),
+        Arc::new(nltk_resf_text::tokenize::TweetTokenizer::new()),
         CorpusEncoding::Utf8,
         limits,
     )
 }
 
 /// Load the `twitter_samples` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn twitter_samples() -> Result<TwitterCorpusReader> {
     twitter_samples_with_finder(&DataFinder::from_env())
 }
@@ -458,6 +693,11 @@ pub fn twitter_samples() -> Result<TwitterCorpusReader> {
 /// Load Princeton WordNet 3.0 (`corpora/wordnet`) using an explicit [`DataFinder`].
 ///
 /// Automatically attaches `corpora/omw-1.4` when present in `finder`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn wordnet_with_finder(finder: &DataFinder) -> Result<WordNetCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/wordnet", &limits)?;
@@ -466,6 +706,11 @@ pub fn wordnet_with_finder(finder: &DataFinder) -> Result<WordNetCorpusReader> {
 }
 
 /// Load Princeton WordNet 3.0 via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn wordnet() -> Result<WordNetCorpusReader> {
     wordnet_with_finder(&DataFinder::from_env())
 }
@@ -473,6 +718,11 @@ pub fn wordnet() -> Result<WordNetCorpusReader> {
 /// Load Princeton WordNet 3.1 (`corpora/wordnet31`) using an explicit [`DataFinder`].
 ///
 /// Automatically attaches `corpora/omw-1.4` mapped via `corpora/wordnet` (`index.sense`) when both exist.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn wordnet31_with_finder(finder: &DataFinder) -> Result<WordNetCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/wordnet31", &limits)?;
@@ -486,11 +736,21 @@ pub fn wordnet31_with_finder(finder: &DataFinder) -> Result<WordNetCorpusReader>
 }
 
 /// Load Princeton WordNet 3.1 via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn wordnet31() -> Result<WordNetCorpusReader> {
     wordnet31_with_finder(&DataFinder::from_env())
 }
 
 /// Load the WordNet Information Content corpus (`corpora/wordnet_ic`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn wordnet_ic_with_finder(finder: &DataFinder) -> Result<WordNetICCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/wordnet_ic", &limits)?;
@@ -498,6 +758,11 @@ pub fn wordnet_ic_with_finder(finder: &DataFinder) -> Result<WordNetICCorpusRead
 }
 
 /// Load the `wordnet_ic` corpus via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn wordnet_ic() -> Result<WordNetICCorpusReader> {
     wordnet_ic_with_finder(&DataFinder::from_env())
 }
@@ -505,6 +770,11 @@ pub fn wordnet_ic() -> Result<WordNetICCorpusReader> {
 /// Load SentiWordNet 3.0 (`corpora/sentiwordnet`) using an explicit [`DataFinder`].
 ///
 /// Automatically links `corpora/wordnet` when available in `finder`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn sentiwordnet_with_finder(finder: &DataFinder) -> Result<SentiWordNetCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/sentiwordnet", &limits)?;
@@ -522,6 +792,11 @@ pub fn sentiwordnet_with_finder(finder: &DataFinder) -> Result<SentiWordNetCorpu
 }
 
 /// Load `sentiwordnet` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn sentiwordnet() -> Result<SentiWordNetCorpusReader> {
     sentiwordnet_with_finder(&DataFinder::from_env())
 }
@@ -529,6 +804,11 @@ pub fn sentiwordnet() -> Result<SentiWordNetCorpusReader> {
 /// Load PropBank (`corpora/propbank`) using an explicit [`DataFinder`].
 ///
 /// Automatically attaches `corpora/treebank/combined` when available in `finder`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn propbank_with_finder(finder: &DataFinder) -> Result<PropBankCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/propbank", &limits)?;
@@ -549,11 +829,21 @@ pub fn propbank_with_finder(finder: &DataFinder) -> Result<PropBankCorpusReader>
 }
 
 /// Load `propbank` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn propbank() -> Result<PropBankCorpusReader> {
     propbank_with_finder(&DataFinder::from_env())
 }
 
 /// Load VerbNet 2.1 (`corpora/verbnet`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn verbnet_with_finder(finder: &DataFinder) -> Result<VerbNetCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/verbnet", &limits)?;
@@ -566,11 +856,21 @@ pub fn verbnet_with_finder(finder: &DataFinder) -> Result<VerbNetCorpusReader> {
 }
 
 /// Load `verbnet` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn verbnet() -> Result<VerbNetCorpusReader> {
     verbnet_with_finder(&DataFinder::from_env())
 }
 
 /// Load VerbNet 3.x (`corpora/verbnet3`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn verbnet3_with_finder(finder: &DataFinder) -> Result<VerbNetCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/verbnet3", &limits)?;
@@ -583,11 +883,21 @@ pub fn verbnet3_with_finder(finder: &DataFinder) -> Result<VerbNetCorpusReader> 
 }
 
 /// Load `verbnet3` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn verbnet3() -> Result<VerbNetCorpusReader> {
     verbnet3_with_finder(&DataFinder::from_env())
 }
 
 /// Load FrameNet 1.7 (`corpora/framenet_v17`) using an explicit [`DataFinder`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn framenet_with_finder(finder: &DataFinder) -> Result<FrameNetCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/framenet_v17", &limits)?;
@@ -595,6 +905,11 @@ pub fn framenet_with_finder(finder: &DataFinder) -> Result<FrameNetCorpusReader>
 }
 
 /// Load `framenet` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn framenet() -> Result<FrameNetCorpusReader> {
     framenet_with_finder(&DataFinder::from_env())
 }
@@ -602,6 +917,11 @@ pub fn framenet() -> Result<FrameNetCorpusReader> {
 /// Load NomBank 1.0 (`corpora/nombank.1.0`) using an explicit [`DataFinder`].
 ///
 /// Automatically attaches `corpora/treebank/combined` when available in `finder`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn nombank_with_finder(finder: &DataFinder) -> Result<NomBankCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/nombank.1.0", &limits)?;
@@ -622,6 +942,11 @@ pub fn nombank_with_finder(finder: &DataFinder) -> Result<NomBankCorpusReader> {
 }
 
 /// Load `nombank` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn nombank() -> Result<NomBankCorpusReader> {
     nombank_with_finder(&DataFinder::from_env())
 }
@@ -629,6 +954,11 @@ pub fn nombank() -> Result<NomBankCorpusReader> {
 /// Load SemCor (`corpora/semcor`) using an explicit [`DataFinder`].
 ///
 /// Automatically attaches `corpora/wordnet` when available in `finder`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn semcor_with_finder(finder: &DataFinder) -> Result<SemcorCorpusReader> {
     let limits = CorpusLimits::default();
     let root = CorpusRoot::open_with_limits(finder, "corpora/semcor", &limits)?;
@@ -645,6 +975,11 @@ pub fn semcor_with_finder(finder: &DataFinder) -> Result<SemcorCorpusReader> {
 }
 
 /// Load `semcor` via [`DataFinder::from_env`].
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox validation,
+/// decoding, or configured corpus limits fail.
 pub fn semcor() -> Result<SemcorCorpusReader> {
     semcor_with_finder(&DataFinder::from_env())
 }

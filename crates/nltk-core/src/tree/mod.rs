@@ -1,4 +1,24 @@
 //! Value-owned syntax trees, non-recursive bracketed parser, formatting, and transforms.
+//!
+//! Mirrors Python `nltk.tree` ([`Tree`], [`ImmutableTree`], [`ProbabilisticTree`],
+//! [`chomsky_normal_form`], [`un_chomsky_normal_form`], [`collapse_unary`]) using value-owned
+//! nodes without parent-pointer reference cycles and bounded iterative parsing
+//! ([`DEFAULT_MAX_TREE_DEPTH`], [`DEFAULT_MAX_TREE_NODES`]).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::tree::{CnfOptions, Tree, chomsky_normal_form};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let mut tree = Tree::from_string("(S (NP the cat) (VP (V chased) (NP a mouse)))")?;
+//! assert_eq!(tree.label(), "S");
+//! assert_eq!(tree.height(), 4);
+//! chomsky_normal_form(&mut tree, &CnfOptions::default())?;
+//! assert_eq!(tree.leaves().len(), 5);
+//! # Ok(())
+//! # }
+//! ```
 
 mod pretty;
 mod transforms;
@@ -6,7 +26,7 @@ mod transforms;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::grammar::{Nonterminal, Production, Symbol};
 use crate::probability::NINF;
@@ -270,6 +290,10 @@ impl TreeParseConfig {
     /// Set custom opening and closing bracket characters.
     ///
     /// Rejects whitespace brackets and identical open/close characters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_brackets(mut self, open: char, close: char) -> Result<Self> {
         if open.is_whitespace() || close.is_whitespace() {
             return Err(NltkError::invalid_argument(
@@ -542,6 +566,11 @@ impl<L, T> Tree<L, T> {
     }
 
     /// Return the lowest [`TreePosition`] dominating `leaves()[start..end]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn treeposition_spanning_leaves(&self, start: usize, end: usize) -> Result<TreePosition> {
         if end <= start {
             return Err(NltkError::invalid_argument(
@@ -663,6 +692,11 @@ impl<L, T> Tree<L, T> {
 impl Tree<String, String> {
     // DD:DQ-35 — Parse bracketed tree strings iteratively with default depth and node caps.
     /// Parse a bracketed tree string using default [`TreeParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &TreeParseConfig::default())
     }
@@ -670,6 +704,11 @@ impl Tree<String, String> {
     // DD:DQ-29 — Report tree parse errors and bound violations as NltkError::Domain("tree").
     // DD:DQ-35 — Implement explicit-stack non-recursive bracketed tree parser preserving escapes.
     /// Parse a bracketed tree string iteratively according to `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn from_string_with_config(input: &str, config: &TreeParseConfig) -> Result<Self> {
         let open_b = config.open_bracket;
         let close_b = config.close_bracket;
@@ -800,6 +839,11 @@ impl Tree<String, String> {
     }
 
     /// Convert this tree in-place into Chomsky Normal Form.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn chomsky_normal_form(&mut self, options: &CnfOptions) -> Result<()> {
         chomsky_normal_form(self, options)
     }
@@ -923,6 +967,11 @@ impl<L, T> ImmutableTree<L, T> {
 
 impl ImmutableTree<String, String> {
     /// Parse a bracketed string directly into an [`ImmutableTree`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn from_string(input: &str) -> Result<Self> {
         Ok(Tree::from_string(input)?.freeze())
     }
@@ -967,11 +1016,20 @@ impl<L, T> ProbabilisticTree<L, T> {
     }
 
     /// Construct a [`ProbabilisticTree`] with probability `prob` in `[0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(label: L, children: Vec<TreeNode<L, T>>, prob: f64) -> Result<Self> {
         Self::from_tree(Tree::new(label, children), prob)
     }
 
     /// Wrap an existing [`Tree`] with probability `prob` in `[0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_tree(tree: Tree<L, T>, prob: f64) -> Result<Self> {
         let valid_prob = Self::validate_prob(prob)?;
         Ok(Self {
@@ -981,6 +1039,10 @@ impl<L, T> ProbabilisticTree<L, T> {
     }
 
     /// Construct a [`ProbabilisticTree`] from a base-2 log-probability `<= 0.0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_logprob(label: L, children: Vec<TreeNode<L, T>>, logprob: f64) -> Result<Self> {
         if !logprob.is_finite() || logprob > 0.0 {
             return Err(NltkError::invalid_argument(
@@ -1011,12 +1073,21 @@ impl<L, T> ProbabilisticTree<L, T> {
     }
 
     /// Update the probability after validating that it is finite and within `[0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn set_prob(&mut self, prob: f64) -> Result<()> {
         self.prob = Self::validate_prob(prob)?;
         Ok(())
     }
 
     /// Update the probability from a base-2 log-probability `<= 0.0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn set_logprob(&mut self, logprob: f64) -> Result<()> {
         if !logprob.is_finite() || logprob > 0.0 {
             return Err(NltkError::invalid_argument(

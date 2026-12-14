@@ -3,7 +3,7 @@
 //! All upstream lookahead/lookbehind regular expressions are re-expressed as linear-time
 //! pure-Rust context scanners to prevent catastrophic backtracking without external crates.
 
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::{TokenizeLimits, TokenizerI, align_tokens};
 
@@ -574,6 +574,11 @@ impl TreebankWordTokenizer {
     }
 
     /// Tokenize `text` with an explicit `convert_parentheses` override.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn tokenize_with_options(
         &self,
         text: &str,
@@ -679,6 +684,11 @@ impl NLTKWordTokenizer {
     }
 
     /// Tokenize `text` with an explicit `convert_parentheses` override.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn tokenize_with_options(
         &self,
         text: &str,
@@ -1328,11 +1338,19 @@ impl TreebankWordDetokenizer {
     }
 
     /// Detokenize `tokens` using this instance's configured `convert_parentheses` setting.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn detokenize(&self, tokens: &[&str]) -> Result<String> {
         self.detokenize_with_options(tokens, self.convert_parentheses)
     }
 
     /// Detokenize `tokens` with an explicit `convert_parentheses` override.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn detokenize_with_options(
         &self,
         tokens: &[&str],

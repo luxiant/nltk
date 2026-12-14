@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use nltk_core::probability::{ConditionalFreqDist, ProbDistI};
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::{ConditionalFreqDist, ProbDistI};
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::classify::{ClassifierI, FeatureSet, FeatureValue, NaiveBayesClassifier};
 use crate::limits::NlpLimits;
@@ -31,6 +31,11 @@ pub type FeatureDetector =
 /// Thread-safe sequential backoff tagger trait supporting dynamic `Option<Arc<dyn BackoffTagger>>` chains.
 pub trait BackoffTagger: TaggerI {
     /// Choose a tag for `tokens[index]` given preceding `history` without consulting the backoff.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn choose_tag(
         &self,
         tokens: &[&str],
@@ -47,6 +52,11 @@ pub trait BackoffTagger: TaggerI {
     }
 
     /// Tag `tokens[index]` by trying `self` and walking the backoff chain up to `max_backoff_depth`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     fn tag_one(
         &self,
         tokens: &[&str],
@@ -146,6 +156,11 @@ impl DefaultTagger {
     }
 
     /// Create a [`DefaultTagger`] with explicit [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(tag: impl Into<String>, limits: NlpLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -203,6 +218,10 @@ impl RegexpTagger {
     ///
     /// Patterns are anchored at the start of each token (`\A(?:...)`) to match Python NLTK's
     /// `re.match` semantics.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         patterns: Vec<(String, String)>,
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -216,6 +235,11 @@ impl RegexpTagger {
     }
 
     /// Construct a [`RegexpTagger`] with explicit [`RedosLimits`] and [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(
         patterns: Vec<(String, String)>,
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -386,6 +410,10 @@ pub struct AffixTagger {
 impl AffixTagger {
     /// Train an [`AffixTagger`] using default parameters (`affix_length = -3`,
     /// `min_stem_length = 2`, `cutoff = 0`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn train(
         train: &[Vec<TaggedToken>],
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -404,6 +432,11 @@ impl AffixTagger {
     /// `cutoff`, and [`NlpLimits`].
     ///
     /// Positive `affix_length` extracts prefixes; negative `affix_length` extracts suffixes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_options(
         train: &[Vec<TaggedToken>],
         affix_length: isize,
@@ -433,6 +466,11 @@ impl AffixTagger {
     }
 
     /// Construct an [`AffixTagger`] directly from a pre-built `affix -> tag` table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_model(
         model: BTreeMap<String, String>,
         affix_length: isize,
@@ -526,6 +564,10 @@ pub struct NgramTagger {
 
 impl NgramTagger {
     /// Train an `n`-gram tagger on `train` with optional `backoff` and frequency `cutoff`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn train(
         n: usize,
         train: &[Vec<TaggedToken>],
@@ -536,6 +578,11 @@ impl NgramTagger {
     }
 
     /// Train an `n`-gram tagger with explicit [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_limits(
         n: usize,
         train: &[Vec<TaggedToken>],
@@ -566,6 +613,11 @@ impl NgramTagger {
     }
 
     /// Construct an [`NgramTagger`] directly from a pre-built context-to-tag map.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_model(
         n: usize,
         model: BTreeMap<NgramContext, String>,
@@ -652,6 +704,11 @@ pub struct UnigramTagger {
 
 impl UnigramTagger {
     /// Train a [`UnigramTagger`] on `train`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train: &[Vec<TaggedToken>],
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -663,6 +720,11 @@ impl UnigramTagger {
     }
 
     /// Construct a [`UnigramTagger`] from a `word -> tag` dictionary.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_model(
         model: BTreeMap<String, String>,
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -715,6 +777,11 @@ pub struct BigramTagger {
 
 impl BigramTagger {
     /// Train a [`BigramTagger`] on `train`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train: &[Vec<TaggedToken>],
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -764,6 +831,11 @@ pub struct TrigramTagger {
 
 impl TrigramTagger {
     /// Train a [`TrigramTagger`] on `train`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train: &[Vec<TaggedToken>],
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -822,6 +894,11 @@ pub struct ClassifierBasedTagger {
 
 impl ClassifierBasedTagger {
     /// Construct a [`ClassifierBasedTagger`] from an already-trained `classifier` and `feature_detector`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn from_classifier(
         classifier: Arc<dyn ClassifierI<String>>,
         feature_detector: FeatureDetector,
@@ -841,6 +918,11 @@ impl ClassifierBasedTagger {
     }
 
     /// Train a [`ClassifierBasedTagger`] using [`NaiveBayesClassifier::train`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train: &[Vec<TaggedToken>],
         feature_detector: FeatureDetector,
@@ -861,6 +943,11 @@ impl ClassifierBasedTagger {
     }
 
     /// Train a [`ClassifierBasedTagger`] using a caller-supplied classifier `builder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_builder<B>(
         train: &[Vec<TaggedToken>],
         feature_detector: FeatureDetector,
@@ -998,6 +1085,11 @@ pub struct ClassifierBasedPOSTagger {
 
 impl ClassifierBasedPOSTagger {
     /// Train a [`ClassifierBasedPOSTagger`] using [`NaiveBayesClassifier::train`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(
         train: &[Vec<TaggedToken>],
         backoff: Option<Arc<dyn BackoffTagger>>,
@@ -1010,6 +1102,11 @@ impl ClassifierBasedPOSTagger {
     }
 
     /// Train a [`ClassifierBasedPOSTagger`] with a custom classifier `builder` and [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_builder<B>(
         train: &[Vec<TaggedToken>],
         builder: B,

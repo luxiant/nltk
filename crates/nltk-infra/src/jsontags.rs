@@ -1,4 +1,26 @@
 //! Whitelist-based tagged JSON serialization isolated from external serde types.
+//!
+//! Replaces Python `nltk.jsontags`'s global mutable tag dictionary with an injected,
+//! thread-safe [`JsonTagRegistry`] and workspace-owned [`JsonValue`] tree backed by `BTreeMap`
+//! for deterministic key ordering under nesting depth bounds ([`DEFAULT_MAX_JSON_DEPTH`]).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::jsontags::{DEFAULT_MAX_JSON_DEPTH, JsonValue, parse_json_str};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let value = parse_json_str(r#"{"b": 2, "a": 1}"#, DEFAULT_MAX_JSON_DEPTH)?;
+//! match value {
+//!     JsonValue::Object(map) => {
+//!         let keys: Vec<&str> = map.keys().map(String::as_str).collect();
+//!         assert_eq!(keys, vec!["a", "b"]);
+//!     }
+//!     _ => panic!("expected JSON object"),
+//! }
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -16,6 +38,11 @@ pub const TAG_PREFIX: char = '!';
 
 // DD:DQ-17 — Parse plain JSON into deterministic JsonValue under nesting depth bounds.
 /// Parse a plain JSON document into [`JsonValue`] under `max_depth` without interpreting `!`-tags.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Serialization`] if `input` is malformed
+/// JSON, exceeds `max_depth`, or contains non-finite numbers.
 pub fn parse_json_str(input: &str, max_depth: usize) -> Result<JsonValue> {
     scan_json_depth(input, max_depth)?;
     let raw: serde_json::Value = serde_json::from_str(input)
@@ -52,9 +79,19 @@ pub trait JsonTagCodec: Send + Sync {
     fn tag(&self) -> &str;
 
     /// Decode the inner payload associated with this tag into a [`JsonValue`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] or a domain
+    /// [`NltkError`] if `payload` does not match the tag's schema.
     fn decode_value(&self, payload: &JsonValue) -> Result<JsonValue>;
 
     /// Encode a domain [`JsonValue`] into the inner payload stored under this tag.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] or a domain
+    /// [`NltkError`] if `payload` cannot be represented by this codec.
     fn encode_value(&self, payload: &JsonValue) -> Result<JsonValue>;
 }
 
@@ -106,6 +143,11 @@ impl JsonTagRegistry {
 
     // DD:DQ-17 — Reject empty, prefixed, and duplicate tag registrations explicitly.
     /// Register a codec under its [`JsonTagCodec::tag`] identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] if the tag name
+    /// is empty or whitespace-only, starts with [`TAG_PREFIX`], or is already registered.
     pub fn register(&mut self, codec: Arc<dyn JsonTagCodec>) -> Result<()> {
         let tag = codec.tag();
         if tag.is_empty() || tag.trim().is_empty() {
@@ -142,6 +184,12 @@ impl JsonTagRegistry {
 
     // DD:DQ-17 — Encode whitelisted values as deterministic single-key `{"!<tag>": ...}` JSON.
     /// Encode `value` with the registered codec for `tag` and wrap it as `{"!<tag>": <payload>}`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] if `tag` is not
+    /// registered, if the codec fails to encode `value`, or if the resulting structure exceeds
+    /// `self.max_depth()` or contains non-finite floats.
     pub fn encode_tagged(&self, tag: &str, value: &JsonValue) -> Result<String> {
         let Some(codec) = self.codecs.get(tag) else {
             return Err(NltkError::serialization(
@@ -157,6 +205,11 @@ impl JsonTagRegistry {
     }
 
     /// Serialize any [`JsonValue`] deterministically after enforcing depth and finite-float bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] if `value` exceeds
+    /// `self.max_depth()`, contains non-finite floating-point numbers, or fails JSON encoding.
     pub fn encode_value(&self, value: &JsonValue) -> Result<String> {
         let serde_val = to_serde_value(value, 0, self.max_depth)?;
         serde_json::to_string(&serde_val)
@@ -165,6 +218,12 @@ impl JsonTagRegistry {
 
     // DD:DQ-17 — Parse JSON under depth bounds and decode `!`-tagged single-key objects bottom-up.
     /// Parse a JSON string and recursively decode whitelisted `"!<tag>"` objects bottom-up.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] if `input` is invalid
+    /// JSON, exceeds `self.max_depth()`, references an unregistered `"!<tag>"`, or fails codec
+    /// decoding.
     pub fn decode_str(&self, input: &str) -> Result<JsonValue> {
         let parsed = parse_json_str(input, self.max_depth)?;
         self.decode_tagged_recursive(parsed, 0)

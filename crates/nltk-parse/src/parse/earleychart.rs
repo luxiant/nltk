@@ -4,9 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use nltk_core::grammar::{CFG, Nonterminal};
-use nltk_core::tree::Tree;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::grammar::{CFG, Nonterminal};
+use nltk_resf_core::tree::Tree;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 use crate::parse::api::ParserI;
@@ -42,6 +42,11 @@ impl IncrementalChartParser {
     }
 
     /// Construct an [`IncrementalChartParser`] with an explicit [`ChartStrategy`] and [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_strategy(
         grammar: CFG,
         strategy: ChartStrategy,
@@ -78,6 +83,12 @@ impl IncrementalChartParser {
     }
 
     /// Run incremental chart parsing on `tokens` and return the completed [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.limits.check_token_count(tokens.len())?;
         self.grammar.check_coverage(tokens)?;
@@ -169,6 +180,11 @@ impl EarleyChartParser {
     }
 
     /// Construct an [`EarleyChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: IncrementalChartParser::with_strategy(grammar, ChartStrategy::earley(), limits)?,
@@ -176,6 +192,11 @@ impl EarleyChartParser {
     }
 
     /// Run Earley parsing and return the populated [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -211,6 +232,11 @@ impl IncrementalTopDownChartParser {
     }
 
     /// Construct an [`IncrementalTopDownChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: IncrementalChartParser::with_strategy(
@@ -222,6 +248,11 @@ impl IncrementalTopDownChartParser {
     }
 
     /// Run incremental parsing and return the populated [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -257,6 +288,11 @@ impl IncrementalBottomUpChartParser {
     }
 
     /// Construct an [`IncrementalBottomUpChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: IncrementalChartParser::with_strategy(
@@ -268,6 +304,11 @@ impl IncrementalBottomUpChartParser {
     }
 
     /// Run incremental parsing and return the populated [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -298,6 +339,11 @@ impl IncrementalBottomUpLeftCornerChartParser {
     }
 
     /// Construct an [`IncrementalBottomUpLeftCornerChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: IncrementalChartParser::with_strategy(
@@ -309,6 +355,11 @@ impl IncrementalBottomUpLeftCornerChartParser {
     }
 
     /// Run incremental parsing and return the populated [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }
@@ -334,11 +385,20 @@ pub struct IncrementalLeftCornerChartParser {
 
 impl IncrementalLeftCornerChartParser {
     /// Construct an [`IncrementalLeftCornerChartParser`] with [`ParseLimits::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(grammar: CFG) -> Result<Self> {
         Self::with_limits(grammar, ParseLimits::default())
     }
 
     /// Construct an [`IncrementalLeftCornerChartParser`] with explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_limits(grammar: CFG, limits: ParseLimits) -> Result<Self> {
         Ok(Self {
             inner: IncrementalChartParser::with_strategy(
@@ -350,6 +410,11 @@ impl IncrementalLeftCornerChartParser {
     }
 
     /// Run incremental parsing and return the populated [`Chart`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chart_parse(&self, tokens: &[&str]) -> Result<Chart> {
         self.inner.chart_parse(tokens)
     }

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::data::{ArchiveLimits, DataFinder};
-use nltk_infra::{NltkError, Result, SecurityErrorKind};
+use nltk_resf_infra::data::{ArchiveLimits, DataFinder};
+use nltk_resf_infra::{NltkError, Result, SecurityErrorKind};
 
 /// The 12 coarse tags of the Petrov, Das & McDonald (2012) Universal POS tagset.
 pub const UNIVERSAL_TAGS: [&str; 12] = [
@@ -88,6 +88,10 @@ impl TagsetMapping {
     /// and CRLF line endings are accepted cleanly. When `target == "universal"`, every coarse
     /// tag is validated against [`UNIVERSAL_TAGS`] and duplicate fine tags are rejected with
     /// [`NltkError::Domain`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_tsv(
         source: impl Into<String>,
         target: impl Into<String>,
@@ -166,6 +170,12 @@ impl TagsetMapping {
     /// Supports NLTK aliases (`"wsj"` -> `"en-ptb"`, `"brown"` -> `"en-brown"`), embedded
     /// `"ru-rnc-new"` -> `"universal"`, and identity mappings when `source == target`.
     /// Rejects path-traversal segments in `source` before touching `finder`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn load(finder: &DataFinder, source: &str, target: &str) -> Result<Self> {
         if source.is_empty() || source.trim().is_empty() {
             return Err(NltkError::invalid_argument(
@@ -212,6 +222,12 @@ impl TagsetMapping {
     }
 
     /// Load a tagset mapping using [`DataFinder::from_env`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+    /// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation,
+    /// security/resource limits, or processing constraints fail.
     pub fn from_env(source: &str, target: &str) -> Result<Self> {
         let finder = DataFinder::from_env();
         Self::load(&finder, source, target)
@@ -256,6 +272,12 @@ pub fn map_tag_with(mapping: &TagsetMapping, source_tag: &str) -> String {
 }
 
 /// Map a single tag by loading the table through `finder` (Tier 2 stateless entry point).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+/// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation, security/resource
+/// limits, or processing constraints fail.
 pub fn map_tag_with_finder(
     finder: &DataFinder,
     source: &str,
@@ -267,6 +289,12 @@ pub fn map_tag_with_finder(
 }
 
 /// Map a single tag by loading the table through [`DataFinder::from_env`] (Tier 3 convenience).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`], [`NltkError::SecurityViolation`],
+/// [`NltkError::Serialization`], or [`NltkError::Domain`] if input validation, security/resource
+/// limits, or processing constraints fail.
 pub fn map_tag(source: &str, target: &str, source_tag: &str) -> Result<String> {
     let mapping = TagsetMapping::from_env(source, target)?;
     Ok(map_tag_with(&mapping, source_tag))

@@ -1,11 +1,12 @@
-//! Pure safe Rust command-line interface engine for the `nltk` binary.
+//! Pure safe Rust command-line interface engine for the `nltk-resf` binary.
 //!
 //! All CLI parsing and execution paths are stateless and dependency-injected so they can be
-//! tested deterministically offline with [`nltk::downloader::MemoryTransport`] and in-memory
+//! tested deterministically offline with [`nltk_resf::downloader::MemoryTransport`] and in-memory
 //! I/O buffers.
 
 // DD:F-3 — Deny unsafe code across the CLI library root.
 // DD:DQ-152 — Declare #![deny(unsafe_code)] in crates/nltk-cli/src/lib.rs.
+// DD:DQ-158 — Unify CLI binary name, help output, and error messages under nltk-resf.
 #![deny(unsafe_code)]
 
 use std::env;
@@ -14,22 +15,22 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use nltk::data::DataFinder;
-use nltk::downloader::{
+use nltk_resf::data::DataFinder;
+use nltk_resf::downloader::{
     DEFAULT_INDEX_URL, DownloadConfig, DownloadIndex, Downloader, HttpTransport, InstallStatus,
     default_download_dir,
 };
-use nltk::pathsec::SafeRoot;
-use nltk::tokenize::{
+use nltk_resf::pathsec::SafeRoot;
+use nltk_resf::tokenize::{
     DEFAULT_MAX_TOKENIZE_INPUT_BYTES, TokenizerI, TreebankWordTokenizer, WhitespaceTokenizer,
     WordPunctTokenizer, sent_tokenize_with_finder, word_tokenize_with_finder,
 };
-use nltk::{NltkError, Result};
+use nltk_resf::{NltkError, Result};
 
 const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const TOP_LEVEL_HELP: &str = "\
-Usage: nltk <COMMAND> [OPTIONS]
+Usage: nltk-resf <COMMAND> [OPTIONS]
 
 Commands:
   download   Download, list, or inspect NLTK data packages and collections
@@ -41,7 +42,7 @@ Options:
 ";
 
 const DOWNLOAD_HELP: &str = "\
-Usage: nltk download [OPTIONS] [ID...]
+Usage: nltk-resf download [OPTIONS] [ID...]
 
 Options:
   -d, --dir <DIR>                   Target download directory
@@ -57,7 +58,7 @@ Options:
 ";
 
 const TOKENIZE_HELP: &str = "\
-Usage: nltk tokenize [OPTIONS] [FILE]
+Usage: nltk-resf tokenize [OPTIONS] [FILE]
 
 Options:
   -l, --language <LANG>             Punkt language name (default: english; `en` normalized to `english`)
@@ -99,7 +100,7 @@ impl From<CliExitCode> for ExitCode {
     }
 }
 
-/// Supported tokenizer modes for `nltk tokenize`.
+/// Supported tokenizer modes for `nltk-resf tokenize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TokenizeMode {
@@ -115,7 +116,7 @@ pub enum TokenizeMode {
     Treebank,
 }
 
-/// Parsed options for `nltk download`.
+/// Parsed options for `nltk-resf download`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DownloadArgs {
     /// Optional explicit destination directory (`-d` / `--dir`).
@@ -140,7 +141,7 @@ pub struct DownloadArgs {
     pub help: bool,
 }
 
-/// Parsed options for `nltk tokenize`.
+/// Parsed options for `nltk-resf tokenize`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenizeArgs {
     /// Punkt language name (`-l` / `--language`, default `"english"`).
@@ -181,9 +182,9 @@ pub enum CliCommand {
     Help,
     /// Print CLI version.
     Version,
-    /// Execute `nltk download`.
+    /// Execute `nltk-resf download`.
     Download(DownloadArgs),
-    /// Execute `nltk tokenize`.
+    /// Execute `nltk-resf tokenize`.
     Tokenize(TokenizeArgs),
 }
 
@@ -288,7 +289,7 @@ fn parse_download_args(args: &[String]) -> std::result::Result<DownloadArgs, Str
                 parsed.url = Some(value.to_owned());
             }
             other if other.starts_with('-') => {
-                return Err(format!("unknown option `{other}` for `nltk download`"));
+                return Err(format!("unknown option `{other}` for `nltk-resf download`"));
             }
             id => {
                 parsed.ids.push(id.to_owned());
@@ -299,7 +300,7 @@ fn parse_download_args(args: &[String]) -> std::result::Result<DownloadArgs, Str
 
     if !parsed.help && !parsed.list && !parsed.status && parsed.ids.is_empty() {
         return Err(
-            "`nltk download` requires at least one package/collection ID, `--list`, or `--status`"
+            "`nltk-resf download` requires at least one package/collection ID, `--list`, or `--status`"
                 .to_owned(),
         );
     }
@@ -379,7 +380,7 @@ fn parse_tokenize_args(args: &[String]) -> std::result::Result<TokenizeArgs, Str
                 parsed.data_dir = Some(PathBuf::from(value));
             }
             other if other.starts_with('-') => {
-                return Err(format!("unknown option `{other}` for `nltk tokenize`"));
+                return Err(format!("unknown option `{other}` for `nltk-resf tokenize`"));
             }
             file => {
                 set_tokenize_file(&mut parsed, file)?;
@@ -464,7 +465,7 @@ where
             CliExitCode::Success
         }
         CliCommand::Version => {
-            if writeln!(stdout, "nltk {CLI_VERSION}").is_err() {
+            if writeln!(stdout, "nltk-resf {CLI_VERSION}").is_err() {
                 return CliExitCode::RuntimeError;
             }
             CliExitCode::Success
@@ -922,7 +923,7 @@ fn tokenize_and_write_line<WOut: Write>(
 mod tests {
     use std::io::Cursor;
 
-    use nltk::downloader::{MemoryTransport, OfflineTransport};
+    use nltk_resf::downloader::{MemoryTransport, OfflineTransport};
 
     use super::*;
 
@@ -1205,7 +1206,7 @@ mod tests {
             &OfflineTransport,
         );
         assert_eq!(code, CliExitCode::Success);
-        assert!(String::from_utf8(out).unwrap().contains("Usage: nltk"));
+        assert!(String::from_utf8(out).unwrap().contains("Usage: nltk-resf"));
         assert!(err.is_empty());
 
         let mut out = Vec::new();
@@ -1220,7 +1221,7 @@ mod tests {
         assert_eq!(code, CliExitCode::Success);
         assert_eq!(
             String::from_utf8(out).unwrap().trim(),
-            format!("nltk {CLI_VERSION}")
+            format!("nltk-resf {CLI_VERSION}")
         );
 
         let mut out = Vec::new();

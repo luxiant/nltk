@@ -4,11 +4,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_core::dependency::{DependencyGraph, DependencyNode};
-use nltk_core::grammar::DependencyGrammar;
-use nltk_core::probability::ProbDistI;
-use nltk_infra::{NltkError, Result};
-use nltk_nlp::classify::{ClassifierI, FeatureSet, FeatureValue, NaiveBayesClassifier};
+use nltk_resf_core::dependency::{DependencyGraph, DependencyNode};
+use nltk_resf_core::grammar::DependencyGrammar;
+use nltk_resf_core::probability::ProbDistI;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_nlp::classify::{ClassifierI, FeatureSet, FeatureValue, NaiveBayesClassifier};
 
 use crate::limits::ParseLimits;
 
@@ -24,6 +24,11 @@ fn parse_err(msg: impl Into<String>) -> NltkError {
 pub trait DependencyScorerI: Send + Sync {
     /// Score all directed candidate arcs `(head, dep)` in `graph` (indexed `0..=n` where `0` is
     /// the synthetic root).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn score(&self, graph: &DependencyGraph) -> Result<Vec<Vec<Vec<f64>>>>;
 }
 
@@ -64,6 +69,11 @@ impl NaiveBayesDependencyScorer {
     }
 
     /// Train a new [`NaiveBayesDependencyScorer`] from annotated [`DependencyGraph`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(graphs: &[DependencyGraph]) -> Result<Self> {
         let mut scorer = Self::new();
         scorer.train_in_place(graphs)?;
@@ -73,6 +83,11 @@ impl NaiveBayesDependencyScorer {
     /// Train (or re-train) this scorer in place from `graphs`.
     ///
     /// Positive examples (`"T"`) are all `(head, child)` pairs where `child.head == Some(head.address)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_in_place(&mut self, graphs: &[DependencyGraph]) -> Result<()> {
         let mut examples: Vec<(FeatureSet, String)> = Vec::new();
         for graph in graphs {
@@ -170,6 +185,11 @@ impl ProbabilisticNonprojectiveDependencyParser {
     }
 
     /// Construct an untrained parser under explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -179,6 +199,11 @@ impl ProbabilisticNonprojectiveDependencyParser {
     }
 
     /// Construct a parser directly with an already-ready [`DependencyScorerI`] implementation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_scorer(scorer: Box<dyn DependencyScorerI>, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -188,6 +213,11 @@ impl ProbabilisticNonprojectiveDependencyParser {
     }
 
     /// Train a [`NaiveBayesDependencyScorer`] on `graphs` and install it as this parser's scorer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train(&mut self, graphs: &[DependencyGraph]) -> Result<()> {
         let scorer = NaiveBayesDependencyScorer::train(graphs)?;
         self.scorer = Some(Box::new(scorer));
@@ -205,6 +235,12 @@ impl ProbabilisticNonprojectiveDependencyParser {
     }
 
     /// Find the maximum spanning directed dependency tree for `(tokens, tags)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse(&self, tokens: &[&str], tags: &[Option<&str>]) -> Result<Vec<DependencyGraph>> {
         self.limits.check_token_count(tokens.len())?;
         if tokens.len() != tags.len() {
@@ -491,6 +527,11 @@ impl NonprojectiveDependencyParser {
     }
 
     /// Construct a [`NonprojectiveDependencyParser`] under explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: DependencyGrammar, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { grammar, limits })
@@ -507,6 +548,12 @@ impl NonprojectiveDependencyParser {
     }
 
     /// Enumerate all acyclic non-projective [`DependencyGraph`] parses licensed by the grammar.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parse(&self, tokens: &[&str]) -> Result<Vec<DependencyGraph>> {
         self.limits.check_token_count(tokens.len())?;
         let n = tokens.len();

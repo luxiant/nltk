@@ -1,7 +1,7 @@
 //! Tagging utility helpers (`str2tuple`, `tuple2str`, `untag`).
 
 // DD:DQ-104 — Reuse nltk-corpus str2tuple and tuple2str without duplicating logic.
-pub use nltk_corpus::reader::tagged::{str2tuple, tuple2str};
+pub use nltk_resf_corpus::reader::tagged::{str2tuple, tuple2str};
 
 /// Strip tags from a tagged sentence, returning owned word strings.
 // DD:DQ-104 — Provide untag helper matching nltk.tag.util.untag.

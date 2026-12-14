@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use nltk_core::probability::{DictionaryProbDist, ELEProbDist, FreqDist, NINF, ProbDistI};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::{DictionaryProbDist, ELEProbDist, FreqDist, NINF, ProbDistI};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -34,6 +34,10 @@ impl<L: Ord + Clone + Send + Sync + fmt::Debug + 'static> fmt::Debug for NaiveBa
 
 impl<L: Ord + Clone + Send + Sync + 'static> NaiveBayesClassifier<L> {
     /// Construct a classifier directly from explicit label and conditional feature distributions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(
         label_probdist: Arc<dyn ProbDistI<L>>,
         feature_probdist: BTreeMap<(L, String), Arc<dyn ProbDistI<FeatureValue>>>,
@@ -58,11 +62,20 @@ impl<L: Ord + Clone + Send + Sync + 'static> NaiveBayesClassifier<L> {
     }
 
     /// Train a Naive Bayes classifier with the default [`ELEProbDist`] estimator and [`NlpLimits::default()`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn train(labeled_featuresets: &[(FeatureSet, L)]) -> Result<Self> {
         Self::train_with_limits(labeled_featuresets, &NlpLimits::default())
     }
 
     /// Train a Naive Bayes classifier using [`ELEProbDist`] while enforcing `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn train_with_limits(
         labeled_featuresets: &[(FeatureSet, L)],
         limits: &NlpLimits,

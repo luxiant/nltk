@@ -1,5 +1,23 @@
 //! Pure first-order predicate logic and simply typed lambda calculus AST, parser,
 //! deterministic alpha conversion, bounded beta reduction, type checking, and resource decoder.
+//!
+//! Mirrors Python `nltk.sem.logic` ([`Expression`], [`Variable`], [`Type`],
+//! [`LogicDecoder`]) without global mutable variable counters, bounding parser depth/nodes
+//! ([`DEFAULT_MAX_LOGIC_DEPTH`], [`DEFAULT_MAX_LOGIC_NODES`]) and beta-reduction steps
+//! ([`DEFAULT_MAX_BETA_STEPS`], [`DEFAULT_MAX_EXPR_NODES`]).
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_core::logic::Expression;
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let expr = Expression::from_string(r"\x.walk(x)(john)")?;
+//! let simplified = expr.simplify()?;
+//! assert_eq!(simplified.to_string(), "walk(john)");
+//! # Ok(())
+//! # }
+//! ```
 
 mod parser;
 
@@ -8,8 +26,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use nltk_infra::data::ResourceDecoder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::data::ResourceDecoder;
+use nltk_resf_infra::{NltkError, Result};
 
 // DD:DQ-42 — Bound logic parser nesting depth and node count to block CWE-674 and CWE-400.
 /// Default maximum expression nesting depth accepted by [`Expression::from_string`].
@@ -36,6 +54,10 @@ pub struct Variable(String);
 
 impl Variable {
     /// Construct a validated non-empty [`Variable`] identifier without ASCII whitespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(name: impl Into<String>) -> Result<Self> {
         let name = name.into();
         if name.is_empty() || name.chars().any(|c| c.is_ascii_whitespace()) {
@@ -108,6 +130,10 @@ impl fmt::Display for Variable {
 /// Unlike Python NLTK's process-global counter, this function always selects the smallest
 /// positive suffix index (`1`, `2`, ...) absent from `ignore`, guaranteeing reproducible output
 /// across runs and threads.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn unique_variable(
     pattern: Option<&Variable>,
     ignore: &BTreeSet<Variable>,
@@ -187,6 +213,11 @@ impl Type {
     }
 
     /// Parse a type string such as `"e"`, `"t"`, `"v"`, `"?"`, or `"<e,t>"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn from_string(input: &str) -> Result<Self> {
         parser::parse_type(input)
     }
@@ -578,11 +609,21 @@ impl Expression {
     }
 
     /// Parse a logical expression using [`LogicParseConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn from_string(input: &str) -> Result<Self> {
         Self::from_string_with_config(input, &LogicParseConfig::default())
     }
 
     /// Parse a logical expression using an explicit [`LogicParseConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn from_string_with_config(input: &str, config: &LogicParseConfig) -> Result<Self> {
         parser::parse_expression(input, config)
     }
@@ -902,6 +943,12 @@ impl Expression {
     ///
     /// Returns `Err(NltkError::Domain { module: "logic", .. })` if `self` is not a binder
     /// expression or if `new_var` is a constant rather than a variable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn alpha_convert(&self, new_var: Variable) -> Result<Self> {
         if new_var.is_constant() {
             return Err(logic_err(format!(
@@ -937,6 +984,11 @@ impl Expression {
     ///
     /// When `alpha_convert` is `true`, any enclosing binder whose variable appears free in
     /// `expression` is deterministically alpha-converted before substituting into its body.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn replace(
         &self,
         variable: &Variable,
@@ -1204,11 +1256,21 @@ impl Expression {
 
     // DD:DQ-42 — Bounded beta reduction protecting callers from non-terminating or exploding lambdas.
     /// Beta-reduce this expression using [`ReduceConfig::default`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn simplify(&self) -> Result<Self> {
         self.simplify_with_config(&ReduceConfig::default())
     }
 
     /// Beta-reduce this expression using explicit step and AST-size bounds in `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn simplify_with_config(&self, config: &ReduceConfig) -> Result<Self> {
         let mut steps = 0usize;
         self.simplify_inner(config, &mut steps)
@@ -1322,6 +1384,12 @@ impl Expression {
     ///
     /// Returns the resolved deterministic type mapping for all symbols appearing in `self`
     /// and `signature`, or `Err(NltkError::Domain { module: "logic", .. })` on type conflict.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn typecheck(
         &self,
         signature: Option<&BTreeMap<String, Type>>,
@@ -1678,6 +1746,12 @@ fn write_flat_binary(f: &mut fmt::Formatter<'_>, parts: &[&Expression], sep: &st
 // DD:DQ-42 — Parse multi-line logic documents ignoring blank lines and `#` comments.
 /// Parse a newline-delimited collection of logical expressions, ignoring blank lines and
 /// `#`-prefixed comments (matching `nltk.sem.logic.read_logic`).
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn read_logic(input: &str, config: &LogicParseConfig) -> Result<Vec<Expression>> {
     let mut expressions = Vec::new();
     for (idx, raw_line) in input.lines().enumerate() {

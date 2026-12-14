@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -117,6 +117,11 @@ impl BleuSmoothing {
     }
 
     /// Apply this smoothing technique to unnormalized precision fractions `p_n`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn apply(
         &self,
         p_n: &[PrecisionFraction],
@@ -290,6 +295,11 @@ fn count_ngrams_bounded<'a>(
 // DD:DQ-116 — Compute clipped modified n-gram precision returning unnormalized PrecisionFraction.
 /// Compute clipped modified `n`-gram precision between `references` and `hypothesis`
 /// under explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+/// propagates underlying [`NltkError`] failures from delegated operations.
 pub fn modified_precision_with_limits(
     references: &[Vec<String>],
     hypothesis: &[String],
@@ -327,6 +337,10 @@ pub fn modified_precision_with_limits(
 }
 
 /// Compute clipped modified `n`-gram precision using default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn modified_precision(
     references: &[Vec<String>],
     hypothesis: &[String],
@@ -336,6 +350,10 @@ pub fn modified_precision(
 }
 
 /// Find the reference length closest to `hyp_len`, breaking distance ties toward the shorter reference.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
 pub fn closest_ref_length(references: &[Vec<String>], hyp_len: usize) -> Result<usize> {
     references
         .iter()
@@ -381,6 +399,12 @@ fn validate_weights(weights: &[f64]) -> Result<()> {
 
 // DD:DQ-116 — Support corpus-level BLEU with custom smoothing closures as well as BleuSmoothing enum.
 /// Compute corpus-level BLEU using a caller-supplied smoothing closure and explicit [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur, or propagates underlying [`NltkError`]
+/// failures.
 pub fn corpus_bleu_with_smoothing_fn<F>(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],
@@ -465,6 +489,11 @@ where
 }
 
 /// Compute corpus-level BLEU with [`BleuSmoothing`] and default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn corpus_bleu(
     list_of_references: &[Vec<Vec<String>>],
     hypotheses: &[Vec<String>],
@@ -485,6 +514,11 @@ pub fn corpus_bleu(
 }
 
 /// Compute sentence-level BLEU with [`BleuSmoothing`] and default [`NlpLimits`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn sentence_bleu(
     references: &[Vec<String>],
     hypothesis: &[String],
@@ -502,6 +536,11 @@ pub fn sentence_bleu(
 }
 
 /// Compute sentence-level BLEU with a caller-supplied smoothing closure.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn sentence_bleu_with_smoothing_fn<F>(
     references: &[Vec<String>],
     hypothesis: &[String],

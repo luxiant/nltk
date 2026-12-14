@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use nltk_infra::Result;
-use nltk_text::tokenize::{TokenizerI, WhitespaceTokenizer};
+use nltk_resf_infra::Result;
+use nltk_resf_text::tokenize::{TokenizerI, WhitespaceTokenizer};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -26,6 +26,11 @@ pub struct CategorizedSentencesCorpusReader {
 
 impl CategorizedSentencesCorpusReader {
     /// Construct a [`CategorizedSentencesCorpusReader`] with default [`WhitespaceTokenizer`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -43,6 +48,11 @@ impl CategorizedSentencesCorpusReader {
     }
 
     /// Construct a [`CategorizedSentencesCorpusReader`] with explicit tokenizers, encoding, and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -63,6 +73,11 @@ impl CategorizedSentencesCorpusReader {
     }
 
     /// Return tokenized sentences matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents(&self, filter: CorpusFilter<'_>) -> Result<Vec<Vec<String>>> {
         let ids = self.resolve_filter(filter)?;
         let mut out = Vec::new();
@@ -91,6 +106,11 @@ impl CategorizedSentencesCorpusReader {
     }
 
     /// Return flat tokenized words matching `filter`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, filter: CorpusFilter<'_>) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for sent in self.sents(filter)? {

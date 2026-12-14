@@ -1,6 +1,6 @@
 //! Simple delimiter-, character-, and line-based tokenizers.
 
-use nltk_infra::error::Result;
+use nltk_resf_infra::error::Result;
 
 use super::{TokenizeLimits, TokenizerI, string_span_tokenize};
 
@@ -242,6 +242,11 @@ impl TokenizerI for LineTokenizer {
 
 // DD:DQ-54 — Provide line_tokenize convenience wrapper mirroring nltk.tokenize.line_tokenize.
 /// Convenience function that tokenizes `text` into lines under `blanklines`.
+///
+/// # Errors
+///
+/// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured limits,
+/// or delegated operations fail.
 pub fn line_tokenize(text: &str, blanklines: Blanklines) -> Result<Vec<String>> {
     LineTokenizer::new()
         .with_blanklines(blanklines)

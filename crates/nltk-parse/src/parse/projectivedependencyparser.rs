@@ -4,11 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use nltk_core::dependency::{DependencyGraph, DependencyNode};
-use nltk_core::grammar::{DependencyGrammar, DependencyProduction, ProbabilisticDependencyGrammar};
-use nltk_core::probability::FreqDist;
-use nltk_core::tree::Tree;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::dependency::{DependencyGraph, DependencyNode};
+use nltk_resf_core::grammar::{
+    DependencyGrammar, DependencyProduction, ProbabilisticDependencyGrammar,
+};
+use nltk_resf_core::probability::FreqDist;
+use nltk_resf_core::tree::Tree;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::ParseLimits;
 
@@ -168,6 +170,11 @@ impl ProjectiveDependencyParser {
     }
 
     /// Construct a [`ProjectiveDependencyParser`] under explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(grammar: DependencyGrammar, limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self { grammar, limits })
@@ -184,6 +191,11 @@ impl ProjectiveDependencyParser {
     }
 
     /// Parse `tokens` into all valid projective [`DependencyGraph`]s in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse_graphs(&self, tokens: &[&str]) -> Result<Vec<DependencyGraph>> {
         self.limits.check_token_count(tokens.len())?;
         let n = tokens.len();
@@ -260,6 +272,11 @@ impl ProjectiveDependencyParser {
     }
 
     /// Parse `tokens` into all valid projective dependency [`Tree`]s in deterministic order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse(&self, tokens: &[&str]) -> Result<Vec<Tree<String, String>>> {
         let graphs = self.parse_graphs(tokens)?;
         let mut trees = Vec::with_capacity(graphs.len());
@@ -311,6 +328,11 @@ impl ProbabilisticProjectiveDependencyParser {
     }
 
     /// Construct an untrained parser under explicit [`ParseLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn with_limits(limits: ParseLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -332,6 +354,11 @@ impl ProbabilisticProjectiveDependencyParser {
     }
 
     /// Train Eisner's Model C parameters and [`ProbabilisticDependencyGrammar`] from `graphs`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn train(&mut self, graphs: &[DependencyGraph]) -> Result<()> {
         let mut productions = Vec::new();
         let mut events: BTreeMap<String, usize> = BTreeMap::new();
@@ -457,6 +484,10 @@ impl ProbabilisticProjectiveDependencyParser {
     }
 
     /// Compute the Eisner Model C probability of a candidate [`DependencyGraph`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn compute_prob(&self, dg: &DependencyGraph) -> Result<f64> {
         if self.grammar.is_none() {
             return Err(parse_err(
@@ -552,6 +583,11 @@ impl ProbabilisticProjectiveDependencyParser {
 
     /// Parse `tokens` and return `(tree, score)` pairs sorted deterministically by
     /// `(prob desc, tree Ord asc)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse_with_scores(&self, tokens: &[&str]) -> Result<Vec<(Tree<String, String>, f64)>> {
         self.limits.check_token_count(tokens.len())?;
         let Some(grammar) = &self.grammar else {
@@ -643,6 +679,11 @@ impl ProbabilisticProjectiveDependencyParser {
     }
 
     /// Parse `tokens` and return dependency [`Tree`]s ordered from highest to lowest probability.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse(&self, tokens: &[&str]) -> Result<Vec<Tree<String, String>>> {
         Ok(self
             .parse_with_scores(tokens)?

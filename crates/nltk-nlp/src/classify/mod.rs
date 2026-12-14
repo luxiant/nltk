@@ -1,6 +1,24 @@
-//! Pure-Rust statistical and rule-based classifiers (`NaiveBayesClassifier`,
-//! `DecisionTreeClassifier`, `MaxentClassifier`, `ConditionalExponentialClassifier`,
-//! `PositiveNaiveBayesClassifier`, `TextCat`), non-pickle Maxent codecs, and evaluation helpers.
+//! Pure-Rust statistical and rule-based classifiers ([`NaiveBayesClassifier`],
+//! [`DecisionTreeClassifier`], [`MaxentClassifier`], [`ConditionalExponentialClassifier`],
+//! [`PositiveNaiveBayesClassifier`], [`TextCat`]), non-pickle Maxent codecs, and evaluation helpers.
+//!
+//! Mirrors Python `nltk.classify` with `Send + Sync` [`ClassifierI`] / [`MultiClassifierI`]
+//! traits, finite-float validation ([`FiniteF64`]), and deterministic `BTreeMap` feature sets.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use std::collections::BTreeMap;
+//! use nltk_resf_nlp::classify::{ClassifierI, FeatureValue, NaiveBayesClassifier};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let f1 = BTreeMap::from([("ends_with".to_owned(), FeatureValue::String("a".to_owned()))]);
+//! let f2 = BTreeMap::from([("ends_with".to_owned(), FeatureValue::String("o".to_owned()))]);
+//! let clf = NaiveBayesClassifier::train(&[(f1.clone(), "female".to_owned()), (f2, "male".to_owned())])?;
+//! assert_eq!(clf.classify(&f1)?, "female");
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod decisiontree;
@@ -36,10 +54,10 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use nltk_core::probability::{FreqDist, ProbDistI};
-    use nltk_infra::data::DataFinder;
-    use nltk_infra::pathsec::SafeRoot;
-    use nltk_infra::{NltkError, SecurityErrorKind};
+    use nltk_resf_core::probability::{FreqDist, ProbDistI};
+    use nltk_resf_infra::data::DataFinder;
+    use nltk_resf_infra::pathsec::SafeRoot;
+    use nltk_resf_infra::{NltkError, SecurityErrorKind};
 
     use super::*;
     use crate::limits::NlpLimits;

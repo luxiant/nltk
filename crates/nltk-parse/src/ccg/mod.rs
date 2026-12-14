@@ -1,5 +1,22 @@
 //! Combinatory Categorial Grammar (CCG) categories, combinators, deterministic lexicon parser,
 //! CYK chart parser with lambda-calculus semantic composition, and pure derivation formatting.
+//!
+//! Mirrors Python `nltk.ccg` ([`CCGLexicon`], [`CCGChartParser`], [`DefaultRuleSet`],
+//! [`format_ccg_derivation`]) with explicit category-depth and parse-tree-node bounds.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_parse::ccg::{CCGChartParser, CCGLexicon, DefaultRuleSet};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! let lex = CCGLexicon::from_string(":- S, NP\ndogs => NP\nbark => S\\NP\n", false)?;
+//! let parser = CCGChartParser::new(lex, DefaultRuleSet);
+//! let parses = parser.parse(&["dogs", "bark"])?;
+//! assert_eq!(parses.len(), 1);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod api;
 pub mod chart;
@@ -22,7 +39,7 @@ pub use lexicon::{CCGLexicon, DEFAULT_MAX_CCG_CAT_LEN, Token, parse_category};
 mod tests {
     use super::*;
     use crate::limits::ParseLimits;
-    use nltk_core::logic::Expression;
+    use nltk_resf_core::logic::Expression;
 
     #[test]
     fn ccg_relative_clauses_substitution_and_conjunction_match_doctest() {

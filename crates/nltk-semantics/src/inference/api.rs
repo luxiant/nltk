@@ -1,9 +1,10 @@
 //! Thread-safe first-order theorem prover and model builder interfaces.
 //!
-//! External binary wrappers (`Prover9`, `Mace4`) remain deferred under `O-1`.
+//! External theorem-prover binary wrappers (`Prover9`, `Mace4`) are omitted from this pure-Rust
+//! crate; callers inject pure-Rust [`Prover`] and [`ModelBuilder`] implementations directly.
 
-use nltk_core::logic::Expression;
-use nltk_infra::Result;
+use nltk_resf_core::logic::Expression;
+use nltk_resf_infra::Result;
 
 use crate::sem::evaluate::Valuation;
 
@@ -31,6 +32,11 @@ impl ProofResult {
 /// Thread-safe interface for first-order theorem provers.
 pub trait Prover: Send + Sync {
     /// Attempt to prove `goal` from `assumptions`, returning both verdict and trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn prove_with_trace(
         &self,
         goal: Option<&Expression>,
@@ -38,6 +44,11 @@ pub trait Prover: Send + Sync {
     ) -> Result<ProofResult>;
 
     /// Attempt to prove `goal` from `assumptions`, returning `true` if proved.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn prove(&self, goal: Option<&Expression>, assumptions: &[Expression]) -> Result<bool> {
         Ok(self.prove_with_trace(goal, assumptions)?.proved)
     }
@@ -48,6 +59,11 @@ pub trait ModelBuilder: Send + Sync {
     /// Attempt to construct a [`Valuation`] satisfying `assumptions` (and `-goal` if given).
     ///
     /// Returns `Ok(Some(valuation))` if a model was found, or `Ok(None)` if no model was found.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if the input violates validation,
+    /// resource-bound, or domain constraints for this implementation.
     fn build_model(
         &self,
         goal: Option<&Expression>,

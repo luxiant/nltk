@@ -1,6 +1,6 @@
 //! S-expression tokenizer with explicit nesting-depth and strict-matching guards.
 
-use nltk_infra::error::{NltkError, Result};
+use nltk_resf_infra::error::{NltkError, Result};
 
 use super::{TokenizeLimits, TokenizerI};
 
@@ -33,6 +33,10 @@ impl SExprTokenizer {
     }
 
     /// Create an [`SExprTokenizer`] using custom non-empty open and close delimiter strings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn with_parens(
         open_paren: impl Into<String>,
         close_paren: impl Into<String>,
@@ -210,6 +214,10 @@ impl TokenizerI for SExprTokenizer {
 
 // DD:DQ-54 — Provide sexpr_tokenize convenience wrapper mirroring nltk.tokenize.sexpr_tokenize.
 /// Convenience function that tokenizes `text` into S-expressions using default settings.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
 pub fn sexpr_tokenize(text: &str) -> Result<Vec<String>> {
     SExprTokenizer::new().tokenize(text)
 }

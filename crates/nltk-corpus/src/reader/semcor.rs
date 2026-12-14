@@ -1,8 +1,8 @@
 //! SemCor semantically tagged XML corpus reader (`SemcorCorpusReader`, `SemcorTagMode`).
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::Result;
-use nltk_infra::xml::{XmlElement, parse_xml_with_config};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::Result;
+use nltk_resf_infra::xml::{XmlElement, parse_xml_with_config};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -33,11 +33,21 @@ pub struct SemcorCorpusReader {
 
 impl SemcorCorpusReader {
     /// Construct a [`SemcorCorpusReader`] with default UTF-8 encoding and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, CorpusLimits::default())
     }
 
     /// Construct a [`SemcorCorpusReader`] with explicit [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -57,6 +67,11 @@ impl SemcorCorpusReader {
     }
 
     /// Parse a single SemCor XML file under strict XXE-free settings (`allow_external_doctype = false`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn xml(&self, fileid: &str) -> Result<XmlElement> {
         let raw = self.base.read_file_text(fileid)?;
         let cfg = self.base.limits().xml_parse_config();
@@ -64,6 +79,11 @@ impl SemcorCorpusReader {
     }
 
     /// Return all words and punctuation symbols (splitting multiword `_` units into tokens).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for sent in self.sents(fileids)? {
@@ -73,6 +93,11 @@ impl SemcorCorpusReader {
     }
 
     /// Return all sentences as lists of words.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         let target_files = self.base.resolve_fileids(fileids)?;
         let mut out = Vec::new();
@@ -90,6 +115,11 @@ impl SemcorCorpusReader {
     }
 
     /// Return all multiword chunks across the selected files.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn chunks(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         let mut out = Vec::new();
         for sent in self.chunk_sents(fileids)? {
@@ -99,6 +129,11 @@ impl SemcorCorpusReader {
     }
 
     /// Return sentences as lists of multiword chunks (`Vec<String>`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn chunk_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<String>>>> {
         let target_files = self.base.resolve_fileids(fileids)?;
         let mut out = Vec::new();
@@ -116,6 +151,11 @@ impl SemcorCorpusReader {
     }
 
     /// Return tagged chunks across the selected files as [`Tree<String, String>`] nodes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn tagged_chunks(
         &self,
         fileids: Option<&[&str]>,
@@ -129,6 +169,11 @@ impl SemcorCorpusReader {
     }
 
     /// Return sentences of tagged chunks as [`Tree<String, String>`] nodes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if resource lookup, sandbox
+    /// validation, decoding, or configured corpus limits fail.
     pub fn tagged_sents(
         &self,
         fileids: Option<&[&str]>,

@@ -1,14 +1,14 @@
 //! NIST mteval-v14 tokenizer (`NISTTokenizer`) with offline Unicode general-category defaults
 //! and optional `misc/perluniprops` archive loading via [`DataFinder`].
 //!
-//! Recovered from the `text-1`/`corpus-1` deferral (`DQ-59`, `DQ-80`, `DQ-118`).
+//! Placed in `nltk-resf-nlp` so corpus-backed resource loading stays strictly unidirectional.
 
 use std::collections::BTreeSet;
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result};
-use nltk_text::tokenize::TokenizerI;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::tokenize::TokenizerI;
 
 /// Canonical NLTK data directory for `perluniprops` (`misc/perluniprops`).
 pub const PERLUNIPROPS_RESOURCE_DIR: &str = "misc/perluniprops";
@@ -135,6 +135,11 @@ pub struct NISTTokenizer {
 impl NISTTokenizer {
     /// Construct an offline [`NISTTokenizer`] backed by Unicode general categories
     /// (`[^\p{N}\s]`, `\p{P}`, `\p{S}`) without requiring `misc/perluniprops`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn new() -> Result<Self> {
         let limits = RedosLimits::default();
         let intl_sets = InternationalCharSets::UnicodeCategories {
@@ -147,6 +152,10 @@ impl NISTTokenizer {
 
     /// Construct a [`NISTTokenizer`] from explicit `perluniprops` character tables
     /// (`Number.txt` [non-number chars], `Punctuation.txt`, `Symbol.txt`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn from_props(
         number_chars: &str,
         punctuation_chars: &str,
@@ -172,6 +181,11 @@ impl NISTTokenizer {
     }
 
     /// Load `misc/perluniprops/{Number,Punctuation,Symbol}.txt` through an explicit [`DataFinder`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn load(finder: &DataFinder) -> Result<Self> {
         let num = finder.load_text(&format!("{PERLUNIPROPS_RESOURCE_DIR}/Number.txt"))?;
         let punct = finder.load_text(&format!("{PERLUNIPROPS_RESOURCE_DIR}/Punctuation.txt"))?;
@@ -199,6 +213,11 @@ impl NISTTokenizer {
     }
 
     /// Tokenize `text` with configurable `lowercase` and `western_lang` flags.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn tokenize_with_options(
         &self,
         text: &str,
@@ -238,6 +257,11 @@ impl NISTTokenizer {
     }
 
     /// Tokenize non-European / international text using ASCII padding and Unicode punctuation/symbol rules.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn international_tokenize(&self, text: &str, lowercase: bool) -> Result<Vec<String>> {
         let mut s = text.replace("<skipped>", "").replace('\u{2028}', " ");
         s = xml_unescape(&s);
@@ -287,7 +311,7 @@ impl TokenizerI for NISTTokenizer {
 
     fn span_tokenize(&self, text: &str) -> Result<Vec<(usize, usize)>> {
         let tokens = self.tokenize(text)?;
-        nltk_text::tokenize::align_tokens(&tokens, text)
+        nltk_resf_text::tokenize::align_tokens(&tokens, text)
     }
 }
 

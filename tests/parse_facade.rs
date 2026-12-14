@@ -1,54 +1,54 @@
 //! Integration, golden parity, thread-safety, and security regression tests for the
-//! `parse-1` top-level `nltk` facade (`nltk::chunk`, `nltk::parse`, and 12 root symbols).
+//! top-level `nltk_resf` facade (`nltk_resf::chunk`, `nltk_resf::parse`, `nltk_resf::ccg`, `nltk_resf::tgrep`, and root symbols).
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
-use nltk::chunk::named_entity::{
+use nltk_resf::chunk::named_entity::{
     BINARY_NE_RESOURCE_DIR, MULTICLASS_NE_RESOURCE_DIR, MaxentNeChunker, NEChunkParserTagger,
     WORDS_EN_BASIC_RESOURCE, ne_chunk_sents_with, ne_chunk_sents_with_finder, ne_chunk_with,
     ne_chunk_with_finder, shape, simplify_pos,
 };
-use nltk::chunk::regexp::{
+use nltk_resf::chunk::regexp::{
     ChunkString, RegexpChunkParser, RegexpChunkRule, tag_pattern2re_pattern,
 };
-use nltk::chunk::util::{
+use nltk_resf::chunk::util::{
     ChunkScore as UtilChunkScore, DEFAULT_CONLL_CHUNK_TYPES, IeerResult, accuracy, conllstr2tree,
     conlltags2tree, from_corpus_chunk_tree, ieerstr2tree, tagstr2tree, to_corpus_chunk_tree,
     tree2conllstr, tree2conlltags,
 };
-use nltk::classify::{MaxentAlgorithm, MaxentTrainConfig};
-use nltk::data::DataFinder;
-use nltk::parse::chart::{
+use nltk_resf::classify::{MaxentAlgorithm, MaxentTrainConfig};
+use nltk_resf::data::DataFinder;
+use nltk_resf::parse::chart::{
     BottomUpChartParser, BottomUpLeftCornerChartParser, Chart, ChartRuleKind, ChartStrategy, Edge,
     LeafEdge, LeftCornerChartParser, LeftCornerTable, SteppingChartParser, TopDownChartParser,
     TreeEdge,
 };
-use nltk::parse::dependencygraph::DependencyGraph as SubmodDepGraph;
-use nltk::parse::earleychart::{
+use nltk_resf::parse::dependencygraph::DependencyGraph as SubmodDepGraph;
+use nltk_resf::parse::earleychart::{
     IncrementalBottomUpChartParser, IncrementalBottomUpLeftCornerChartParser,
     IncrementalChartParser, IncrementalLeftCornerChartParser, IncrementalTopDownChartParser,
 };
-use nltk::parse::pchart::{
+use nltk_resf::parse::pchart::{
     BeamSearchChartParser, InsideChartParser, LongestChartParser, RandomChartParser,
     UnsortedChartParser,
 };
-use nltk::parse::recursivedescent::{RdStepOutcome, SteppingRecursiveDescentParser};
-use nltk::parse::shiftreduce::{SrStepOutcome, SteppingShiftReduceParser};
-use nltk::parse::util::{
+use nltk_resf::parse::recursivedescent::{RdStepOutcome, SteppingRecursiveDescentParser};
+use nltk_resf::parse::shiftreduce::{SrStepOutcome, SteppingShiftReduceParser};
+use nltk_resf::parse::util::{
     DEFAULT_TEST_COMMENT_CHARS, ExpectedParseResult, LoadedParser, extract_test_sentences,
     load_parser_with_finder, taggedsent_to_conll, taggedsents_to_conll,
 };
-use nltk::parse::{
+use nltk_resf::parse::{
     DEFAULT_MAX_BEAM_SIZE, DEFAULT_MAX_CHUNK_LOOPS, DEFAULT_MAX_EDGES, DEFAULT_MAX_PARSE_DEPTH,
     DEFAULT_MAX_PARSE_TREE_NODES, DEFAULT_MAX_PARSES, DEFAULT_MAX_STEPS, DEFAULT_MAX_TOKENS,
     ParseLimits, ProbabilisticParserI,
 };
-use nltk::pathsec::SafeRoot;
-use nltk::tag::TaggerI;
-use nltk::tree::TreeNode;
-use nltk::{
+use nltk_resf::pathsec::SafeRoot;
+use nltk_resf::tag::TaggerI;
+use nltk_resf::tree::TreeNode;
+use nltk_resf::{
     CFG, ChartParser, ChunkParserI, ChunkScore, DependencyGraph, EarleyChartParser, NEChunkParser,
     NltkError, PCFG, ParserI, RecursiveDescentParser, RegexpParser, SecurityErrorKind,
     ShiftReduceParser, Tree, ViterbiParser, ne_chunk, ne_chunk_sents,
@@ -109,15 +109,16 @@ fn parse_1_types_are_send_sync_and_preserve_dependencygraph_continuity() {
     assert_eq!(DEFAULT_MAX_BEAM_SIZE, 100_000);
     assert_eq!(DEFAULT_MAX_PARSE_TREE_NODES, 1_000_000);
 
-    // Ensure existing `nltk::DependencyGraph` and `nltk::parse::dependencygraph::DependencyGraph`
+    // Ensure existing `nltk_resf::DependencyGraph` and `nltk_resf::parse::dependencygraph::DependencyGraph`
     // remain untouched and identical types.
     let dg: DependencyGraph = SubmodDepGraph::new();
     assert!(dg.nodes().contains_key(&0));
 
     // Confirm top-level ne_chunk / ne_chunk_sents function pointers exist and typecheck.
-    type NeChunkFn = fn(&[(String, String)], bool) -> nltk::Result<nltk::chunk::ChunkTree>;
+    type NeChunkFn =
+        fn(&[(String, String)], bool) -> nltk_resf::Result<nltk_resf::chunk::ChunkTree>;
     type NeChunkSentsFn =
-        fn(&[&[(String, String)]], bool) -> nltk::Result<Vec<nltk::chunk::ChunkTree>>;
+        fn(&[&[(String, String)]], bool) -> nltk_resf::Result<Vec<nltk_resf::chunk::ChunkTree>>;
     let _fn_single: NeChunkFn = ne_chunk;
     let _fn_sents: NeChunkSentsFn = ne_chunk_sents;
     assert_eq!(
@@ -175,7 +176,7 @@ fn chunk_regexp_util_and_corpus_bridge_golden_parity() {
     assert!((score.f1() - 1.0).abs() < 1e-12);
     assert!((accuracy(&np_cp, std::slice::from_ref(&gold)).unwrap() - 1.0).abs() < 1e-12);
 
-    // Lossless conversion roundtrip with nltk_corpus::reader::ChunkTree.
+    // Lossless conversion roundtrip with nltk_resf_corpus::reader::ChunkTree.
     let corpus_tree = to_corpus_chunk_tree(&gold);
     let back = from_corpus_chunk_tree(&corpus_tree, "NN");
     assert_eq!(back, gold);
@@ -623,24 +624,25 @@ fn parse_util_and_security_regressions() {
 #[test]
 fn parse_2_facade_root_exports_and_featurechart_sem_golden_parity() {
     // Verify all 8 new parse-2 root convenience symbols are accessible without wildcards.
-    use nltk::featstruct::{FeatKey, FeatValue};
-    use nltk::parse::featurechart::{
+    use nltk_resf::featstruct::{FeatKey, FeatValue};
+    use nltk_resf::parse::featurechart::{
         FeatureBottomUpChartParser, FeatureBottomUpLeftCornerChartParser,
         FeatureIncrementalBottomUpChartParser, FeatureIncrementalBottomUpLeftCornerChartParser,
         FeatureIncrementalChartParser, FeatureIncrementalTopDownChartParser,
         FeatureLeftCornerChartParser, FeatureTopDownChartParser, feature_tree_to_string_tree,
     };
-    use nltk::sem::logic::Expression;
-    use nltk::{
+    use nltk_resf::sem::logic::Expression;
+    use nltk_resf::{
         CCGChartParser, CCGLexicon, FeatureChartParser, FeatureEarleyChartParser, FeatureParserI,
         NonprojectiveDependencyParser, ProjectiveDependencyParser, TransitionParser,
     };
 
     // Preserve existing DependencyGraph facade paths alongside parse-2 extensions.
-    let _dg_root: nltk::DependencyGraph = nltk::parse::dependencygraph::DependencyGraph::new();
-    let _dg_mod: nltk::parse::DependencyGraph = _dg_root;
+    let _dg_root: nltk_resf::DependencyGraph =
+        nltk_resf::parse::dependencygraph::DependencyGraph::new();
+    let _dg_mod: nltk_resf::parse::DependencyGraph = _dg_root;
 
-    let sem_grammar = nltk::FeatureGrammar::from_string(
+    let sem_grammar = nltk_resf::FeatureGrammar::from_string(
         r#"
         % start S
         S[SEM=<?vp(?subj)>] -> NP[NUM=?n, SEM=?subj] VP[NUM=?n, SEM=?vp]
@@ -688,7 +690,7 @@ fn parse_2_facade_root_exports_and_featurechart_sem_golden_parity() {
     }
 
     // Touch remaining root convenience imports to verify public type identity.
-    let dep_g = nltk::DependencyGrammar::from_string("'runs' -> 'dog'").unwrap();
+    let dep_g = nltk_resf::DependencyGrammar::from_string("'runs' -> 'dog'").unwrap();
     assert_eq!(
         ProjectiveDependencyParser::new(dep_g.clone())
             .parse(&["dog", "runs"])
@@ -703,10 +705,10 @@ fn parse_2_facade_root_exports_and_featurechart_sem_golden_parity() {
             .len(),
         1
     );
-    let _tp = TransitionParser::new(nltk::parse::TransitionMode::ArcStandard);
+    let _tp = TransitionParser::new(nltk_resf::parse::TransitionMode::ArcStandard);
     let lex = CCGLexicon::from_string(":- S\na => S\n", false).unwrap();
     assert_eq!(
-        CCGChartParser::new(lex, nltk::ccg::DefaultRuleSet)
+        CCGChartParser::new(lex, nltk_resf::ccg::DefaultRuleSet)
             .parse(&["a"])
             .unwrap()
             .len(),
@@ -716,8 +718,8 @@ fn parse_2_facade_root_exports_and_featurechart_sem_golden_parity() {
 
 #[test]
 fn live_fcfg_grammars_conditional_golden_parity() {
-    use nltk::featstruct::{FeatKey, FeatValue};
-    use nltk::sem::logic::Expression;
+    use nltk_resf::featstruct::{FeatKey, FeatValue};
+    use nltk_resf::sem::logic::Expression;
 
     let packages =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nltk-original/nltk_data/packages");
@@ -795,20 +797,20 @@ fn live_fcfg_grammars_conditional_golden_parity() {
 
 #[test]
 fn dependency_parsers_projective_nonprojective_and_transition_e2e() {
-    use nltk::parse::nonprojectivedependencyparser::{
+    use nltk_resf::parse::nonprojectivedependencyparser::{
         DependencyScorerI, NaiveBayesDependencyScorer, NonprojectiveDependencyParser,
         ProbabilisticNonprojectiveDependencyParser, ProbabilisticNonprojectiveParser,
     };
-    use nltk::parse::projectivedependencyparser::{
+    use nltk_resf::parse::projectivedependencyparser::{
         DEFAULT_PROJECTIVE_MAX_TOKENS, ProbabilisticProjectiveDependencyParser,
         ProjectiveDependencyParser,
     };
-    use nltk::parse::transitionparser::{
+    use nltk_resf::parse::transitionparser::{
         Configuration, TransitionMode, TransitionOp, TransitionParser, TransitionScorer,
     };
 
     // 1. Projective rule-based & probabilistic parsers.
-    let dg = nltk::DependencyGrammar::from_string(
+    let dg = nltk_resf::DependencyGrammar::from_string(
         "'fell' -> 'price' | 'stock'\n'price' -> 'of' 'the'\n'of' -> 'stock'\n'stock' -> 'the'\n",
     )
     .unwrap();
@@ -833,7 +835,7 @@ wild\tAdj\t5\tMOD
 zwaaien\tV\t2\tVC
 .\tPunc\t5\tPUNC
 ";
-    let train_graph = nltk::DependencyGraph::from_conll(conll).unwrap();
+    let train_graph = nltk_resf::DependencyGraph::from_conll(conll).unwrap();
     let mut ppdp = ProbabilisticProjectiveDependencyParser::new();
     ppdp.train(std::slice::from_ref(&train_graph)).unwrap();
     let scored = ppdp
@@ -842,7 +844,7 @@ zwaaien\tV\t2\tVC
     assert_eq!(scored[0].0.to_string(), "(zag Cathy hen (zwaaien wild .))");
 
     // 2. Non-projective rule-based & Chu-Liu/Edmonds + NaiveBayesDependencyScorer.
-    let ndp_g = nltk::DependencyGrammar::from_string(
+    let ndp_g = nltk_resf::DependencyGrammar::from_string(
         "'taught' -> 'play' | 'man'\n'man' -> 'the'\n'play' -> 'golf' | 'dog' | 'to'\n'dog' -> 'his'\n",
     )
     .unwrap();
@@ -871,7 +873,7 @@ zwaaien\tV\t2\tVC
     assert!(mst[0].contains_cycle().is_none());
 
     // 3. TransitionParser: ArcStandard/ArcEager + custom TransitionScorer + non-pickle persistence.
-    let ud = nltk::DependencyGraph::from_conll(
+    let ud = nltk_resf::DependencyGraph::from_conll(
         "his\tPRP$\t2\tnmod:poss\ndog\tNN\t3\tnsubj\nbarks\tVBZ\t0\tROOT\n",
     )
     .unwrap();
@@ -896,7 +898,7 @@ zwaaien\tV\t2\tVC
         fn score_transitions(
             &self,
             _features: &[String],
-        ) -> nltk::Result<Vec<(TransitionOp, f64)>> {
+        ) -> nltk_resf::Result<Vec<(TransitionOp, f64)>> {
             Ok(vec![(TransitionOp::Shift, 1.0)])
         }
     }
@@ -911,10 +913,10 @@ zwaaien\tV\t2\tVC
 
 #[test]
 fn ccg_facade_derivation_semantics_and_security_e2e() {
-    use nltk::ccg::{
+    use nltk_resf::ccg::{
         CCGChartParser, CCGLexicon, DefaultRuleSet, ccg_tree_to_string_tree, format_ccg_derivation,
     };
-    use nltk::sem::logic::Expression;
+    use nltk_resf::sem::logic::Expression;
 
     let lex = CCGLexicon::from_string(
         r#"
@@ -945,8 +947,10 @@ fn ccg_facade_derivation_semantics_and_security_e2e() {
 
 #[test]
 fn tgrep_facade_operators_macros_labels_and_security_e2e() {
-    use nltk::tgrep::{TgrepMatch, tgrep_compile, tgrep_nodes, tgrep_positions, tgrep_tokenize};
-    use nltk::tree::TreePosition;
+    use nltk_resf::tgrep::{
+        TgrepMatch, tgrep_compile, tgrep_nodes, tgrep_positions, tgrep_tokenize,
+    };
+    use nltk_resf::tree::TreePosition;
 
     let tree = Tree::from_string(
         "(S (NP-SBJ (DT the) (JJ big) (NN dog)) (VP (VBD bit) (NP-OBJ (DT a) (NN cat))))",

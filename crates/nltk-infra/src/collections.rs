@@ -1,4 +1,23 @@
-//! Lazy sequence combinators and deterministic insertion-ordered map.
+//! Lazy sequence combinators and a deterministic insertion-ordered map.
+//!
+//! Provides [`LazySequence`] combinators ([`LazySubsequence`], [`LazyConcatenation`],
+//! [`LazyMap`], [`LazyZip`], [`LazyEnumerate`]) mirroring Python `nltk.collections`,
+//! together with [`OrderedMap`] backed by a `BTreeMap` index for deterministic lookup.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::collections::{LazySequence, LazySubsequence, OrderedMap};
+//!
+//! let mut map = OrderedMap::new();
+//! map.insert("first", 1);
+//! map.insert("second", 2);
+//! let pairs: Vec<_> = map.iter().map(|(&k, &v)| (k, v)).collect();
+//! assert_eq!(pairs, vec![("first", 1), ("second", 2)]);
+//!
+//! let slice = LazySubsequence::new(vec![10, 20, 30, 40], 1, 3);
+//! assert_eq!(slice.iter().collect::<Vec<_>>(), vec![20, 30]);
+//! ```
 
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
@@ -22,7 +41,7 @@ pub trait LazySequence {
     /// Retrieve the element at `index`, returning `None` when out of bounds.
     fn get(&self, index: usize) -> Option<Self::Item>;
 
-    /// Return a lightweight, reusable iterator over all elements of this sequence.
+    /// Return a reusable iterator over all elements of this sequence.
     fn iter(&self) -> LazySequenceIter<'_, Self> {
         LazySequenceIter::new(self)
     }

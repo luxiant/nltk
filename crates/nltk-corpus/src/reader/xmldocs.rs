@@ -1,8 +1,8 @@
-//! Safe XML corpus reader (`XMLCorpusReader`) backed by `nltk_infra::xml`.
+//! Safe XML corpus reader (`XMLCorpusReader`) backed by `nltk_resf_infra::xml`.
 
-use nltk_infra::xml::{XmlElement, parse_xml_with_config};
-use nltk_infra::{NltkError, Result};
-use nltk_text::tokenize::{TokenizerI, WordPunctTokenizer};
+use nltk_resf_infra::xml::{XmlElement, parse_xml_with_config};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::tokenize::{TokenizerI, WordPunctTokenizer};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -21,6 +21,11 @@ pub struct XMLCorpusReader {
 
 impl XMLCorpusReader {
     /// Construct an [`XMLCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(
             root,
@@ -31,6 +36,11 @@ impl XMLCorpusReader {
     }
 
     /// Construct an [`XMLCorpusReader`] with explicit encoding and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -65,6 +75,11 @@ impl XMLCorpusReader {
 
     /// Parse the specified XML document (or the sole file when `fileid` is `None`) into an
     /// [`XmlElement`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn xml(&self, fileid: Option<&str>) -> Result<XmlElement> {
         let fid = self.resolve_single_fileid(fileid)?;
         let text = self.base.read_file_text(&fid)?;
@@ -73,6 +88,11 @@ impl XMLCorpusReader {
     }
 
     /// Return all words and punctuation tokens extracted from text nodes of the specified XML file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn words(&self, fileid: Option<&str>) -> Result<Vec<String>> {
         let root = self.xml(fileid)?;
         let tokenizer = WordPunctTokenizer::new();

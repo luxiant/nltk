@@ -1,10 +1,10 @@
-//! Deterministic fast error-driven Brill tagger trainer (`BrillTaggerTrainer`, `BrillTrainConfig`).
+//! Deterministic indexed error-driven Brill tagger trainer (`BrillTaggerTrainer`, `BrillTrainConfig`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 use std::sync::Arc;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 use crate::tag::api::{TaggedToken, TaggerI};
@@ -85,6 +85,11 @@ impl BrillTrainConfig {
     }
 
     /// Validate all configuration parameters against [`NlpLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn validate(&self) -> Result<()> {
         self.limits.validate()?;
         if self.max_rules > self.limits.max_rules {
@@ -116,7 +121,7 @@ impl BrillTrainConfig {
 
 // DD:F-3 — Pure deterministic error-driven Brill trainer with zero stdout side effects.
 // DD:DQ-106 — Implement BrillTaggerTrainer assigning deterministic IDs to unassigned templates.
-/// Trainer that induces a [`BrillTagger`] using the fast error-driven TBL algorithm.
+/// Trainer that induces a [`BrillTagger`] using the indexed error-driven TBL algorithm.
 #[derive(Clone)]
 pub struct BrillTaggerTrainer {
     initial_tagger: Arc<dyn TaggerI>,
@@ -129,11 +134,20 @@ impl BrillTaggerTrainer {
     ///
     /// Templates with an empty `id` are deterministically assigned 0-based 3-digit identifiers
     /// (`"000"`, `"001"`, ...).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(initial_tagger: Arc<dyn TaggerI>, templates: Vec<Template>) -> Result<Self> {
         Self::with_config(initial_tagger, templates, BrillTrainConfig::default())
     }
 
     /// Construct a [`BrillTaggerTrainer`] with explicit [`BrillTrainConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_config(
         initial_tagger: Arc<dyn TaggerI>,
         templates: Vec<Template>,
@@ -175,11 +189,22 @@ impl BrillTaggerTrainer {
     }
 
     /// Train a [`BrillTagger`] on `train_sents` using the trainer's configured [`BrillTrainConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn train(&self, train_sents: &[Vec<TaggedToken>]) -> Result<BrillTagger> {
         self.train_with_config(train_sents, &self.config)
     }
 
     /// Train a [`BrillTagger`] on `train_sents` using an explicit `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn train_with_config(
         &self,
         train_sents: &[Vec<TaggedToken>],
@@ -299,7 +324,7 @@ impl BrillTaggerTrainer {
     }
 }
 
-/// Internal index state for the fast Brill TBL training algorithm.
+/// Internal index state for the indexed error-driven Brill TBL training algorithm.
 struct FastBrillState {
     tag_positions: BTreeMap<Option<String>, BTreeSet<(usize, usize)>>,
     rules_by_position: BTreeMap<(usize, usize), BTreeSet<TagRule>>,

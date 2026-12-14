@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -83,11 +83,22 @@ pub struct SentiWordNetCorpusReader {
 
 impl SentiWordNetCorpusReader {
     /// Construct a standalone [`SentiWordNetCorpusReader`] with default UTF-8 encoding and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec) -> Result<Self> {
         Self::with_options(root, fileids, CorpusEncoding::Utf8, CorpusLimits::default())
     }
 
     /// Construct a [`SentiWordNetCorpusReader`] with explicit encoding and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -155,6 +166,11 @@ impl SentiWordNetCorpusReader {
     /// Look up a [`SentiSynset`] by WordNet synset name (for example `"breakdown.n.03"`).
     ///
     /// Requires a [`WordNetCorpusReader`] attached via [`Self::with_wordnet`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn senti_synset(&self, synset_name: &str) -> Result<Option<SentiSynset>> {
         let wn = self.require_wordnet()?;
         let synset = wn.synset(synset_name)?;
@@ -173,6 +189,12 @@ impl SentiWordNetCorpusReader {
     /// Look up all [`SentiSynset`] entries for a word and optional part of speech.
     ///
     /// Requires a [`WordNetCorpusReader`] attached via [`Self::with_wordnet`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn senti_synsets(&self, word: &str, pos: Option<WordNetPos>) -> Result<Vec<SentiSynset>> {
         let wn = self.require_wordnet()?;
         let synsets = wn.synsets(word, pos)?;

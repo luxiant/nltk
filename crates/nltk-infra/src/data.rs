@@ -1,4 +1,25 @@
 //! Thread-safe NLTK resource locator, path pointers, and format decoder inversion boundary.
+//!
+//! Replaces Python `nltk.data`'s global search list and implicit pickle loading with an
+//! injected, `Send + Sync` [`DataFinder`], sandboxed [`PathPointer`] handles
+//! ([`FileSystemPathPointer`] and [`ZipFilePathPointer`]), and caller-supplied
+//! [`ResourceDecoder`] implementations. Requests for `.pickle` and `.pkl` formats are
+//! rejected before disk I/O with [`SecurityErrorKind::UnsafeDeserialization`].
+//!
+//! # Examples
+//!
+//! ```rust
+//! use nltk_resf_infra::data::{DataFinder, ResourceFormat};
+//!
+//! # fn main() -> nltk_resf_infra::Result<()> {
+//! assert_eq!(ResourceFormat::from_resource_name("taggers/model.json")?, ResourceFormat::Json);
+//! assert!(ResourceFormat::from_resource_name("taggers/old.pickle").is_err());
+//!
+//! let finder = DataFinder::new(Vec::new());
+//! assert!(finder.find("corpora/missing/file.txt").is_err());
+//! # Ok(())
+//! # }
+//! ```
 
 use std::collections::BTreeSet;
 use std::env;
@@ -42,8 +63,13 @@ impl ResourceFormat {
     /// Infer the layer-0 resource format from a resource name's file extension.
     ///
     /// Performs ASCII case-insensitive extension matching and inspects the preceding extension
-    /// when the name ends with `.gz`. Rejects `.pickle` and `.pkl` (including `.gz`-wrapped forms)
-    /// with [`SecurityErrorKind::UnsafeDeserialization`].
+    /// when the name ends with `.gz`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::UnsafeDeserialization`] if `name` uses a `.pickle` or `.pkl`
+    /// extension (including `.gz`-wrapped forms).
     pub fn from_resource_name(name: &str) -> Result<Self> {
         let leaf = name
             .rsplit(['/', '\\'])
@@ -75,6 +101,11 @@ pub trait ResourceDecoder: Send + Sync {
     type Output;
 
     /// Decode raw resource `bytes` associated with `resource_name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] variant describing why `bytes` could not be
+    /// decoded according to this format decoder's grammar or schema.
     fn decode(&self, bytes: &[u8], resource_name: &str) -> Result<Self::Output>;
 }
 
@@ -103,6 +134,10 @@ impl FileSystemPathPointer {
     }
 
     /// Read all bytes from this filesystem resource.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`] if the file cannot be read.
     pub fn read_bytes(&self) -> Result<Vec<u8>> {
         fs::read(self.path.as_path()).map_err(|err| {
             NltkError::io(
@@ -113,6 +148,11 @@ impl FileSystemPathPointer {
     }
 
     /// Read this filesystem resource as a UTF-8 string.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`] if the file cannot be read, or
+    /// [`NltkError::Serialization`] if the bytes are not valid UTF-8.
     pub fn read_text(&self) -> Result<String> {
         let bytes = self.read_bytes()?;
         String::from_utf8(bytes).map_err(|err| {
@@ -128,6 +168,13 @@ impl FileSystemPathPointer {
 
     // DD:DQ-72 — Enumerate validated relative files under a filesystem corpus directory.
     /// Enumerate regular files under this directory in deterministic `/`-normalized sorted order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`],
+    /// [`NltkError::InvalidArgument`], or
+    /// [`NltkError::SecurityViolation`] if the directory
+    /// cannot be opened, is not a directory, or exceeds `max_files`.
     pub fn list_files(&self, max_files: usize) -> Result<Vec<String>> {
         let root = SafeRoot::new(self.path.as_path())?;
         list_dir_files(&root, max_files)
@@ -145,6 +192,12 @@ pub struct ZipFilePathPointer {
 impl ZipFilePathPointer {
     // DD:DQ-72 — Construct a ZipFilePathPointer from a verified archive SafePath and optional prefix.
     /// Construct a validated ZIP pointer for `archive_path` and optional internal `entry` prefix.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::InvalidArchiveEntry`] if `entry` fails read-only archive member
+    /// path validation or contains non-UTF-8 components.
     pub fn new(archive_path: SafePath, entry: impl Into<String>) -> Result<Self> {
         let raw_entry = entry.into();
         let trimmed = raw_entry.trim_matches('/');
@@ -183,11 +236,25 @@ impl ZipFilePathPointer {
     }
 
     /// Read all bytes of this archive entry under `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Io`],
+    /// [`NltkError::Lookup`],
+    /// [`NltkError::SecurityViolation`], or
+    /// [`NltkError::Serialization`] if the archive cannot be
+    /// opened, the entry is missing, or `limits` are exceeded.
     pub fn read_bytes(&self, limits: &ArchiveLimits) -> Result<Vec<u8>> {
         archive::read_entry_bytes(self.archive_path.as_path(), &self.entry, limits)
     }
 
     /// Read this archive entry as a UTF-8 string under `limits`.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from [`ZipFilePathPointer::read_bytes`] and returns
+    /// [`NltkError::Serialization`] if the entry bytes are not
+    /// valid UTF-8.
     pub fn read_text(&self, limits: &ArchiveLimits) -> Result<String> {
         let bytes = self.read_bytes(limits)?;
         String::from_utf8(bytes).map_err(|err| {
@@ -204,6 +271,12 @@ impl ZipFilePathPointer {
 
     // DD:DQ-72 — Join a validated relative member path under this ZIP directory pointer.
     /// Join a validated relative member path onto this ZIP pointer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::InvalidArchiveEntry`] if `relative` violates archive member path
+    /// rules or contains non-UTF-8 segments.
     pub fn join(&self, relative: &str) -> Result<Self> {
         let validated = validate_archive_member_path_readonly(relative)?;
         let mut parts = Vec::new();
@@ -235,6 +308,10 @@ impl ZipFilePathPointer {
 
     // DD:DQ-72 — Enumerate validated relative files under this ZIP entry prefix deterministically.
     /// Enumerate regular files under this ZIP prefix in deterministic `/`-normalized sorted order.
+    ///
+    /// # Errors
+    ///
+    /// Propagates archive opening, limit, and `max_files` errors from [`list_zip_files`].
     pub fn list_files(&self, limits: &ArchiveLimits, max_files: usize) -> Result<Vec<String>> {
         list_zip_files(self.archive_path.as_path(), &self.entry, limits, max_files)
     }
@@ -254,6 +331,11 @@ pub enum PathPointer {
 
 impl PathPointer {
     /// Read raw bytes from this resource using `limits` for ZIP entries.
+    ///
+    /// # Errors
+    ///
+    /// Propagates filesystem or archive reading errors from [`FileSystemPathPointer::read_bytes`]
+    /// or [`ZipFilePathPointer::read_bytes`].
     pub fn read_bytes(&self, limits: &ArchiveLimits) -> Result<Vec<u8>> {
         match self {
             Self::FileSystem(ptr) => ptr.read_bytes(),
@@ -262,6 +344,11 @@ impl PathPointer {
     }
 
     /// Read UTF-8 text from this resource using `limits` for ZIP entries.
+    ///
+    /// # Errors
+    ///
+    /// Propagates reading and UTF-8 decoding errors from [`FileSystemPathPointer::read_text`]
+    /// or [`ZipFilePathPointer::read_text`].
     pub fn read_text(&self, limits: &ArchiveLimits) -> Result<String> {
         match self {
             Self::FileSystem(ptr) => ptr.read_text(),
@@ -372,6 +459,14 @@ impl DataFinder {
 
     // DD:DQ-20 — Resolve nltk: and sandboxed file: resources with automatic `.zip` fallback.
     /// Locate a resource across configured search paths and return its [`PathPointer`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] if
+    /// `resource_name` is empty or uses an unsupported scheme,
+    /// [`NltkError::SecurityViolation`] if path traversal
+    /// or symlink escape is attempted, or [`NltkError::Lookup`] if
+    /// no configured search path contains the resource.
     pub fn find(&self, resource_name: &str) -> Result<PathPointer> {
         if resource_name.is_empty() || resource_name.trim().is_empty() {
             return Err(NltkError::invalid_argument(
@@ -388,6 +483,12 @@ impl DataFinder {
 
     // DD:DQ-19 — Reject pickle resources before disk I/O when loading raw bytes.
     /// Locate and read raw bytes for `resource_name`, rejecting `.pickle`/`.pkl` requests first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::UnsafeDeserialization`] for pickle extensions, or propagates errors
+    /// from [`DataFinder::find`] and [`PathPointer::read_bytes`].
     pub fn load_bytes(&self, resource_name: &str) -> Result<Vec<u8>> {
         let _ = ResourceFormat::from_resource_name(resource_name)?;
         let pointer = self.find(resource_name)?;
@@ -396,6 +497,12 @@ impl DataFinder {
 
     // DD:DQ-19 — Reject pickle resources before disk I/O when loading UTF-8 text.
     /// Locate and read UTF-8 text for `resource_name`, rejecting `.pickle`/`.pkl` requests first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::SecurityViolation`] with
+    /// [`SecurityErrorKind::UnsafeDeserialization`] for pickle extensions, or propagates errors
+    /// from [`DataFinder::find`] and [`PathPointer::read_text`].
     pub fn load_text(&self, resource_name: &str) -> Result<String> {
         let _ = ResourceFormat::from_resource_name(resource_name)?;
         let pointer = self.find(resource_name)?;
@@ -404,6 +511,10 @@ impl DataFinder {
 
     // DD:DQ-19 — Load resource bytes and invoke a caller-supplied ResourceDecoder.
     /// Locate `resource_name`, read its bytes, and decode them with `decoder`.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from [`DataFinder::load_bytes`] and [`ResourceDecoder::decode`].
     pub fn load_with<D: ResourceDecoder>(
         &self,
         resource_name: &str,
@@ -822,8 +933,15 @@ fn push_unique_path(list: &mut Vec<PathBuf>, path: PathBuf) {
 ///
 /// Symbolic links that resolve outside `root` (or broken symlinks) are skipped during enumeration
 /// while direct access through [`SafeRoot::resolve`] still rejects them with
-/// [`SecurityErrorKind::SymlinkEscape`]. Fails with [`NltkError::InvalidArgument`] if the file
-/// count exceeds `max_files`.
+/// [`SecurityErrorKind::SymlinkEscape`].
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] if `max_files == 0`
+/// or the enumerated file count exceeds `max_files`, [`NltkError::Io`] if
+/// directory entries cannot be read, or
+/// [`NltkError::SecurityViolation`] if a path fails sandbox
+/// validation.
 pub fn list_dir_files(root: &SafeRoot, max_files: usize) -> Result<Vec<String>> {
     let mut files = BTreeSet::new();
     let mut visited_dirs = BTreeSet::new();
@@ -904,6 +1022,14 @@ pub fn list_dir_files(root: &SafeRoot, max_files: usize) -> Result<Vec<String>> 
 // DD:DQ-72 — Enumerate validated regular files inside a ZIP archive under `prefix` deterministically.
 /// Enumerate regular files under `prefix` inside `zip_path` in deterministic `/`-normalized sorted
 /// order, enforcing `limits` and `max_files`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Io`] if `zip_path` cannot be opened,
+/// [`NltkError::InvalidArgument`] if `max_files` is exceeded,
+/// or [`NltkError::SecurityViolation`] /
+/// [`NltkError::Serialization`] if archive entries violate
+/// `limits` or archive path safety checks.
 pub fn list_zip_files(
     zip_path: &Path,
     prefix: &str,

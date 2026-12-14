@@ -1,9 +1,9 @@
 //! Linear-time relation extraction over chunked Named Entity trees and IEER documents.
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::redos::BoundedRegex;
-use nltk_infra::{NltkError, Result};
-use nltk_parse::chunk::{ChunkTree, IeerDocument};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::redos::BoundedRegex;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_parse::chunk::{ChunkTree, IeerDocument};
 
 // DD:DQ-139 — Propagate BoundedRegex ReDoS errors as SecurityViolation and domain errors cleanly.
 // DD:DQ-144 — Implement RelDict, RelDoc, RelCorpus, tree2semi_rel, semi_rel2reldict, extract_rels, rtuple, and clause.
@@ -344,6 +344,11 @@ fn resolve_ne_class<'a>(class_name: &'a str, corpus: RelCorpus, role: &str) -> R
 
 /// Extract relations matching `subjclass`, `objclass`, `window` filler word bound, and
 /// optional start-anchored (`offset == 0`) [`BoundedRegex`] filler `pattern`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+/// underlying [`NltkError`] failures from delegated operations.
 pub fn extract_rels(
     subjclass: &str,
     objclass: &str,

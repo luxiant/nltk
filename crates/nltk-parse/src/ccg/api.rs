@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::{NltkError, Result};
 
 fn ccg_err(msg: impl Into<String>) -> NltkError {
     NltkError::domain("ccg", msg)
@@ -32,6 +32,11 @@ impl Direction {
     ///
     /// Rejects invalid slash characters, unsupported restriction characters, and double variable
     /// modalities (`"__"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn new(slash: char, restrictions: &str) -> Result<Self> {
         validate_restrictions(restrictions)?;
         match slash {
@@ -48,11 +53,19 @@ impl Direction {
     }
 
     /// Construct a forward (`/`) direction with validated `restrictions`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn forward(restrictions: &str) -> Result<Self> {
         Self::new('/', restrictions)
     }
 
     /// Construct a backward (`\`) direction with validated `restrictions`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn backward(restrictions: &str) -> Result<Self> {
         Self::new('\\', restrictions)
     }
@@ -258,6 +271,11 @@ impl CcgCategory {
     }
 
     /// Apply substitutions `subs` recursively while enforcing `max_depth`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn substitute(&self, subs: &[CcgSubst], max_depth: usize) -> Result<Self> {
         let out = self.substitute_inner(subs, 0, max_depth)?;
         if out.depth() > max_depth {
@@ -297,6 +315,10 @@ impl CcgCategory {
     }
 
     /// Determine whether `self` can unify with `other`, returning required substitutions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn can_unify(&self, other: &Self, max_depth: usize) -> Result<Option<Vec<CcgSubst>>> {
         self.can_unify_inner(other, 0, max_depth)
     }

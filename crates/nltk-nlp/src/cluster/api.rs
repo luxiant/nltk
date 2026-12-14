@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use nltk_core::probability::DictionaryProbDist;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::probability::DictionaryProbDist;
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::limits::NlpLimits;
 
@@ -16,6 +16,11 @@ const JACOBI_MAX_SWEEPS: usize = 100;
 pub trait ClusterI: Send + Sync {
     /// Fit clustering parameters to `vectors`, optionally returning the assigned cluster index
     /// for each input vector when `assign_clusters` is `true`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn cluster(
         &mut self,
         vectors: &[Vec<f64>],
@@ -23,9 +28,19 @@ pub trait ClusterI: Send + Sync {
     ) -> Result<Option<Vec<usize>>>;
 
     /// Assign a single `vector` to its most appropriate cluster index.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn classify(&self, vector: &[f64]) -> Result<usize>;
 
     /// Return the likelihood of `vector` belonging to cluster `label`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     fn likelihood(&self, vector: &[f64], label: usize) -> Result<f64> {
         if label >= self.num_clusters() {
             return Err(NltkError::invalid_argument(
@@ -44,6 +59,12 @@ pub trait ClusterI: Send + Sync {
     }
 
     /// Return a normalized probability distribution over cluster indices for `vector`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     fn classification_probdist(&self, vector: &[f64]) -> Result<DictionaryProbDist<usize>> {
         let mut likelihoods: BTreeMap<usize, f64> = BTreeMap::new();
         let mut sum = 0.0_f64;

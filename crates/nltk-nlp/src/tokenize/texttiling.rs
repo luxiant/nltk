@@ -1,17 +1,17 @@
 //! TextTiling topic-segmentation tokenizer (Hearst, 1997).
 //!
-//! Recovered from the `text-1`/`corpus-1` deferral (`DQ-59`, `DQ-80`, `DQ-118`) into layer 4
-//! (`nltk-nlp`) so `nltk-corpus` and `nltk-text` remain strictly unidirectional.
-//! Replaces `numpy` convolution/std with pure safe Rust smoothing and provides stateless
-//! 3-tier stopword configuration (`with_stopwords`, `load`, `from_env`).
+//! Placed in `nltk-resf-nlp` so `nltk-resf-corpus` and `nltk-resf-text` remain strictly
+//! unidirectional. Replaces `numpy` convolution and standard deviation with pure safe Rust
+//! smoothing and provides stateless three-tier stopword configuration (`with_stopwords`,
+//! `load`, `from_env`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_corpus::loaders::stopwords_with_finder;
-use nltk_infra::data::DataFinder;
-use nltk_infra::redos::{BoundedRegex, RedosLimits};
-use nltk_infra::{NltkError, Result};
-use nltk_text::tokenize::TokenizerI;
+use nltk_resf_corpus::loaders::stopwords_with_finder;
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::redos::{BoundedRegex, RedosLimits};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::tokenize::TokenizerI;
 
 /// Default pseudosentence size `w` (tokens per pseudosentence).
 pub const DEFAULT_TEXTTILING_W: usize = 20;
@@ -204,6 +204,10 @@ impl TextTilingConfig {
     }
 
     /// Validate configuration parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn validate(&self) -> Result<()> {
         if self.w == 0 {
             return Err(NltkError::invalid_argument(
@@ -228,6 +232,11 @@ impl TextTilingConfig {
 }
 
 /// Pure-Rust 1D signal smoothing with reflected boundary padding matching SciPy Cookbook / NLTK `smooth`.
+///
+/// # Errors
+///
+/// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or out-of-range
+/// arguments or domain or algorithmic constraints occur.
 pub fn smooth(signal: &[f64], window_len: usize, window: SmoothingWindow) -> Result<Vec<f64>> {
     if signal.len() < window_len {
         return Err(NltkError::invalid_argument(
@@ -326,6 +335,11 @@ pub struct TextTilingTokenizer {
 
 impl TextTilingTokenizer {
     /// Construct a [`TextTilingTokenizer`] from an explicit [`TextTilingConfig`] (Tier 1).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn new(config: TextTilingConfig) -> Result<Self> {
         config.validate()?;
         let limits = RedosLimits {
@@ -346,6 +360,11 @@ impl TextTilingTokenizer {
     }
 
     /// Load stopwords for `language` (for example `"english"`) via an explicit [`DataFinder`] (Tier 2).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn load(finder: &DataFinder, language: &str, config: TextTilingConfig) -> Result<Self> {
         let reader = stopwords_with_finder(finder)?;
         let sw = reader.words(Some(&[language]))?;
@@ -353,6 +372,10 @@ impl TextTilingTokenizer {
     }
 
     /// Load stopwords for `language` via [`DataFinder::from_env`] (Tier 3).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn from_env(language: &str, config: TextTilingConfig) -> Result<Self> {
         Self::load(&DataFinder::from_env(), language, config)
     }
@@ -364,12 +387,24 @@ impl TextTilingTokenizer {
     }
 
     /// Segment `text` and return diagnostic gap, smoothed, depth, and boundary vectors.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tokenize_demo(&self, text: &str) -> Result<TextTilingDemoOutput> {
         let (_segments, demo) = self.run_pipeline(text)?;
         Ok(demo)
     }
 
     /// Segment `text` into topical sections.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn segment(&self, text: &str) -> Result<Vec<String>> {
         let (segments, _demo) = self.run_pipeline(text)?;
         Ok(segments)

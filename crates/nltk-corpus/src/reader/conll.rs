@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use nltk_core::tree::{Tree, TreeNode};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::tree::{Tree, TreeNode};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::{CorpusEncoding, EncodingSpec};
 use crate::limits::CorpusLimits;
@@ -151,11 +151,20 @@ pub struct ConllCorpusReader {
 
 impl ConllCorpusReader {
     /// Construct a [`ConllCorpusReader`] with default [`ConllOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new(root: CorpusRoot, fileids: FileIdSpec, columntypes: &[ConllColumn]) -> Result<Self> {
         Self::with_options(root, fileids, columntypes, ConllOptions::default())
     }
 
     /// Construct a [`ConllCorpusReader`] with explicit [`ConllOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -265,6 +274,12 @@ impl ConllCorpusReader {
     }
 
     /// Return tokenized sentences from the `Words` column.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         let words_col = self.require_col(ConllColumn::Words)?;
         let grids = self.read_grids(fileids)?;
@@ -277,6 +292,12 @@ impl ConllCorpusReader {
     }
 
     /// Return all words across the corpus.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for sent in self.sents(fileids)? {
@@ -286,11 +307,23 @@ impl ConllCorpusReader {
     }
 
     /// Return a [`CorpusView`] over [`Self::words`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn words_view(&self, fileids: Option<&[&str]>) -> Result<CorpusView<String>> {
         Ok(CorpusView::from_vec(self.words(fileids)?))
     }
 
     /// Return POS-tagged sentences `(word, pos)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<(String, String)>>> {
         let words_col = self.require_col(ConllColumn::Words)?;
         let pos_col = self.require_col(ConllColumn::Pos)?;
@@ -310,6 +343,12 @@ impl ConllCorpusReader {
     }
 
     /// Return POS-tagged sentences with tags transformed by caller-supplied `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tagged_sents_mapped<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -326,6 +365,12 @@ impl ConllCorpusReader {
     }
 
     /// Return POS-tagged words.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<(String, String)>> {
         let mut out = Vec::new();
         for sent in self.tagged_sents(fileids)? {
@@ -335,6 +380,12 @@ impl ConllCorpusReader {
     }
 
     /// Return POS-tagged words with tags transformed by caller-supplied `tag_mapper`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn tagged_words_mapped<F>(
         &self,
         fileids: Option<&[&str]>,
@@ -351,6 +402,12 @@ impl ConllCorpusReader {
     }
 
     /// Return sentences of `(word, pos, iob)` triples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn iob_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<IobToken>>> {
         let words_col = self.require_col(ConllColumn::Words)?;
         let pos_col = self.require_col(ConllColumn::Pos)?;
@@ -373,6 +430,12 @@ impl ConllCorpusReader {
     }
 
     /// Return flat list of `(word, pos, iob)` triples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn iob_words(&self, fileids: Option<&[&str]>) -> Result<Vec<IobToken>> {
         let mut out = Vec::new();
         for sent in self.iob_sents(fileids)? {
@@ -383,6 +446,12 @@ impl ConllCorpusReader {
 
     /// Return shallow chunk trees per sentence, filtering chunk types by `chunk_types` (or the
     /// reader's configured chunk types when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn chunked_sents(
         &self,
         fileids: Option<&[&str]>,
@@ -419,6 +488,12 @@ impl ConllCorpusReader {
     }
 
     /// Return flat top-level chunk nodes (chunks and unchunked `(word, pos)` leaves).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn chunked_words(
         &self,
         fileids: Option<&[&str]>,
@@ -433,6 +508,12 @@ impl ConllCorpusReader {
 
     /// Parse constituency trees from `Words`, `Pos`, and `Tree` columns using `nltk-core`'s
     /// non-recursive bracket parser under `limits.tree_config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn parsed_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Tree<String, String>>> {
         let words_col = self.require_col(ConllColumn::Words)?;
         let pos_col = self.require_col(ConllColumn::Pos)?;
@@ -485,6 +566,12 @@ impl ConllCorpusReader {
     }
 
     /// Extract semantic role spans per sentence from the `Srl` columns.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn srl_spans(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<Vec<SrlSpan>>>> {
         let srl_col = self.require_col(ConllColumn::Srl)?;
         let grids = self.read_grids(fileids)?;
@@ -666,6 +753,10 @@ pub struct ConllChunkCorpusReader {
 
 impl ConllChunkCorpusReader {
     /// Construct a [`ConllChunkCorpusReader`] with default options and specified `chunk_types`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur.
     pub fn new<I, S>(root: CorpusRoot, fileids: FileIdSpec, chunk_types: I) -> Result<Self>
     where
         I: IntoIterator<Item = S>,
@@ -676,6 +767,11 @@ impl ConllChunkCorpusReader {
     }
 
     /// Construct a [`ConllChunkCorpusReader`] with explicit [`ConllOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] when invalid or out-of-range arguments occur, or
+    /// propagates underlying [`NltkError`] failures from delegated operations.
     pub fn with_options(
         root: CorpusRoot,
         fileids: FileIdSpec,
@@ -691,36 +787,71 @@ impl ConllChunkCorpusReader {
     }
 
     /// Return all words across the corpus.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn words(&self, fileids: Option<&[&str]>) -> Result<Vec<String>> {
         self.inner.words(fileids)
     }
 
     /// Return tokenized sentences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<String>>> {
         self.inner.sents(fileids)
     }
 
     /// Return POS-tagged words.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn tagged_words(&self, fileids: Option<&[&str]>) -> Result<Vec<(String, String)>> {
         self.inner.tagged_words(fileids)
     }
 
     /// Return POS-tagged sentences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn tagged_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<(String, String)>>> {
         self.inner.tagged_sents(fileids)
     }
 
     /// Return `(word, pos, iob)` triples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn iob_words(&self, fileids: Option<&[&str]>) -> Result<Vec<IobToken>> {
         self.inner.iob_words(fileids)
     }
 
     /// Return sentences of `(word, pos, iob)` triples.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn iob_sents(&self, fileids: Option<&[&str]>) -> Result<Vec<Vec<IobToken>>> {
         self.inner.iob_sents(fileids)
     }
 
     /// Return shallow chunk trees per sentence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chunked_sents(
         &self,
         fileids: Option<&[&str]>,
@@ -730,6 +861,11 @@ impl ConllChunkCorpusReader {
     }
 
     /// Return top-level chunk nodes across sentences.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur.
     pub fn chunked_words(
         &self,
         fileids: Option<&[&str]>,

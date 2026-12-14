@@ -5,9 +5,9 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::fmt;
 
-use nltk_core::tree::{Tree, TreeNode, TreePosition};
-use nltk_infra::xml::{XmlElement, parse_xml_with_config};
-use nltk_infra::{NltkError, Result};
+use nltk_resf_core::tree::{Tree, TreeNode, TreePosition};
+use nltk_resf_infra::xml::{XmlElement, parse_xml_with_config};
+use nltk_resf_infra::{NltkError, Result};
 
 use crate::encoding::CorpusEncoding;
 use crate::limits::CorpusLimits;
@@ -50,6 +50,11 @@ pub enum PropbankPointer {
 
 impl PropbankPointer {
     /// Parse a PropBank pointer string (`"16:0"`, `"22:1,24:0"`, `"22:1,24:0,25:1*27:0"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse(raw: &str) -> Result<Self> {
         if raw.is_empty() {
             return Err(NltkError::domain("corpus", "empty propbank pointer"));
@@ -94,6 +99,12 @@ impl PropbankPointer {
     }
 
     /// Compute the [`TreePosition`] inside `tree` for a single [`PropbankPointer::Tree`] pointer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn treepos(&self, tree: &Tree<String, String>) -> Result<TreePosition> {
         let Self::Tree { wordnum, height } = self else {
             return Err(NltkError::invalid_argument(
@@ -117,6 +128,12 @@ impl PropbankPointer {
     }
 
     /// Select the constituent [`Tree`] referenced by this pointer inside `tree`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     pub fn select(&self, tree: &Tree<String, String>) -> Result<Tree<String, String>> {
         match self {
             Self::Tree { .. } => {
@@ -128,8 +145,8 @@ impl PropbankPointer {
                     )
                 })?;
                 match node {
-                    nltk_core::tree::TreeNodeRef::Node(sub) => Ok(sub.clone()),
-                    nltk_core::tree::TreeNodeRef::Leaf(leaf) => Ok(Tree::new(
+                    nltk_resf_core::tree::TreeNodeRef::Node(sub) => Ok(sub.clone()),
+                    nltk_resf_core::tree::TreeNodeRef::Leaf(leaf) => Ok(Tree::new(
                         leaf.clone(),
                         Vec::<TreeNode<String, String>>::new(),
                     )),
@@ -210,6 +227,10 @@ pub struct PropbankInflection {
 
 impl PropbankInflection {
     /// Parse and strictly validate a 5-character PropBank inflection string (for example `"vp--a"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur.
     pub fn parse(raw: &str) -> Result<Self> {
         let chars: Vec<char> = raw.chars().collect();
         if chars.len() != 5 {
@@ -272,6 +293,11 @@ pub struct PropbankInstance {
 
 impl PropbankInstance {
     /// Parse a single PropBank annotation line strictly (CWE-248 malformed-line validation).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn parse(line: &str, strip_wsj: bool) -> Result<Self> {
         let pieces: Vec<&str> = line.split_whitespace().collect();
         if pieces.len() < 7 {
@@ -361,6 +387,11 @@ impl PropbankInstance {
     }
 
     /// Resolve this instance's parse tree from an explicitly injected [`BracketParseCorpusReader`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn tree(
         &self,
         parse_corpus: &BracketParseCorpusReader,
@@ -436,6 +467,11 @@ pub struct PropBankCorpusReader {
 
 impl PropBankCorpusReader {
     /// Construct a [`PropBankCorpusReader`] with default options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn new(
         root: CorpusRoot,
         propfile: impl Into<String>,
@@ -454,6 +490,11 @@ impl PropBankCorpusReader {
     }
 
     /// Construct a [`PropBankCorpusReader`] with explicit `strip_wsj`, encoding, and [`CorpusLimits`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn with_options(
         root: CorpusRoot,
         propfile: impl Into<String>,
@@ -492,6 +533,11 @@ impl PropBankCorpusReader {
     }
 
     /// Return all non-empty lines from the PropBank annotation file (`prop.txt`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn lines(&self) -> Result<Vec<String>> {
         let text = self.read_root_text(&self.propfile)?;
         Ok(text
@@ -503,6 +549,11 @@ impl PropBankCorpusReader {
     }
 
     /// Parse all [`PropbankInstance`] records, optionally filtered by `baseform`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn instances(&self, baseform: Option<&str>) -> Result<Vec<PropbankInstance>> {
         let text = self.read_root_text(&self.propfile)?;
         let mut out = Vec::new();
@@ -523,6 +574,11 @@ impl PropBankCorpusReader {
     }
 
     /// Resolve the parse tree for `instance` using the attached `parse_corpus`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if resource lookup, sandbox validation, decoding, or configured
+    /// corpus limits fail.
     pub fn tree_for(&self, instance: &PropbankInstance) -> Result<Option<Tree<String, String>>> {
         let Some(ref pc) = self.parse_corpus else {
             return Ok(None);
@@ -531,6 +587,11 @@ impl PropBankCorpusReader {
     }
 
     /// Return all verb lemmas listed in `verbs.txt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn verbs(&self) -> Result<Vec<String>> {
         let Some(ref vf) = self.verbsfile else {
             return Err(NltkError::domain(
@@ -548,6 +609,11 @@ impl PropBankCorpusReader {
     }
 
     /// Look up a specific [`PropbankRoleset`] by ID (for example `"turn.01"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn roleset(&self, roleset_id: &str) -> Result<PropbankRoleset> {
         let baseform = roleset_id.split('.').next().unwrap_or(roleset_id);
         let framefile = format!("frames/{baseform}.xml");
@@ -570,6 +636,11 @@ impl PropBankCorpusReader {
     }
 
     /// Return all [`PropbankRoleset`] entries for `baseform` (or across all frameset files when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn rolesets(&self, baseform: Option<&str>) -> Result<Vec<PropbankRoleset>> {
         let targets: Vec<String> = if let Some(bf) = baseform {
             let ff = format!("frames/{bf}.xml");

@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use nltk_infra::data::DataFinder;
-use nltk_infra::{NltkError, Result};
+use nltk_resf_infra::data::DataFinder;
+use nltk_resf_infra::{NltkError, Result};
 
 use super::{DEFAULT_MAX_STEM_TOKEN_LEN, StemmerI, check_stem_token_len};
 
@@ -36,6 +36,11 @@ pub struct RSLPStemmer {
 
 impl RSLPStemmer {
     /// Parse an `RSLPStemmer` directly from the 7 UTF-8 step rule strings (`step0.pt`..`step6.pt`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     // DD:DQ-60 — Report malformed RSLP rules as NltkError::Domain { module: "stem", .. }.
     pub fn from_rules(step_texts: [&str; 7]) -> Result<Self> {
         let mut parsed_vec = Vec::with_capacity(7);
@@ -53,6 +58,12 @@ impl RSLPStemmer {
 
     /// Load `stemmers/rslp/step0.pt` through `step6.pt` via `DataFinder`
     /// (honoring `SafeRoot` containment and `.zip` auto-fallback).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Serialization`] or [`NltkError::Domain`] when malformed encoded or
+    /// textual formats or domain or algorithmic constraints occur, or propagates underlying
+    /// [`NltkError`] failures.
     // DD:DQ-62 — Integrate RSLPStemmer::load with layer-0 DataFinder SafeRoot and .zip fallback.
     pub fn load(finder: &DataFinder) -> Result<Self> {
         let mut loaded = Vec::with_capacity(7);

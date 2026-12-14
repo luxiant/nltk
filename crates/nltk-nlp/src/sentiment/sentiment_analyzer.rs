@@ -1,17 +1,17 @@
-//! Classifier-backed [`SentimentAnalyzer`] pipeline over `nltk_nlp::classify::ClassifierI`.
+//! Classifier-backed [`SentimentAnalyzer`] pipeline over `nltk_resf_nlp::classify::ClassifierI`.
 //!
-//! Excludes pickle persistence (`save_file`) per `rej:pickle-deserialization` and avoids
+//! Excludes unsafe pickle persistence (`save_file`) and avoids stdout printing side effects.
 //! console side effects across training and evaluation.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use nltk_core::probability::FreqDist;
-use nltk_infra::{NltkError, Result};
-use nltk_text::collocations::BigramCollocationFinder;
-use nltk_text::metrics::association::BigramMeasure;
-use nltk_text::metrics::scores::{f_measure, precision, recall};
+use nltk_resf_core::probability::FreqDist;
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::collocations::BigramCollocationFinder;
+use nltk_resf_text::metrics::association::BigramMeasure;
+use nltk_resf_text::metrics::scores::{f_measure, precision, recall};
 
 use crate::classify::{ClassifierI, FeatureSet, accuracy as eval_accuracy};
 
@@ -65,6 +65,11 @@ impl SentimentAnalyzer {
     }
 
     /// Register a feature extractor function to be invoked by [`Self::extract_features`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn add_feat_extractor<F>(&mut self, extractor: F)
     where
         F: Fn(&[&str]) -> Result<FeatureSet> + Send + Sync + 'static,
@@ -93,6 +98,11 @@ impl SentimentAnalyzer {
     }
 
     /// Return the most frequent unigram word features exceeding `min_freq`, optionally truncated to `top_n`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn unigram_word_feats(
         words: &[&str],
         top_n: Option<usize>,
@@ -111,6 +121,11 @@ impl SentimentAnalyzer {
     }
 
     /// Return top bigram collocation features scored by `assoc_measure` (defaulting to PMI when `None`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn bigram_collocation_feats(
         documents: &[Vec<String>],
         top_n: Option<usize>,
@@ -125,6 +140,11 @@ impl SentimentAnalyzer {
     }
 
     /// Run all registered feature extractors on `document` and merge their feature maps.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn extract_features(&self, document: &[&str]) -> Result<FeatureSet> {
         let mut all_features = FeatureSet::new();
         for extractor in &self.feat_extractors {
@@ -137,6 +157,11 @@ impl SentimentAnalyzer {
     }
 
     /// Apply all registered feature extractors to a slice of unlabeled documents.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn apply_features(&self, documents: &[Vec<String>]) -> Result<Vec<FeatureSet>> {
         let mut out = Vec::with_capacity(documents.len());
         for doc in documents {
@@ -147,6 +172,11 @@ impl SentimentAnalyzer {
     }
 
     /// Apply all registered feature extractors to a slice of labeled `(tokens, label)` documents.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn apply_features_labeled(
         &self,
         documents: &[(Vec<String>, String)],
@@ -160,6 +190,11 @@ impl SentimentAnalyzer {
     }
 
     /// Train a classifier using `trainer` on `training_set` and store it in this analyzer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if input validation, configured limits, or delegated operations
+    /// fail.
     pub fn train<F, C>(
         &mut self,
         trainer: F,
@@ -176,6 +211,11 @@ impl SentimentAnalyzer {
     }
 
     /// Extract features from `instance` and classify it with the trained classifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn classify(&self, instance: &[&str]) -> Result<String> {
         let Some(clf) = &self.classifier else {
             return Err(NltkError::domain(
@@ -189,6 +229,11 @@ impl SentimentAnalyzer {
 
     /// Evaluate accuracy, per-label precision, recall, and F-measure on `test_set`
     /// without console printing side effects.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     pub fn evaluate(
         &self,
         test_set: &[(FeatureSet, String)],

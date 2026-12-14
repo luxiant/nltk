@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nltk_infra::Result;
+use nltk_resf_infra::Result;
 
 use crate::translate::api::AlignedSent;
 use crate::translate::ibm_model::{
@@ -29,11 +29,21 @@ pub struct IBMModel3 {
 
 impl IBMModel3 {
     /// Train an [`IBMModel3`] on `corpus` for `iterations` EM steps (seeded from [`IBMModel2`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn train(corpus: &mut [AlignedSent], iterations: usize) -> Result<Self> {
         Self::train_with_config(corpus, &IbmTrainConfig::new(iterations))
     }
 
     /// Train an [`IBMModel3`] on `corpus` using an explicit [`IbmTrainConfig`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn train_with_config(corpus: &mut [AlignedSent], config: &IbmTrainConfig) -> Result<Self> {
         config.validate_corpus(corpus)?;
         let ibm2 = IBMModel2::train_with_config(corpus, config)?;
@@ -107,6 +117,11 @@ impl IBMModel3 {
     }
 
     /// Align `sentence_pair` in place using Model 3 hill-climbing and pegging.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn align(&self, sentence_pair: &mut AlignedSent) -> Result<()> {
         let (_sampled, best) = self
             .model
@@ -115,6 +130,11 @@ impl IBMModel3 {
     }
 
     /// Align all sentences in `corpus` in place.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`](nltk_resf_infra::NltkError) if input validation, configured
+    /// limits, or delegated operations fail.
     pub fn align_all(&self, corpus: &mut [AlignedSent]) -> Result<()> {
         for sent in corpus {
             self.align(sent)?;

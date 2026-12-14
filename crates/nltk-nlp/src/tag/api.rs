@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use nltk_infra::{NltkError, Result};
-use nltk_text::metrics::{ConfusionMatrix, EvaluateOptions};
+use nltk_resf_infra::{NltkError, Result};
+use nltk_resf_text::metrics::{ConfusionMatrix, EvaluateOptions};
 
 use crate::tag::util::untag_refs;
 
-/// A single tagged token pair `(word, Option<tag>)`, matching `nltk_corpus::reader::TaggedWord`.
+/// A single tagged token pair `(word, Option<tag>)`, matching `nltk_resf_corpus::reader::TaggedWord`.
 pub type TaggedToken = (String, Option<String>);
 
 // DD:DQ-104 — Provide structured per-tag precision, recall, F-measure, and support metrics.
@@ -29,9 +29,19 @@ pub struct TagMetrics {
 /// Thread-safe interface for assigning tags (such as POS tags) to sequences of tokens.
 pub trait TaggerI: Send + Sync {
     /// Assign a tag (or `None` when unclassified) to each token in `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn tag(&self, tokens: &[&str]) -> Result<Vec<TaggedToken>>;
 
     /// Apply [`Self::tag`] to each sentence in `sentences`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`NltkError`] if the input violates validation, resource-bound, or domain
+    /// constraints for this implementation.
     fn tag_sents(&self, sentences: &[&[&str]]) -> Result<Vec<Vec<TaggedToken>>> {
         let mut out = Vec::with_capacity(sentences.len());
         for sent in sentences {
@@ -43,6 +53,11 @@ pub trait TaggerI: Send + Sync {
     /// Score token-level tagging accuracy against `gold` tagged sentences.
     ///
     /// Returns `Ok(0.0)` when `gold` contains zero tokens.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     fn accuracy(&self, gold: &[Vec<TaggedToken>]) -> Result<f64> {
         let mut correct: u64 = 0;
         let mut total: u64 = 0;
@@ -75,6 +90,11 @@ pub trait TaggerI: Send + Sync {
     /// Build a deterministic [`ConfusionMatrix<String>`] comparing gold tags against predicted tags.
     ///
     /// `None` tags are represented as `"None"`, matching Python's `str(None)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     fn confusion(&self, gold: &[Vec<TaggedToken>]) -> Result<ConfusionMatrix<String>> {
         let mut reference_tags = Vec::new();
         let mut test_tags = Vec::new();
@@ -100,6 +120,12 @@ pub trait TaggerI: Send + Sync {
     }
 
     /// Compute structured per-tag precision, recall, F-measure, and support against `gold`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::InvalidArgument`] or [`NltkError::Domain`] when invalid or
+    /// out-of-range arguments or domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures.
     fn evaluate_per_tag(
         &self,
         gold: &[Vec<TaggedToken>],
@@ -141,6 +167,11 @@ pub trait TaggerI: Send + Sync {
 
     /// Format a tabulated per-tag precision, recall, and F-measure report matching NLTK's
     /// `TaggerI.evaluate_per_tag`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NltkError::Domain`] when domain or algorithmic constraints occur, or propagates
+    /// underlying [`NltkError`] failures from delegated operations.
     fn format_evaluate_per_tag(
         &self,
         gold: &[Vec<TaggedToken>],
