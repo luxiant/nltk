@@ -2524,6 +2524,38 @@
         "docs/architecture.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-172",
+      "title": "release-1 STOP-0·STOP-1 실측 세부 분기 5건 보강 및 최적화 분기 미발화 확정",
+      "status": "active",
+      "phase": "release-1",
+      "decision": "release-1 STOP-0 및 STOP-1 전수 실측과 사후 판정 결과에 따라 다음 5개 세부 사항을 확정한다. (1) cargo metadata 및 Cargo.lock 전이 의존성 실측(기본 빌드 normal 30개 / 전체 워크스페이스 56개 / 전 플랫폼 81개)에서 기본 무의존성 빌드와 http 활성 전체 워크스페이스 양쪽 모두 zip 9.9.0이 실제 최대 전이 MSRV 1.89(1.89.0)을 결정함을 확인하여, .github/workflows/ci.yml의 msrv 잡을 dtolnay/rust-toolchain@1.89.0으로 고정하고 release-2의 rust-version = \"1.89\" 기준선과 정합한다. (2) 프로덕션 코드와 ArchiveLimits::default()(256 MiB / 10,000 엔트리) 보안 상한을 무수정 유지한 채, 조건부 실물 테스트 22개 함수가 요구하는 44종 중 기본 상한과 완전 호환되는 43종 전량(압축 152.73 MiB)을 .github/workflows/nltk-data-parity.yml에서 nltk-resf-cli download --halt-on-error로 내려받아 actions/cache(워크플로 해시 기반 키)에 캐싱하고 NLTK_DATA를 주입해 테스트한다. unzip=\"1\"·비압축 815.42 MiB·10,000 엔트리 초과로 기본 보안 상한에 의해 의도적 거부되는 framenet_v17 1종은 외부 CI 다운로드에서 제외하고 다중 코퍼스 테스트의 개별 패키지 블록에 finder.find 존재 가드를 보강한다. (3) 실물 nltk_data 조건부 테스트 15개 파일(crates/ 11개 + tests/ 4개)·22개 함수 전량의 테스트 헬퍼만 std::env::var_os(\"NLTK_DATA\") + std::env::split_paths 우선 탐색 후 기존 ../nltk-original/nltk_data/packages 형제 경로 폴백 및 finder.find(...) 개별 패키지 가드로 보강한다(원본 Python 소스 파일 artstein_poesio_example.txt 1건은 제외 유지, 프로덕션 비테스트 코드 0바이트 무변경). (4) xtask/src/main.rs와 docs/decisions/SPEC.md는 0바이트 무수정으로 유지하고, benches/pipeline_bench.rs 최상단에 #![deny(unsafe_code)]와 // DD:DQ-171을 직접 준수하며 cargo xtask ci의 fmt와 양방향 clippy --all-targets -D warnings로 자동 검사한다. (5) CARGO_BUILD_JOBS=4 cargo bench --bench pipeline_bench 릴리스 실측 결과 피크 상주 메모리(VmHWM) 86.42 MiB(88,492 KiB, 임계치 2,048 MiB 이하), 최대 단위 평균 지연 0.0786 ms(7_parse_all_engines, 임계치 100 ms 이하), 릴리스 오류 0건(릴리스 테스트 374건 통과·ru_maxrss 580.1 MiB, Windows GNU 교차 컴파일 x86_64-pc-windows-gnu 경고·오류 0건)으로 3대 최적화 분기 기준을 모두 통과했으므로 별도 최적화 페이즈 분기 없이 release-2로 직행한다.",
+      "rationale": "release-1 STOP-0·STOP-1 실측에서 확정된 MSRV 1.89.0 고정, 보안 상한을 유지한 43종 실물 nltk_data 외부 CI 재현과 15개 파일 NLTK_DATA 우선 탐색 보강, xtask 무수정 경계, 그리고 8종 벤치마크 실측 기반 최적화 분기 미발화 판정을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 release-1을 공식 종결·동결하기 위함이다.",
+      "affects": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/nltk-data-parity.yml",
+        "benches/pipeline_bench.rs",
+        "Cargo.toml",
+        "crates/nltk-corpus/src/tests.rs",
+        "crates/nltk-nlp/src/classify/mod.rs",
+        "crates/nltk-nlp/src/sentiment/vader.rs",
+        "crates/nltk-nlp/src/tag/mod.rs",
+        "crates/nltk-nlp/src/tokenize/nist.rs",
+        "crates/nltk-nlp/src/tokenize/texttiling.rs",
+        "crates/nltk-nlp/src/translate/meteor_score.rs",
+        "crates/nltk-nlp/src/wsd.rs",
+        "crates/nltk-semantics/src/tests.rs",
+        "crates/nltk-text/src/stem/tests.rs",
+        "crates/nltk-text/src/tokenize/tests.rs",
+        "tests/corpus_facade.rs",
+        "tests/nlp_facade.rs",
+        "tests/parse_facade.rs",
+        "tests/semantics_facade.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }
