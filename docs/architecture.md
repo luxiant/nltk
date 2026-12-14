@@ -340,15 +340,15 @@ flowchart LR
 
 ## 5. 거버넌스, 품질 게이트, 외부 의존성 격리 현황
 
-### 5.1 결정 원장 5종 레지스터, 공개 문서 레이아웃 및 자동 검증 (`DQ-4`, `DQ-6`, `DQ-152`, `DQ-156`~`DQ-167`)
+### 5.1 결정 원장 5종 레지스터, 공개 문서 레이아웃 및 자동 검증 (`DQ-4`, `DQ-6`, `DQ-152`, `DQ-156`~`DQ-168`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 **177건**(`F-1`~`F-3`, `DQ-1`~`DQ-167`, `O-1`~`O-2` 살아 있음 및 `O-3` 닫힘/소비, 기각 4종, `glossary` 0건 — `docs-2` 구현 착지 완료, **`미전사분: 1` [`DQ-168` 종료 전사 대기]**)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 **1,231건** 검증, 공개 문서 내부 표지 누출 **0건**, 프로덕션 `Unimplemented` 인용 **0건**, 기본 무의존성 단위·통합 **88건** + Doc-test **19건** = **107건**, 전체 워크스페이스 단위·통합 **308건** + Doc-test **66건** = 총 **374건** 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`) 및 공개 문서(`//!`, `///`, 공개 마크다운 9개)에는 내부 원장 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 **178건**(`F-1`~`F-3`, `DQ-1`~`DQ-168`, `O-1`~`O-2` 살아 있음 및 `O-3` 닫힘/소비, 기각 4종, `glossary` 0건, **`미전사분: 0`** — `docs-2` 결정 범위 `DQ-164`~`DQ-168`, `docs` 아크 전체 범위 `DQ-158`~`DQ-168`, `docs-2` 및 Arc 8: `docs` 공식 종결·동결 완료, Arc 9: `release` 진입 대기)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 **1,231건** 검증, 공개 문서 내부 표지 누출 **0건**, 프로덕션 `Unimplemented` 인용 **0건**, 기본 무의존성 단위·통합 **88건** + Doc-test **19건** = **107건**, 전체 워크스페이스 단위·통합 **308건** + Doc-test **66건** = 총 **374건** 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`) 및 공개 문서(`//!`, `///`, 공개 마크다운 9개)에는 내부 원장 표지를 혼입하지 않습니다.
 
-- **공개 문서 vs 내부 거버넌스 문서 레이아웃 (`DQ-159`, `DQ-164`~`DQ-167`)**:
+- **공개 문서 vs 내부 거버넌스 문서 레이아웃 (`DQ-159`, `DQ-164`~`DQ-168`)**:
   - **공개 영문 문서**: 루트 `README.md`(고정 9절 176줄, 단일 `flat` 배지 5개, `Verification Matrix and Community Contributions` 포함), 배포 대상 하위 8개 크레이트 4단 경량 `crates/nltk-{infra,core,text,corpus,nlp,parse,semantics,cli}/README.md`(`xtask` 제외), 단일 루트 Apache License Version 2.0 `LICENSE`(하위 사본 0건), 그리고 전 공개 9개 라이브러리 크레이트 `#![warn(missing_docs)]` 영문 Rustdoc 및 실행 가능 Doc-test 66건(실행 60건 + `no_run` 6건, `ignore` 0건). 별도 `docs/guides/`·`docs/reference/`·`CHANGELOG.md`는 두지 않습니다.
   - **내부 한국어 거버넌스 정본**: `docs/architecture.md`(본 문서), `docs/decisions/`, `GEMINI.md`, `.agents/rules/`.
 
-### 5.2 `cargo xtask ci` 6단계 양방향 피처 품질 게이트 (`DQ-6`, `DQ-152`, `DQ-155`, `DQ-158`~`DQ-167`)
+### 5.2 `cargo xtask ci` 6단계 양방향 피처 품질 게이트 (`DQ-6`, `DQ-152`, `DQ-155`, `DQ-158`~`DQ-168`)
 
 로컬 검증 환경(RAM 7.4 GiB)에서는 대량 Doc-test 병렬 컴파일 시 메모리 초과를 방지하기 위해 `CARGO_BUILD_JOBS=4 cargo xtask ci` 실행을 기본 권장합니다.
 
@@ -359,9 +359,9 @@ flowchart LR
 | 3/6a · 3/6b | `cargo test -p nltk-resf-infra -p nltk-resf` → `cargo test --workspace` | 기본 무의존성 단위·통합 테스트(88건)와 전체 워크스페이스 단위·통합·로컬 루프백 테스트(308건) 전원 통과 |
 | 4/6a · 4/6b | `cargo test --doc -p nltk-resf-infra -p nltk-resf` → `cargo test --doc --workspace` | 기본 무의존성 Doc-test(19건: `nltk_resf` 8 + `nltk_resf_infra` 11)와 전체 워크스페이스 Doc-test(66건: 배포 대상 9개 라이브러리 타깃 전원 `0 tests` 해소, 실행 60 + `no_run` 6, `ignore` 0) 전원 통과 |
 | 5/6a · 5/6b | `RUSTDOCFLAGS="-D warnings" cargo doc -p nltk-resf-infra -p nltk-resf --no-deps` → `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | 기본 및 전체 워크스페이스 공개 API 문서화, `[workspace.lints.rustdoc] broken_intra_doc_links = "deny"`, 누락 문서 경고 0건 검증 |
-| 6/6a · 6/6b | `cargo xtask check-ledger` → `cargo tree -p nltk-resf-infra -e normal` & `cargo tree -p nltk-resf -e normal` | 원장 5종 스키마(177건), `DD:` 표지 실존(1,231건) 및 `Display` 미혼입, 공개 문서 주석(`//!`, `///`)·공개 마크다운 9개 내부 표지 누출 0건, 프로덕션 금지 패턴·`unsafe` 0건, 모든 크레이트 루트 `#![deny(unsafe_code)]`, 파사드 와일드카드·`Unimplemented` 인용·잔여 `ENTRY_CARD_*.json` 0건, 그리고 기본 무의존성 빌드 의존성 트리의 `ureq`·`rustls` 0건 격리 검증 |
+| 6/6a · 6/6b | `cargo xtask check-ledger` → `cargo tree -p nltk-resf-infra -e normal` & `cargo tree -p nltk-resf -e normal` | 원장 5종 스키마(178건), `DD:` 표지 실존(1,231건) 및 `Display` 미혼입, 공개 문서 주석(`//!`, `///`)·공개 마크다운 9개 내부 표지 누출 0건, 프로덕션 금지 패턴·`unsafe` 0건, 모든 크레이트 루트 `#![deny(unsafe_code)]`, 파사드 와일드카드·`Unimplemented` 인용·잔여 `ENTRY_CARD_*.json` 0건, 그리고 기본 무의존성 빌드 의존성 트리의 `ureq`·`rustls` 0건 격리 검증 |
 
-### 5.3 최종 승인 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`, `DQ-93`, `DQ-102`, `DQ-112`, `DQ-122`, `DQ-130`, `DQ-139`, `DQ-150`, `DQ-152`, `DQ-158`, `DQ-166`)
+### 5.3 최종 승인 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`, `DQ-93`, `DQ-102`, `DQ-112`, `DQ-122`, `DQ-130`, `DQ-139`, `DQ-150`, `DQ-152`, `DQ-158`, `DQ-166`, `DQ-168`)
 
 `core`~`semantics-1` 전 구간에서 외부 크레이트 4종을 유지한 뒤, `semantics-2`에서 조건부 이연 `O-3` 소비를 위해 비동기 런타임 없는 순수 동기 HTTP·TLS 클라이언트 `ureq` 1종만 선택적 `http` 피처 전용으로 추가 승인했습니다(`crates/nltk-cli`는 순수 `std::env::args` 파서로 신규 외부 크레이트 0건, `docs-1`·`docs-2` 역시 신규 외부 크레이트 0건이며 `docs-2`에서는 10개 `Cargo.toml`과 `Cargo.lock`을 무수정으로 유지했습니다). 핵심 라이브러리 기본 빌드(`default = []`)는 기존 4종만으로 무의존성 빌드를 유지하며, 워크스페이스 전체 승인 외부 크레이트는 아래 **5종**으로 완결됩니다.
 
