@@ -2388,6 +2388,76 @@
         "GEMINI.md"
       ],
       "supersedes": []
+    },
+    {
+      "id": "DQ-164",
+      "title": "최상위 nltk-resf 파사드 및 nltk-resf-cli #![warn(missing_docs)] 완성, 5단 크레이트 루트·32개 모듈 영문 Rustdoc 및 양방향 Doc-test 확보 계약",
+      "status": "active",
+      "phase": "docs-2",
+      "decision": "최상위 파사드 src/lib.rs와 CLI 라이브러리 crates/nltk-cli/src/lib.rs 최상단에 #![warn(missing_docs)]를 추가 선언하여 배포 대상 9개 크레이트 전원의 누락 문서 경고 0건 기준선을 완성한다. src/lib.rs:1033의 fast 수식어와 docs-2 STOP-0에서 추가 확인되는 구 명칭(nltk::)·모호 수식어를 객관적인 공식 영문 공개 문체(.agents/rules/formal_english_writing_guidelines.md)로 일괄 정화한다. 최상위 src/lib.rs의 크레이트 루트(//!)는 5단 표준 구조로 구성한다: (1) Crate Summary 및 Design Guarantees(#![deny(unsafe_code)], 결정론, 무전역 DataFinder, 비피클·유계 입력 보안 경계), (2) Feature Flags & Dependency Impact 4열 표(default vs http, 기본 빌드 ureq·rustls·CLI 무의존 명시), (3) Quick Start(오프라인 메모리 입력 자립 실행 Doc-test 1건 이상 및 #[cfg(feature = \"http\")] 조건부 nltk_resf::download no_run 컴파일 검증 예제), (4) Module & Re-export Navigation(32개 공개 모듈 책임 표, 루트 편의 기호 기본 145종 / http 활성 147종 구성, nltk_resf::metrics 대 nltk_resf::translate::metrics 격리 안내), (5) Migration Notes(Python NLTK 3.10.4 대비 Result<T, NltkError>, 3계층 무전역 로더, Send + Sync, 비피클 포맷, 명시적 시드 결정론, 텍스트 대체 출력, 1.0.0 범위 밖 확장 영역 — 내부 ID 미표기). 아울러 src/lib.rs의 공개 파사드 모듈 선언 32개에 단일 책임·원본 대응 모듈·주요 진입 기호 인트라독 링크를 완비하고, 파사드 루트 및 핵심 도메인 모듈에 자립 실행 가능한 nltk_resf::... Doc-test를 배치하여 nltk_resf의 0 tests 상태를 해소하며, src/lib.rs에서 직접 정의하는 공개 함수(#[cfg(feature = \"http\")] download, download_to 등)에 # Errors와 # Examples를 포함한 4단 계약을 적용한다. crates/nltk-cli/src/lib.rs에도 크레이트 루트(//!, 요약·CLI 명령 안내·Quick Start 실행 가능 Doc-test 1건 이상)와 Result 반환 공개 함수 전량 # Errors를 기재하여 nltk_resf_cli의 0 tests 상태까지 완전히 해소한다.",
+      "rationale": "DQ-159에서 예고한 단계적 missing_docs 완성을 배포 대상 전 크레이트에서 마감하고, docs.rs 사용자가 최상위 파사드와 CLI 라이브러리 문서만으로 피처 경계, 입출력·에러 계약, Python NLTK 전환 요령을 파악하고 실행 가능한 코드로 바로 시작할 수 있게 하기 위함이다.",
+      "affects": [
+        "src/lib.rs",
+        "crates/nltk-cli/src/lib.rs"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-165",
+      "title": "루트 README.md 고정 9절(검증·기여 매트릭스 포함) 및 하위 8개 배포 크레이트 4단 경량 README.md 작성 계약",
+      "status": "active",
+      "phase": "docs-2",
+      "decision": "루트 README.md를 .agents/rules/readme-standard.md 및 .agents/rules/formal_english_writing_guidelines.md에 맞춘 고정 9절 영문 구조(150~300줄 선)로 작성한다: (1) Title(# nltk-resf), 실제 동작하는 단일 flat 배지 최대 5개(Crates.io, docs.rs, Edition 2024, License Apache-2.0, Unsafe: deny — .github/ 부재 시 깨지는 CI 배지 미배치), One-Paragraph Thesis(Python NLTK v3.10.4 기준선 명시), (2) Design Guarantees and Key Capabilities, (3) Installation(edition = \"2024\", cargo add nltk-resf, 현행 Cargo.toml 정합 버전 스니펫) 및 Feature Flags 4열 표(default vs http), (4) Quick Start(15~30줄 자립형 오프라인 예제 + http 피처 다운로드 안내), (5) CLI Usage(cargo install nltk-resf-cli, nltk-resf download·tokenize 명령 및 서브커맨드 요약 표), (6) Migration from Python NLTK 대응 표, (7) Architecture and Workspace Layout(10개 멤버 단방향 DAG ASCII 다이어그램, 10개 멤버 표, docs/architecture.md 링크 및 한국어 내부 정본 안내), (8) Scope, Limitations, and Local Verification(Supported / Deferred / Not Supported 3분류 표[내부 ID 미표기], Verification Matrix and Community Contributions 표[로컬 Fedora 42 WSL2 x86_64 검증 완료 환경 대 Windows·macOS·비주류 아키텍처·대용량 메모리/Fat LTO·베어메탈 프로파일링·실운영 프록시/CA·구버전 edition-2024 호환성 외부 기여 검증 항목], 기여자 실행 명령), (9) License and Attribution(Apache-2.0, [LICENSE](LICENSE), docs-2 STOP-0 실측 기반 Python NLTK 원저작권 귀속 고지). 아울러 배포 대상 하위 8개 크레이트(crates/nltk-{infra,core,text,corpus,nlp,parse,semantics,cli}/README.md)는 루트 README.md를 복제하지 않고 4단 경량 영문 양식(# <sub-crate-name>, 한 문장 책임 및 계층·최상위 nltk-resf 권장 안내, ## Usage 5~10줄 자립 스니펫, ## License 절대 GitHub LICENSE URL 링크)으로 각각 작성하며, 비배포 도구 xtask에는 공개용 README.md를 두지 않는다.",
+      "rationale": "GitHub와 crates.io 첫 화면에서 목적·설치·실행·지원 경계·커뮤니티 검증 기여 지점을 명확히 제공하고, 하위 크레이트 문서를 일관된 경량 양식으로 표준화하기 위함이다.",
+      "affects": [
+        "README.md",
+        "crates/nltk-infra/README.md",
+        "crates/nltk-core/README.md",
+        "crates/nltk-text/README.md",
+        "crates/nltk-corpus/README.md",
+        "crates/nltk-nlp/README.md",
+        "crates/nltk-parse/README.md",
+        "crates/nltk-semantics/README.md",
+        "crates/nltk-cli/README.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-166",
+      "title": "단일 루트 Apache-2.0 LICENSE 배치, 하위 가이드·CHANGELOG 미생성 및 Cargo.toml·Cargo.lock 무수정 경계 계약",
+      "status": "active",
+      "phase": "docs-2",
+      "decision": "루트에 공식 Apache License Version 2.0 전문 LICENSE 파일 1부를 단일 정본으로 배치하고(docs-2 STOP-0에서 ../nltk-original/nltk/LICENSE.txt와 대조 확인), 하위 크레이트 디렉토리에는 LICENSE 사본을 중복 배치하지 않는다. 별도의 docs/guides/나 docs/reference/ 하위 문서는 생성하지 않고 루트 README.md와 docs.rs에 역할을 집중한다. CHANGELOG.md 작성과 Cargo.toml 패키징 메타데이터(version = \"1.0.0\", rust-version, description, keywords, categories, readme, exclude, [package.metadata.docs.rs]) 갱신은 후속 release 아크로 분리하여 docs-2에서는 모든 Cargo.toml(10개 매니페스트)과 Cargo.lock을 무수정으로 유지한다.",
+      "rationale": "단일 루트 LICENSE 정본 원칙을 유지하고, 문서화 아크(docs)와 외부 CI·벤치마크·1.0.0 패키징 아크(release)의 책임 경계를 엄격하게 분리하기 위함이다.",
+      "affects": [
+        "LICENSE"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-167",
+      "title": "공개 문서 전량 출고 전 6항목 감사·5단계 Cut Test, 9개 크레이트 Doc-test·6단계 CI 최종 게이트 및 docs 아크 공식 종결 계약",
+      "status": "active",
+      "phase": "docs-2",
+      "decision": "docs-2에서 작성·갱신하는 공개 문서 전량(루트 README.md, 하위 8개 경량 crates/nltk-*/README.md, 루트 LICENSE, src/lib.rs, crates/nltk-cli/src/lib.rs)에 대해 .agents/rules/formal_english_writing_guidelines.md의 5단계 Cut Test와 .agents/rules/repo-docs-standard.md의 6항목 출고 전 감사를 수행하여 내부 표지(DD:, DQ-<n>, O-<n>, rej:*, term:*), 아크·페이즈명, 로컬 형제 경로, AI 클리셰·미측정 성능 수식어, 장식용 이모지, 상대 시점 표현, 가변 테스트·원장 건수, 언어 태그 누락 코드 블록, 깨진 상대·인트라독 링크, 5개 초과 배지가 모두 0건임을 검증한다. CARGO_BUILD_JOBS=4 cargo xtask ci 6단계 전체를 경고·오류 0건으로 통과하고, 배포 대상 라이브러리 타깃 9개 크레이트 전원(nltk_resf, nltk_resf_infra, nltk_resf_core, nltk_resf_text, nltk_resf_corpus, nltk_resf_nlp, nltk_resf_parse, nltk_resf_semantics, nltk_resf_cli)의 Doc-tests 0 tests 완전 해소(ignore 0건) 및 Cargo.toml·Cargo.lock 무변경을 실증한 뒤, docs/architecture.md와 GEMINI.md를 docs 아크 공식 종결 및 release 아크 진입 대기 상태로 갱신한다.",
+      "rationale": "공개 문서 품질과 내부 거버넌스 격리 규율을 기계·전수 감사로 보증하고, 문서화 완료 실증치를 정본 문서에 고정하여 release 아크의 기준선을 확립하기 위함이다.",
+      "affects": [
+        "README.md",
+        "crates/nltk-infra/README.md",
+        "crates/nltk-core/README.md",
+        "crates/nltk-text/README.md",
+        "crates/nltk-corpus/README.md",
+        "crates/nltk-nlp/README.md",
+        "crates/nltk-parse/README.md",
+        "crates/nltk-semantics/README.md",
+        "crates/nltk-cli/README.md",
+        "LICENSE",
+        "src/lib.rs",
+        "crates/nltk-cli/src/lib.rs",
+        "docs/architecture.md",
+        "GEMINI.md"
+      ],
+      "supersedes": []
     }
   ]
 }

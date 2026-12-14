@@ -1,13 +1,54 @@
-//! Pure safe Rust command-line interface engine for the `nltk-resf` binary.
+//! Command-line interface library for the `nltk-resf` binary.
 //!
-//! All CLI parsing and execution paths are stateless and dependency-injected so they can be
-//! tested deterministically offline with [`nltk_resf::downloader::MemoryTransport`] and in-memory
-//! I/O buffers.
+//! Parses arguments and executes `download` and `tokenize` workflows without hidden global state
+//! or external argument-parsing dependencies. Callers supply input streams, output buffers, and
+//! an [`nltk_resf::downloader::HttpTransport`] implementation, enabling deterministic offline
+//! testing with [`nltk_resf::downloader::MemoryTransport`] or
+//! [`nltk_resf::downloader::OfflineTransport`].
+//!
+//! # Commands
+//!
+//! | Command / Flag | Effect |
+//! | --- | --- |
+//! | `download [OPTIONS] [ID...]` | Downloads, lists (`--list`), or inspects (`--status`) NLTK data packages and collections. |
+//! | `tokenize [OPTIONS] [FILE]` | Tokenizes UTF-8 text from a file or standard input line by line. |
+//! | `-h`, `--help` | Writes usage instructions to standard output. |
+//! | `-V`, `--version` | Writes `nltk-resf <version>` to standard output. |
+//!
+//! # Exit Codes
+//!
+//! [`run_cli`] returns [`CliExitCode::Success`] (`0`), [`CliExitCode::RuntimeError`] (`1`), or
+//! [`CliExitCode::UsageError`] (`2`).
+//!
+//! # Quick Start
+//!
+//! ```rust
+//! use std::io::Cursor;
+//!
+//! use nltk_resf::downloader::OfflineTransport;
+//! use nltk_resf_cli::{CliExitCode, run_cli};
+//!
+//! let mut stdout = Vec::new();
+//! let mut stderr = Vec::new();
+//! let code = run_cli(
+//!     ["tokenize", "-t", "treebank", "-d", "|"],
+//!     Cursor::new("don't stop\n"),
+//!     &mut stdout,
+//!     &mut stderr,
+//!     &OfflineTransport,
+//! );
+//!
+//! assert_eq!(code, CliExitCode::Success);
+//! assert_eq!(String::from_utf8_lossy(&stdout), "do|n't|stop\n");
+//! assert!(stderr.is_empty());
+//! ```
 
 // DD:F-3 — Deny unsafe code across the CLI library root.
 // DD:DQ-152 — Declare #![deny(unsafe_code)] in crates/nltk-cli/src/lib.rs.
 // DD:DQ-158 — Unify CLI binary name, help output, and error messages under nltk-resf.
 #![deny(unsafe_code)]
+// DD:DQ-164 — Enforce missing_docs across the CLI library crate.
+#![warn(missing_docs)]
 
 use std::env;
 use std::fs;
@@ -84,7 +125,7 @@ pub enum CliExitCode {
 }
 
 impl CliExitCode {
-    /// Numeric POSIX exit status code.
+    /// Returns the numeric POSIX exit status code (`0`, `1`, or `2`).
     pub fn code(self) -> u8 {
         match self {
             Self::Success => 0,
@@ -189,7 +230,43 @@ pub enum CliCommand {
 }
 
 // DD:DQ-152 — Parse CLI arguments using pure safe Rust without external parser dependencies.
-/// Parse command-line arguments (excluding `argv[0]`) into a [`CliCommand`].
+/// Parses command-line arguments (excluding `argv[0]`) into a [`CliCommand`].
+///
+/// # Arguments
+///
+/// - `args`: Sequence of CLI tokens after the executable name.
+///
+/// # Returns
+///
+/// Returns the parsed [`CliCommand`] variant with normalized language names (`"en"` maps to
+/// `"english"`).
+///
+/// # Errors
+///
+/// Returns an explanatory error message (`Err(String)`) when:
+/// - `args` is empty or starts with an unknown subcommand or top-level flag.
+/// - A flag requiring a value (`-d`/`--dir`, `-u`/`--url`, `-l`/`--language`, `-t`/`--tokenizer`,
+///   `-d`/`--delimiter`, `--data-dir`) is missing its operand or given an empty path.
+/// - An unknown flag or unsupported tokenizer name is supplied.
+/// - `download` is invoked without `--help`, `--list`, `--status`, or any package/collection ID.
+/// - `tokenize` receives more than one positional `FILE` operand.
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf_cli::{CliCommand, TokenizeMode, parse_args};
+///
+/// let cmd = parse_args(["tokenize", "-l", "en", "-t", "wordpunct"]).unwrap();
+/// match cmd {
+///     CliCommand::Tokenize(args) => {
+///         assert_eq!(args.language, "english");
+///         assert_eq!(args.tokenizer, TokenizeMode::WordPunct);
+///     }
+///     _ => panic!("expected tokenize command"),
+/// }
+///
+/// assert!(parse_args(["download"]).is_err());
+/// ```
 pub fn parse_args<I, S>(args: I) -> std::result::Result<CliCommand, String>
 where
     I: IntoIterator<Item = S>,
@@ -211,7 +288,7 @@ where
     }
 }
 
-/// Return `true` when `args` selects `download` with `--allow-http`.
+/// Returns `true` when `args` selects `download` with `--allow-http`.
 pub fn requests_allow_http<I, S>(args: I) -> bool
 where
     I: IntoIterator<Item = S>,
@@ -432,7 +509,37 @@ impl<T: HttpTransport> HttpTransport for BorrowedTransport<'_, T> {
 }
 
 // DD:DQ-153 — Provide a pure dependency-injected CLI runner testable offline with MemoryTransport.
-/// Execute the NLTK CLI with caller-supplied arguments, I/O streams, and [`HttpTransport`].
+/// Executes the `nltk-resf` CLI with caller-supplied arguments, I/O streams, and [`HttpTransport`].
+///
+/// # Arguments
+///
+/// - `args`: Sequence of CLI arguments excluding `argv[0]`.
+/// - `stdin`: Buffered input reader consumed by `tokenize` when no input file is given.
+/// - `stdout`: Destination writer for help text, version output, download progress, and tokens.
+/// - `stderr`: Destination writer for usage diagnostics and runtime error messages.
+/// - `transport`: Network or in-memory [`HttpTransport`] used by `download`.
+///
+/// # Returns
+///
+/// Returns [`CliExitCode::Success`] on completion, [`CliExitCode::UsageError`] on invalid
+/// arguments, or [`CliExitCode::RuntimeError`] on I/O, lookup, network, or security failures.
+///
+/// # Examples
+///
+/// ```rust
+/// use std::io::Cursor;
+///
+/// use nltk_resf::downloader::OfflineTransport;
+/// use nltk_resf_cli::{CliExitCode, run_cli};
+///
+/// let mut stdout = Vec::new();
+/// let mut stderr = Vec::new();
+/// let code = run_cli(["--version"], Cursor::new(""), &mut stdout, &mut stderr, &OfflineTransport);
+///
+/// assert_eq!(code, CliExitCode::Success);
+/// assert!(String::from_utf8_lossy(&stdout).starts_with("nltk-resf "));
+/// assert!(stderr.is_empty());
+/// ```
 pub fn run_cli<I, S, R, WOut, WErr, T>(
     args: I,
     stdin: R,

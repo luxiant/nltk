@@ -1,11 +1,133 @@
-//! Top-level facade crate for the Natural Language Toolkit in Rust.
+//! Pure-Rust implementation of the Natural Language Toolkit (NLTK), aligned with
+//! Python NLTK `v3.10.4` across tokenization, stemming, metrics, corpus readers,
+//! statistical NLP, syntactic parsing, formal semantics, and first-order theorem proving.
 //!
-//! All re-exports are declared explicitly to prevent namespace shadowing while preserving
-//! ergonomic NLTK top-level access.
+//! # Design Guarantees
+//!
+//! - Safe Rust only (`#![deny(unsafe_code)]`) with zero production `unwrap()` or panic paths.
+//! - Deterministic iteration, tie-breaking, and seeded sampling backed by `BTreeMap`, `BTreeSet`,
+//!   and explicit `SplitMix64` PRNG seeds.
+//! - Stateless, thread-safe (`Send + Sync`) readers, taggers, parsers, and loaders with explicit
+//!   [`data::DataFinder`] and [`pathsec::SafeRoot`] injection instead of hidden global registries.
+//! - Bounded inputs across untrusted files, ZIP archives, XML documents, regular expressions,
+//!   grammar unification, and theorem-proving search depth, with non-pickle JSON and TSV codecs.
+//! - Unidirectional workspace layering with explicit re-exports and zero wildcard imports.
+//!
+//! # Feature Flags
+//!
+//! | Feature | Default | Effect | Dependency Impact |
+//! | --- | --- | --- | --- |
+//! | `default` | Yes | Offline pure-Rust NLP library across layers 0 through 6 | Core dependencies only (`regex`, `serde`, `serde_json`, `zip`); excludes `ureq`, `rustls`, and CLI binaries |
+//! | `http` | No | Enables `download`, `download_to`, `downloader::HttpClientTransport`, and `downloader::HttpTransportConfig` | Adds synchronous `ureq` with pure-Rust `rustls` TLS (no async runtime) |
+//!
+//! # Quick Start
+//!
+//! Run pure-Rust tokenization, stemming, and Earley context-free parsing offline from memory:
+//!
+//! ```rust
+//! use nltk_resf::{
+//!     CFG, EarleyChartParser, NLTKWordTokenizer, ParserI, PorterStemmer, StemmerI, TokenizerI,
+//! };
+//!
+//! # fn main() -> nltk_resf::Result<()> {
+//! let tokens = NLTKWordTokenizer::new().tokenize("Cats are running.")?;
+//! assert_eq!(tokens, vec!["Cats", "are", "running", "."]);
+//!
+//! let stem = PorterStemmer::new().stem("running")?;
+//! assert_eq!(stem, "run");
+//!
+//! let grammar = CFG::from_string("S -> NP VP\nNP -> 'cats'\nVP -> 'sleep'")?;
+//! let trees = EarleyChartParser::new(grammar).parse(&["cats", "sleep"])?;
+//! assert_eq!(trees.len(), 1);
+//! assert_eq!(trees[0].label(), "S");
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! When the optional `http` feature is enabled, download NLTK data packages into the default
+//! data directory:
+//!
+//! ```rust,no_run
+//! # #[cfg(feature = "http")]
+//! # fn main() -> nltk_resf::Result<()> {
+//! let installed = nltk_resf::download("punkt_tab")?;
+//! assert!(!installed.is_empty());
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "http"))]
+//! # fn main() {}
+//! ```
+//!
+//! # Modules and Re-exports
+//!
+//! The crate root explicitly re-exports 145 frequently used symbols (`NltkError`, `Result`,
+//! `SecurityErrorKind`, plus 142 domain types and helpers), expanding to 147 when the `http`
+//! feature enables `download` and `download_to`. Every module and root symbol is re-exported
+//! explicitly with zero wildcard imports.
+//!
+//! Alignment evaluation (`alignment_error_rate`) remains isolated under [`translate::metrics`]
+//! so it never shadows [`metrics`].
+//!
+//! | Module | Python NLTK Equivalent | Responsibility |
+//! | --- | --- | --- |
+//! | [`collections`] | `nltk.collections` | Lazy sequence combinators and insertion-ordered `OrderedMap`. |
+//! | [`util`] | `nltk.util` | Sequence padding, n-grams, everygrams, skipgrams, combinatorics, and graph helpers. |
+//! | [`pathsec`] | *(Rust security layer)* | Sandboxed filesystem roots (`SafeRoot`) and archive path validation. |
+//! | [`redos`] | *(Rust security layer)* | Linear-time `BoundedRegex` with compile-size and input caps. |
+//! | [`jsontags`] | `nltk.jsontags` | Whitelist-based tagged JSON codec registry replacing Python `pickle`. |
+//! | [`tabdata`] | `nltk.tabdata` | Pure standard-library TSV encoders and decoders. |
+//! | [`data`] | `nltk.data` | Stateless `DataFinder`, path pointers, and `ResourceDecoder` boundary. |
+//! | [`downloader`] | `nltk.downloader` | Index parser, checksum verification, offline transports, and optional `http` client. |
+//! | [`probability`] | `nltk.probability` | Frequency distributions, statistical estimators, and base-2 log utilities. |
+//! | [`tree`] | `nltk.tree` | Value-owned syntax trees, bracketed parser, pretty-printer, and CNF transforms. |
+//! | [`featstruct`] | `nltk.featstruct` | Arena-graph reentrant feature structures, unification, and subsumption. |
+//! | [`grammar`] | `nltk.grammar` | `CFG`, `PCFG`, `FeatureGrammar`, `DependencyGrammar`, and resource decoders. |
+//! | [`tokenize`] | `nltk.tokenize` | Rule, regex, Treebank, Tweet, Punkt, TextTiling, and NIST tokenizers. |
+//! | [`stem`] | `nltk.stem` | `StemmerI`, 9 pure-Rust stemmers, and stateless `WordNetLemmatizer`. |
+//! | [`metrics`] | `nltk.metrics` | Edit distance, classification scores, confusion matrix, agreement, segmentation, and association. |
+//! | [`collocations`] | `nltk.collocations` | Deterministic bigram, trigram, and quadgram collocation finders. |
+//! | [`corpus`] | `nltk.corpus` | Corpus readers, pure-Rust encodings, WordNet 3.0/3.1, and 2-tier stateless loaders. |
+//! | [`classify`] | `nltk.classify` | Naive Bayes, decision tree, GIS/IIS Maxent, positive-unlabeled, and `TextCat`. |
+//! | [`cluster`] | `nltk.cluster` | K-Means, GAAC, Gaussian EM, SVD projection, distance metrics, and ASCII dendrograms. |
+//! | [`lm`] | `nltk.lm` | Vocabulary, n-gram counter, preprocessing, smoothing, and n-gram language models. |
+//! | [`tbl`] | `nltk.tbl` | Transformation-based learning features, templates, rules, and error analysis. |
+//! | [`tag`] | `nltk.tag` | Sequential backoff, Brill, HMM, TnT, Averaged Perceptron taggers, and `pos_tag`. |
+//! | [`sentiment`] | `nltk.sentiment` | Rule-based VADER sentiment analysis and classifier-backed `SentimentAnalyzer`. |
+//! | [`wsd`] | `nltk.wsd` | Stateless 3-tier Lesk word sense disambiguation over WordNet synsets. |
+//! | [`translate`] | `nltk.translate` | IBM Models 1-5, phrase extraction, stack decoding, and translation metrics. |
+//! | [`text`] | `nltk.text` | Concordance and context indexing, token regex search, generation, and TF-IDF. |
+//! | [`chunk`] | `nltk.chunk` | Shallow regex chunking, CoNLL/IEER converters, `ChunkScore`, and `NEChunkParser`. |
+//! | [`parse`] | `nltk.parse` | CFG, PCFG, feature-CFG, Earley, Viterbi, `pchart`, and dependency parsers. |
+//! | [`ccg`] | `nltk.ccg` | Combinatory Categorial Grammar categories, combinators, lexicon, and chart parser. |
+//! | [`tgrep`] | `nltk.tgrep` | TGrep2 tree-pattern search engine over `ParentedView` and `BoundedRegex`. |
+//! | [`sem`] | `nltk.sem` | First-order logic, model evaluation, Cooper storage, DRT, Glue, relation extraction, Hole, and LFG. |
+//! | [`inference`] | `nltk.inference` | Tableau and Resolution provers, discourse consistency testing, and nonmonotonic decorators. |
+//!
+//! # Migration Notes
+//!
+//! - **Error propagation**: Fallible APIs return [`Result<T>`] (`Result<T, NltkError>`) rather
+//!   than raising runtime exceptions.
+//! - **Stateless resource loading**: Corpus and model helpers follow a 3-tier stateless convention
+//!   (`*_with` accepting an explicit model/reader, `*_with_finder` accepting a [`data::DataFinder`],
+//!   and default convenience entry points) with no hidden global mutable state.
+//! - **Thread safety**: Loaded models, corpus readers, taggers, and parsers are immutable and
+//!   implement `Send + Sync`.
+//! - **Non-pickle formats**: Python `pickle` deserialization is omitted for security. Models load
+//!   from `punkt_tab` TSV, Maxent TSV, averaged-perceptron JSON, and whitelist-based `jsontags`.
+//! - **Deterministic outputs**: Ordered maps and explicit PRNG seeds replace hash-order iteration
+//!   and process-global random state.
+//! - **Text-first reporting**: Plotting and GUI widgets are omitted; inspection helpers return
+//!   plain text or structured values.
+//! - **Out-of-scope extensions**: External JVM/C binary wrappers (`Stanford`, `CoreNLP`, `Malt`,
+//!   `Prover9`, `Mace4`, `Boxer`, `Weka`, `CRF`), external scientific/ML bridges (`numpy`,
+//!   `scipy`, `scikit-learn`), and live social-network API clients are excluded from the pure-Rust
+//!   core.
 
 // DD:F-3 — Deny unsafe code across the top-level facade crate.
 // DD:DQ-158 — Publish the top-level facade crate under the nltk-resf namespace.
 #![deny(unsafe_code)]
+// DD:DQ-164 — Enforce missing_docs across the top-level facade crate.
+#![warn(missing_docs)]
 
 // DD:DQ-2 — Depend unidirectionally on layer-0 nltk-infra.
 // DD:DQ-14 — Explicitly re-export unified error types at the crate root.
@@ -90,6 +212,9 @@ pub use nltk_resf_text::tokenize::{
 };
 
 /// Lazy sequence combinators and deterministic insertion-ordered map.
+///
+/// Corresponds to Python `nltk.collections`, exposing [`collections::LazySequence`],
+/// [`collections::LazyMap`], and [`collections::OrderedMap`].
 pub mod collections {
     // DD:DQ-14 — Explicitly re-export layer-0 collection types.
     pub use nltk_resf_infra::collections::{
@@ -99,6 +224,9 @@ pub mod collections {
 }
 
 /// Sequence, n-gram, combinatorics, and deterministic graph utilities.
+///
+/// Corresponds to Python `nltk.util`, exposing [`util::ngrams`], [`util::everygrams`],
+/// [`util::skipgrams`], [`util::pad_sequence`], and [`util::transitive_closure`].
 pub mod util {
     // DD:DQ-14 — Explicitly re-export layer-0 pure utility functions and constants.
     pub use nltk_resf_infra::util::{
@@ -110,12 +238,17 @@ pub mod util {
 }
 
 /// Filesystem sandbox containment and archive member path validation.
+///
+/// Rust security boundary exposing [`pathsec::SafeRoot`], [`pathsec::SafePath`], and
+/// [`pathsec::validate_archive_member_path`] to block path traversal and symlink escapes.
 pub mod pathsec {
     // DD:DQ-14 — Explicitly re-export layer-0 path security primitives.
     pub use nltk_resf_infra::pathsec::{SafePath, SafeRoot, validate_archive_member_path};
 }
 
-/// Resource-bounded regular expression wrapper preventing ReDoS and memory exhaustion.
+/// Resource-bounded regular expression wrapper defending against ReDoS and memory exhaustion.
+///
+/// Rust security boundary exposing [`redos::BoundedRegex`] and [`redos::RedosLimits`].
 pub mod redos {
     // DD:DQ-14 — Explicitly re-export layer-0 ReDoS protection types and default bounds.
     pub use nltk_resf_infra::redos::{
@@ -125,6 +258,9 @@ pub mod redos {
 }
 
 /// Whitelist-based tagged JSON serialization isolated from external JSON crate types.
+///
+/// Corresponds to Python `nltk.jsontags`, exposing [`jsontags::JsonTagRegistry`],
+/// [`jsontags::JsonTagCodec`], and [`jsontags::JsonValue`].
 pub mod jsontags {
     // DD:DQ-25 — Explicitly re-export layer-0 jsontags surface on the nltk facade.
     pub use nltk_resf_infra::jsontags::{
@@ -133,6 +269,9 @@ pub mod jsontags {
 }
 
 /// Pure standard-library TSV (`tabdata`) encoding and decoding utilities.
+///
+/// Corresponds to Python `nltk.tabdata`, exposing [`tabdata::decode_table`],
+/// [`tabdata::encode_table`], and map/set TSV helpers.
 pub mod tabdata {
     // DD:DQ-25 — Explicitly re-export layer-0 tabdata surface on the nltk facade.
     pub use nltk_resf_infra::tabdata::{
@@ -143,6 +282,9 @@ pub mod tabdata {
 }
 
 /// Thread-safe NLTK resource locator, path pointers, and format decoder inversion boundary.
+///
+/// Corresponds to Python `nltk.data`, exposing [`data::DataFinder`],
+/// [`data::ArchiveLimits`], and [`data::ResourceDecoder`].
 pub mod data {
     // DD:DQ-25 — Explicitly re-export layer-0 data loader types and archive limit bounds.
     pub use nltk_resf_infra::data::{
@@ -154,6 +296,10 @@ pub mod data {
 }
 
 /// Deterministic offline-safe NLTK data package downloader and index parser.
+///
+/// Corresponds to Python `nltk.downloader`, exposing [`downloader::Downloader`],
+/// [`downloader::DownloadConfig`], [`downloader::HttpTransport`], and
+/// [`downloader::MemoryTransport`] (plus `HttpClientTransport` when the `http` feature is enabled).
 pub mod downloader {
     // DD:DQ-25 — Explicitly re-export layer-0 downloader surface without an offline top-level download stub.
     // DD:DQ-154 — Re-export synchronous HTTP transport types conditionally behind the optional `http` feature.
@@ -171,11 +317,38 @@ pub mod downloader {
 
 // DD:F-1 — Restore Python NLTK top-level `nltk.download()` ergonomics behind the optional `http` feature.
 // DD:DQ-154 — Delegate top-level download helpers statelessly to HttpClientTransport and Downloader.
-/// Download an NLTK data package or collection into the default data directory.
+/// Downloads an NLTK data package or collection into the default data directory.
 ///
-/// Uses [`downloader::default_download_dir`] (creating the directory if absent),
-/// [`downloader::DownloadConfig::default`], and [`downloader::HttpClientTransport::default`].
-/// Already installed packages are skipped. Returns the list of target package IDs.
+/// Corresponds to Python `nltk.download`. Resolves the target directory via
+/// [`downloader::default_download_dir`] (creating it if absent), uses
+/// [`downloader::DownloadConfig::default`] and [`downloader::HttpTransportConfig::default`],
+/// and skips packages already reporting [`downloader::InstallStatus::Installed`].
+///
+/// # Arguments
+///
+/// - `id_or_collection`: Package or collection identifier from the remote `index.xml`.
+///
+/// # Returns
+///
+/// Returns the ordered list of resolved target package IDs.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Io`] if the default directory cannot be resolved or created,
+/// [`NltkError::SecurityViolation`] if the directory fails sandbox validation or a redirect,
+/// archive, or XML security bound is violated, [`NltkError::Domain`] on HTTP/TLS or checksum
+/// failure, [`NltkError::Serialization`] on malformed index XML, or [`NltkError::Lookup`] if
+/// `id_or_collection` does not exist.
+///
+/// # Examples
+///
+/// ```rust,no_run
+/// # fn main() -> nltk_resf::Result<()> {
+/// let packages = nltk_resf::download("punkt_tab")?;
+/// assert_eq!(packages, vec!["punkt_tab".to_owned()]);
+/// # Ok(())
+/// # }
+/// ```
 #[cfg(feature = "http")]
 pub fn download(id_or_collection: &str) -> Result<Vec<String>> {
     let dir = downloader::default_download_dir()?;
@@ -195,10 +368,51 @@ pub fn download(id_or_collection: &str) -> Result<Vec<String>> {
 }
 
 // DD:DQ-154 — Provide a fully injected top-level download entry point with zero global state.
-/// Download an NLTK data package or collection into `download_dir` using explicit configuration.
+/// Downloads an NLTK data package or collection into `download_dir` using explicit configuration.
 ///
-/// When `force` is `false`, packages already reporting [`downloader::InstallStatus::Installed`]
-/// are skipped without re-fetching. Returns the list of target package IDs.
+/// Stateless counterpart to [`download`] with caller-supplied [`pathsec::SafeRoot`],
+/// [`downloader::DownloadConfig`], and [`downloader::HttpTransportConfig`]. When `force` is
+/// `false`, packages already reporting [`downloader::InstallStatus::Installed`] are skipped
+/// without re-fetching.
+///
+/// # Arguments
+///
+/// - `id_or_collection`: Package or collection identifier from the remote `index.xml`.
+/// - `download_dir`: Canonicalized sandbox destination root.
+/// - `config`: Index URL, size ceiling, and checksum configuration.
+/// - `transport_config`: HTTP timeout, redirect cap, `User-Agent`, and plaintext-HTTP policy.
+/// - `force`: Re-downloads and overwrites installed packages when `true`.
+///
+/// # Returns
+///
+/// Returns the ordered list of resolved target package IDs.
+///
+/// # Errors
+///
+/// Returns [`NltkError::Domain`] on HTTP/TLS, URL policy, or checksum failure,
+/// [`NltkError::Serialization`] on malformed index XML, [`NltkError::Lookup`] when
+/// `id_or_collection` is absent, [`NltkError::SecurityViolation`] on archive traversal or
+/// XML safety violations, and [`NltkError::Io`] on filesystem write failure.
+///
+/// # Examples
+///
+/// ```rust,no_run
+/// use nltk_resf::downloader::{DownloadConfig, HttpTransportConfig};
+/// use nltk_resf::pathsec::SafeRoot;
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// let root = SafeRoot::new("/tmp/nltk_data")?;
+/// let packages = nltk_resf::download_to(
+///     "punkt_tab",
+///     &root,
+///     &DownloadConfig::default(),
+///     &HttpTransportConfig::default(),
+///     false,
+/// )?;
+/// assert!(!packages.is_empty());
+/// # Ok(())
+/// # }
+/// ```
 #[cfg(feature = "http")]
 pub fn download_to(
     id_or_collection: &str,
@@ -214,6 +428,9 @@ pub fn download_to(
 }
 
 /// Deterministic frequency distributions, statistical estimators, and base-2 log utilities.
+///
+/// Corresponds to Python `nltk.probability`, exposing [`FreqDist`], [`ConditionalFreqDist`],
+/// and [`probability::ProbDistI`].
 pub mod probability {
     // DD:DQ-39 — Explicitly re-export layer-1 probability module symbols on the nltk facade.
     pub use nltk_resf_core::probability::{
@@ -226,6 +443,9 @@ pub mod probability {
 }
 
 /// Value-owned syntax trees, non-recursive bracketed parser, formatting, and tree transforms.
+///
+/// Corresponds to Python `nltk.tree`, exposing [`Tree`], [`ImmutableTree`],
+/// [`ProbabilisticTree`], and [`tree::ParentedView`].
 pub mod tree {
     // DD:DQ-39 — Explicitly re-export layer-1 tree module symbols on the nltk facade.
     pub use nltk_resf_core::tree::{
@@ -237,9 +457,27 @@ pub mod tree {
     };
 }
 
-/// Syntactic parsers (`ParserI`, `ProbabilisticParserI`, `FeatureParserI`, recursive descent,
-/// shift-reduce, chart, Earley/incremental, Viterbi, `pchart`, `featurechart`, projective /
-/// non-projective / transition dependency parsers, stateless `load_parser`) and dependency graphs.
+/// Syntactic parsers and dependency graphs.
+///
+/// Corresponds to Python `nltk.parse`, exposing [`ParserI`], [`parse::ProbabilisticParserI`],
+/// [`FeatureParserI`], [`ChartParser`], [`EarleyChartParser`], [`ViterbiParser`],
+/// [`FeatureEarleyChartParser`], [`ProjectiveDependencyParser`],
+/// [`NonprojectiveDependencyParser`], [`TransitionParser`], and [`DependencyGraph`].
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf::grammar::CFG;
+/// use nltk_resf::parse::{EarleyChartParser, ParserI};
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// let cfg = CFG::from_string("S -> NP VP\nNP -> 'dogs'\nVP -> 'bark'")?;
+/// let trees = EarleyChartParser::new(cfg).parse(&["dogs", "bark"])?;
+/// assert_eq!(trees.len(), 1);
+/// assert_eq!(trees[0].label(), "S");
+/// # Ok(())
+/// # }
+/// ```
 pub mod parse {
     // DD:F-1 — Maintain Python NLTK `nltk.parse.DependencyGraph` surface continuity over layer-1 storage.
     // DD:DQ-39 — Explicitly re-export dependency graph types under `nltk::parse` and `nltk::parse::dependencygraph`.
@@ -392,6 +630,9 @@ pub mod parse {
 }
 
 /// Safe Rust arena-graph feature structures, unification, subsumption, and FVM formatting.
+///
+/// Corresponds to Python `nltk.featstruct`, exposing [`FeatStruct`], [`FeatDict`],
+/// [`FeatList`], and [`featstruct::unify`].
 pub mod featstruct {
     // DD:DQ-48 — Explicitly re-export layer-1 featstruct module symbols on the nltk facade.
     pub use nltk_resf_core::featstruct::{
@@ -403,6 +644,9 @@ pub mod featstruct {
 }
 
 /// Formal grammars (`CFG`, `PCFG`, `FeatureGrammar`, `DependencyGrammar`) and resource decoders.
+///
+/// Corresponds to Python `nltk.grammar`, exposing [`CFG`], [`PCFG`], [`FeatureGrammar`],
+/// [`DependencyGrammar`], and [`induce_pcfg`].
 pub mod grammar {
     // DD:DQ-48 — Explicitly re-export layer-1 grammar module symbols and ResourceDecoder adapters.
     pub use nltk_resf_core::grammar::{
@@ -417,6 +661,26 @@ pub mod grammar {
 
 /// Formal semantic interpretation (`logic`, `evaluate`, `cooper_storage`, `util`, `drt`,
 /// `linearlogic`, `glue`, `relextract`, `skolemize`, `hole`, and `lfg`).
+///
+/// Corresponds to Python `nltk.sem`, exposing [`sem::Expression`], [`Valuation`], [`Model`],
+/// [`Assignment`], [`DRS`], [`DrtExpression`], [`CooperStore`], and [`Glue`].
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf::sem::{Assignment, EvalValue, Model, read_valuation};
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// let val = read_valuation("john => j\nwalk => {j}")?;
+/// let dom = val.domain();
+/// let model = Model::new(dom.clone(), val)?;
+/// assert_eq!(
+///     model.evaluate("walk(john)", &Assignment::empty(dom))?,
+///     EvalValue::Bool(true)
+/// );
+/// # Ok(())
+/// # }
+/// ```
 pub mod sem {
     // DD:F-1 — Maintain Python NLTK `nltk.sem.logic` surface continuity over layer-1 storage.
     // DD:DQ-48 — Explicitly re-export core logic symbols under `nltk::sem` and `nltk::sem::logic`.
@@ -535,9 +799,24 @@ pub mod sem {
     }
 }
 
-/// Tokenizers, UTF-8 span alignment, Punkt sentence boundary detection, stateless
-/// `sent_tokenize`/`word_tokenize` entry points, and recovered corpus-dependent tokenizers
-/// (`TextTilingTokenizer`, `NISTTokenizer`).
+/// Tokenizers, UTF-8 span alignment, Punkt sentence boundary detection, and corpus-dependent
+/// tokenizers.
+///
+/// Corresponds to Python `nltk.tokenize`, exposing [`TokenizerI`], [`NLTKWordTokenizer`],
+/// [`TreebankWordTokenizer`], [`PunktSentenceTokenizer`], [`word_tokenize`], [`sent_tokenize`],
+/// [`tokenize::TextTilingTokenizer`], and [`tokenize::NISTTokenizer`].
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf::tokenize::{NLTKWordTokenizer, TokenizerI};
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// let tokens = NLTKWordTokenizer::new().tokenize("Hello, world!")?;
+/// assert_eq!(tokens, vec!["Hello", ",", "world", "!"]);
+/// # Ok(())
+/// # }
+/// ```
 pub mod tokenize {
     // DD:DQ-58 — Explicitly re-export layer-2 tokenize module symbols without wildcard re-exports.
     // DD:DQ-118 — Re-export layer-4 TextTilingTokenizer and NISTTokenizer under nltk::tokenize.
@@ -571,9 +850,23 @@ pub mod tokenize {
     };
 }
 
-/// Pure-Rust stemming algorithms (`Porter`, `Snowball` 16 languages, `Lancaster`, `Regexp`,
-/// `ISRI`, `RSLP`, `Cistem`, `ARLSTem`, `ARLSTem2`), the thread-safe `StemmerI` trait,
-/// and the stateless WordNet lemmatizer (`WordNetLemmatizer`).
+/// Pure-Rust stemming algorithms and stateless WordNet lemmatization.
+///
+/// Corresponds to Python `nltk.stem`, exposing [`StemmerI`], [`PorterStemmer`],
+/// [`SnowballStemmer`] (16 languages), [`LancasterStemmer`], [`RegexpStemmer`], and
+/// [`WordNetLemmatizer`].
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf::stem::{PorterStemmer, StemmerI};
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// let stemmer = PorterStemmer::new();
+/// assert_eq!(stemmer.stem("relational")?, "relat");
+/// # Ok(())
+/// # }
+/// ```
 pub mod stem {
     // DD:DQ-68 — Explicitly re-export layer-2 pure stemmers without wildcard re-exports.
     // DD:DQ-87 — Re-export layer-3 WordNetLemmatizer under nltk::stem for Python NLTK path continuity.
@@ -588,7 +881,26 @@ pub mod stem {
 }
 
 /// Evaluation metrics for strings, classification, inter-annotator agreement,
-/// text segmentation, rank correlation, stemmer quality, and N-gram association.
+/// text segmentation, rank correlation, stemmer quality, and n-gram association.
+///
+/// Corresponds to Python `nltk.metrics`, exposing [`edit_distance`], [`ConfusionMatrix`],
+/// [`AnnotationTask`], [`windowdiff`], [`pk`], and [`BigramAssocMeasures`]. Alignment error
+/// rate remains isolated in [`translate::metrics`].
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf::metrics::{edit_distance, jaccard_distance};
+/// use std::collections::BTreeSet;
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// assert_eq!(edit_distance("kitten", "sitting")?, 3);
+/// let a: BTreeSet<&str> = ["cat", "sat"].into_iter().collect();
+/// let b: BTreeSet<&str> = ["cat", "mat"].into_iter().collect();
+/// assert!((jaccard_distance(&a, &b) - (2.0 / 3.0)).abs() < 1e-12);
+/// # Ok(())
+/// # }
+/// ```
 pub mod metrics {
     // DD:DQ-68 — Explicitly re-export flat layer-2 metrics symbols without shadowing probability::log_likelihood.
     pub use nltk_resf_text::metrics::{
@@ -670,6 +982,9 @@ pub mod metrics {
 }
 
 /// Deterministic bigram, trigram, and quadgram collocation finders.
+///
+/// Corresponds to Python `nltk.collocations`, exposing [`BigramCollocationFinder`],
+/// [`TrigramCollocationFinder`], and [`QuadgramCollocationFinder`].
 pub mod collocations {
     // DD:DQ-68 — Explicitly re-export layer-2 collocation finders without wildcard re-exports.
     pub use nltk_resf_text::collocations::{
@@ -678,8 +993,11 @@ pub mod collocations {
     };
 }
 
-/// Safe thread-safe corpus readers, pure-Rust encodings, lazy views, WordNet lexical engine,
+/// Thread-safe corpus readers, pure-Rust encodings, lazy views, WordNet lexical engine,
 /// structured semantic-role readers, and stateless 2-tier corpus loaders.
+///
+/// Corresponds to Python `nltk.corpus`, exposing [`mod@corpus::wordnet`], [`corpus::reader`],
+/// and stateless `<name>` / `<name>_with_finder` loaders.
 pub mod corpus {
     // DD:DQ-81 — Explicitly re-export 2-tier stateless corpus loaders without wildcard re-exports.
     // DD:DQ-90 — Explicitly re-export corpus-2 lexical and semantic-role loaders under nltk::corpus.
@@ -763,6 +1081,9 @@ pub mod corpus {
 }
 
 /// Pure-Rust statistical and rule-based classifiers, non-pickle Maxent codecs, and `TextCat`.
+///
+/// Corresponds to Python `nltk.classify`, exposing [`ClassifierI`], [`NaiveBayesClassifier`],
+/// [`DecisionTreeClassifier`], [`MaxentClassifier`], and [`TextCat`].
 pub mod classify {
     // DD:DQ-100 — Explicitly re-export layer-4 classify module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -836,8 +1157,10 @@ pub mod classify {
     }
 }
 
-/// Pure-Rust vector-space clustering (`KMeansClusterer`, `GAAClusterer`, `EMClusterer`),
-/// pure-Rust SVD projection, distance metrics, and ASCII [`cluster::Dendrogram`].
+/// Pure-Rust vector-space clustering, SVD projection, distance metrics, and ASCII dendrograms.
+///
+/// Corresponds to Python `nltk.cluster`, exposing [`ClusterI`], [`KMeansClusterer`],
+/// [`GAAClusterer`], [`EMClusterer`], and [`cluster::Dendrogram`].
 pub mod cluster {
     // DD:DQ-100 — Explicitly re-export layer-4 cluster module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -884,6 +1207,9 @@ pub mod cluster {
 }
 
 /// Pure-Rust deterministic n-gram language models, vocabulary, counter, preprocessing, and smoothing.
+///
+/// Corresponds to Python `nltk.lm`, exposing [`lm::LanguageModel`], [`lm::Vocabulary`],
+/// [`lm::MLE`], [`lm::Laplace`], and [`lm::KneserNeyInterpolated`].
 pub mod lm {
     // DD:DQ-100 — Explicitly re-export layer-4 lm module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -945,6 +1271,9 @@ pub mod lm {
 }
 
 /// Transformation-based learning primitives (`Feature`, `FeatureKind`, `Template`, `TagRule`, `error_list`).
+///
+/// Corresponds to Python `nltk.tbl`, exposing [`tbl::Feature`], [`tbl::Template`],
+/// [`tbl::TagRule`], and [`tbl::error_list`].
 pub mod tbl {
     // DD:DQ-110 — Explicitly re-export layer-4 tbl module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -972,8 +1301,10 @@ pub mod tbl {
     }
 }
 
-/// Part-of-speech taggers (`TaggerI`, sequential backoff, Brill, HMM + `MutableProbDist`, TnT,
-/// `PerceptronTagger`), stateless tagset mapping, and 3-tier `pos_tag`/`pos_tag_sents`.
+/// Part-of-speech taggers, stateless tagset mapping, and 3-tier `pos_tag`/`pos_tag_sents`.
+///
+/// Corresponds to Python `nltk.tag`, exposing [`TaggerI`], [`DefaultTagger`], [`BrillTagger`],
+/// [`HiddenMarkovModelTagger`], [`TnT`], [`PerceptronTagger`], [`pos_tag`], and [`map_tag`].
 pub mod tag {
     // DD:DQ-110 — Explicitly re-export layer-4 tag module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -1037,7 +1368,7 @@ pub mod tag {
         };
     }
 
-    /// Deterministic fast Brill tagger trainer (`BrillTaggerTrainer`, `BrillTrainConfig`).
+    /// Deterministic Brill tagger trainer (`BrillTaggerTrainer`, `BrillTrainConfig`).
     pub mod brill_trainer {
         pub use nltk_resf_nlp::tag::brill_trainer::{
             BrillTaggerTrainer, BrillTrainConfig, DEFAULT_BRILL_MAX_RULES, DEFAULT_BRILL_MIN_SCORE,
@@ -1072,8 +1403,11 @@ pub mod tag {
     }
 }
 
-/// Stateless sentiment analysis: rule-based VADER (`vader`), negation/feature utilities (`util`),
-/// and classifier-backed [`sentiment::SentimentAnalyzer`].
+/// Stateless sentiment analysis: rule-based VADER, negation/feature utilities, and
+/// classifier-backed [`SentimentAnalyzer`].
+///
+/// Corresponds to Python `nltk.sentiment`, exposing [`SentimentIntensityAnalyzer`],
+/// [`SentimentAnalyzer`], and [`sentiment::mark_negation`].
 pub mod sentiment {
     // DD:DQ-119 — Explicitly re-export layer-4 sentiment module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -1113,14 +1447,19 @@ pub mod sentiment {
 }
 
 /// Word Sense Disambiguation (WSD) using the stateless 3-tier Lesk (1986) algorithm.
+///
+/// Corresponds to Python `nltk.wsd`, exposing [`lesk`], [`wsd::lesk_with`], and
+/// [`wsd::lesk_with_finder`].
 pub mod wsd {
     // DD:DQ-119 — Explicitly re-export layer-4 wsd 3-tier stateless Lesk functions.
     pub use nltk_resf_nlp::wsd::{lesk, lesk_with, lesk_with_finder};
 }
 
-/// Statistical machine translation alignment structures, `IBMModel1`–`IBMModel5`,
-/// `StackDecoder`, alignment error rate (`translate::metrics`), and evaluation metrics
-/// (`bleu_score`, `nist_score`, `chrf_score`, `meteor_score`, `gleu_score`, `ribes_score`, `gale_church`).
+/// Statistical machine translation alignment models, phrase-based decoding, and evaluation metrics.
+///
+/// Corresponds to Python `nltk.translate`, exposing [`AlignedSent`], [`Alignment`],
+/// [`IBMModel1`] through [`IBMModel5`], [`StackDecoder`], [`translate::metrics`],
+/// [`translate::bleu_score`], and [`translate::chrf_score`].
 pub mod translate {
     // DD:DQ-116 — Isolate translate::metrics under nltk::translate::metrics to prevent Issue #4044 nltk::metrics shadowing.
     // DD:DQ-119 — Explicitly re-export layer-4 translate module and submodules without wildcards.
@@ -1279,7 +1618,10 @@ pub mod translate {
 }
 
 /// Text exploration, concordancing, distributional context indexing, token regex search,
-/// trigram text generation, and TF-IDF collection scoring (GUI plotting excluded).
+/// trigram text generation, and TF-IDF collection scoring (GUI plotting omitted).
+///
+/// Corresponds to Python `nltk.text`, exposing [`Text`], [`TextCollection`],
+/// [`ConcordanceIndex`], [`ContextIndex`], and [`TokenSearcher`].
 pub mod text {
     // DD:DQ-119 — Explicitly re-export layer-4 text module symbols without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -1292,8 +1634,10 @@ pub mod text {
     };
 }
 
-/// Shallow chunking (`ChunkParserI`, `RegexpParser`, `ChunkScore`, `chunk::util`,
-/// non-pickle `NEChunkParser`, and stateless 3-tier `ne_chunk` / `ne_chunk_sents`).
+/// Shallow chunking, CoNLL/IEER converters, and non-pickle named-entity chunking.
+///
+/// Corresponds to Python `nltk.chunk`, exposing [`ChunkParserI`], [`RegexpParser`],
+/// [`ChunkScore`], [`NEChunkParser`], [`ne_chunk`], and [`ne_chunk_sents`].
 pub mod chunk {
     // DD:DQ-128 — Explicitly re-export layer-5 chunk module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -1348,8 +1692,10 @@ pub mod chunk {
     }
 }
 
-/// Combinatory Categorial Grammar (`CcgCategory`, `Direction`, combinators, `CCGLexicon`,
-/// `CCGChartParser`, lambda-calculus semantic composition, and `format_ccg_derivation`).
+/// Combinatory Categorial Grammar categories, combinators, lexicon, and chart parsing.
+///
+/// Corresponds to Python `nltk.ccg`, exposing [`CCGLexicon`], [`CCGChartParser`],
+/// [`ccg::CcgCategory`], and [`ccg::format_ccg_derivation`].
 pub mod ccg {
     // DD:DQ-136 — Explicitly re-export layer-5 ccg module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -1392,6 +1738,9 @@ pub mod ccg {
 }
 
 /// Pure safe Rust TGrep2 tree-pattern search engine over `ParentedView` and `BoundedRegex`.
+///
+/// Corresponds to Python `nltk.tgrep`, exposing [`tgrep::tgrep_compile`],
+/// [`tgrep::tgrep_nodes`], and [`tgrep::tgrep_positions`].
 pub mod tgrep {
     // DD:DQ-136 — Explicitly re-export layer-5 tgrep module without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.
@@ -1405,8 +1754,25 @@ pub mod tgrep {
     };
 }
 
-/// First-order automated theorem provers (`TableauProver`, `ResolutionProver`), discourse
-/// reasoning (`DiscourseTester`), and nonmonotonic prover decorators.
+/// First-order automated theorem provers, discourse consistency reasoning, and nonmonotonic
+/// prover decorators.
+///
+/// Corresponds to Python `nltk.inference`, exposing [`Prover`], [`ModelBuilder`],
+/// [`TableauProver`], [`ResolutionProver`], and [`DiscourseTester`].
+///
+/// # Examples
+///
+/// ```rust
+/// use nltk_resf::inference::{Prover, ResolutionProver};
+/// use nltk_resf::sem::Expression;
+///
+/// # fn main() -> nltk_resf::Result<()> {
+/// let goal = Expression::from_string("P(a)")?;
+/// let assumption = Expression::from_string("all x.P(x)")?;
+/// assert!(ResolutionProver::default().prove(Some(&goal), &[assumption])?);
+/// # Ok(())
+/// # }
+/// ```
 pub mod inference {
     // DD:DQ-148 — Explicitly re-export layer-6 inference module and submodules without wildcards.
     // DD:rej:wildcard-reexport — Avoid pub use ...::*; to eliminate namespace shadowing.

@@ -1,6 +1,6 @@
 # NLTK Rust (`nltk-resf`) 아키텍처 문서
 
-이 문서는 Rust 기반 NLTK 워크스페이스(`nltk-resf` 네임스페이스, 프로젝트의 `Internal`(한국어) 상주 아키텍처 정본 — `DQ-159`)의 설계 목표, 10개 멤버 완전 단방향 크레이트 계층 구조 및 `crates/nltk-*` 디렉토리 매핑, 0계층 `nltk-resf-infra`(선택적 `http` 피처 `ureq` 내부 어댑터·`O-3` 소비 완료)·1계층 `nltk-resf-core`·2계층 `nltk-resf-text`·3계층 `nltk-resf-corpus`·4계층 `nltk-resf-nlp`(10개 모듈군 완성 · `nlp` 아크 공식 종결)·5계층 `nltk-resf-parse`(4개 모듈군 [`chunk`, `parse`, `ccg`, `tgrep`] 완성 · `parse` 아크 공식 종결·동결 완료)·6계층 `nltk-resf-semantics`(`sem` 10개 모듈군·`inference` 5개 모듈군 · `semantics-1` 공식 종결·동결 완료)·7계층 순수 안전 Rust CLI `nltk-resf-cli`(바이너리 `nltk-resf`, `semantics-2` 및 Arc 1~7 공식 종결·동결 완료) 모듈 경계, 보안 및 비피클 직렬화 모델, 그리고 6단계 양방향 CI·공개 문서 격리·외부 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
+이 문서는 Rust 기반 NLTK 워크스페이스(`nltk-resf` 네임스페이스, 프로젝트의 `Internal`(한국어) 상주 아키텍처 정본 — `DQ-159`)의 설계 목표, 10개 멤버 완전 단방향 크레이트 계층 구조 및 `crates/nltk-*` 디렉토리 매핑, 0계층 `nltk-resf-infra`(선택적 `http` 피처 `ureq` 내부 어댑터·`O-3` 소비 완료)·1계층 `nltk-resf-core`·2계층 `nltk-resf-text`·3계층 `nltk-resf-corpus`·4계층 `nltk-resf-nlp`(10개 모듈군 완성 · `nlp` 아크 공식 종결)·5계층 `nltk-resf-parse`(4개 모듈군 [`chunk`, `parse`, `ccg`, `tgrep`] 완성 · `parse` 아크 공식 종결·동결 완료)·6계층 `nltk-resf-semantics`(`sem` 10개 모듈군·`inference` 5개 모듈군 · `semantics-1` 공식 종결·동결 완료)·7계층 순수 안전 Rust CLI `nltk-resf-cli`(바이너리 `nltk-resf`, `semantics-2` 및 Arc 1~7 공식 종결·동결 완료) 모듈 경계, 보안 및 비피클 직렬화 모델, 공개 문서 레이아웃(루트 `README.md`·하위 8개 경량 `README.md`·단일 루트 `LICENSE`)과 전 공개 9개 크레이트 `#![warn(missing_docs)]`·양방향 Doc-test 완결, 그리고 6단계 양방향 CI·공개 문서 격리·외부 의존성 격리 현황을 규정합니다. 활성 아크 진행 상태와 원장 계수, 결정 동결 목록의 정본은 루트 `GEMINI.md`와 `docs/decisions/` 레지스터를 따릅니다.
 
 ---
 
@@ -25,7 +25,7 @@
 2. **고변동 영역의 내부 비공개 어댑터 격리**: 압축(`archive.rs`), XML 파싱(`xml.rs`), 체크섬 해시(`checksum.rs`), HTTP 전송(`HttpTransport`)처럼 생태계 변동성이 높은 영역은 교체 가능한 내부 비공개 모듈이나 자체 트레이트 뒤로 완전히 격리합니다.
 3. **고변동 I/O 스택의 선택적 피처 분리**: HTTP·TLS 클라이언트 스택(`ureq`)은 핵심 라이브러리 기본 빌드(`default = []`)의 필수 의존성에서 분리하고, 추상 전송 트레이트(`HttpTransport`)와 선택적 `http` Cargo 피처 경계(`DQ-150`, `DQ-151`, `O-3` 닫힘/소비 완료)로 관리합니다.
 4. **전방 호환 타입 계약과 시점 비종속 주석**: 확장 가능한 공개 열거형에는 `#[non_exhaustive]`를 부여하고, 설정 구조체에는 `Default`와 빌더 메서드를 일관되게 제공하며, 코드와 주석에 특정 시점이나 임시 버전에 종속된 표현을 남기지 않습니다.
-5. **워크스페이스 폐기·문서 린트 강제 (`DQ-16`, `DQ-159`)**: 루트 `Cargo.toml`의 `[workspace.lints.rust]`에 `deprecated = "deny"`를, `[workspace.lints.rustdoc]`에 `broken_intra_doc_links = "deny"`를 선언하고 모든 멤버 크레이트가 `[lints] workspace = true`를 상속받습니다. 더불어 하위 7개 라이브러리 크레이트(`crates/nltk-{infra,core,text,corpus,nlp,parse,semantics}/src/lib.rs`)에 `#![warn(missing_docs)]`를 단계적으로 선언하여 폐기 API, 깨진 인트라독 링크, 누락 문서를 CI에서 자동 차단합니다(`src/lib.rs`와 `crates/nltk-cli`는 `docs-2` 확장 대상).
+5. **워크스페이스 폐기·문서 린트 강제 (`DQ-16`, `DQ-159`, `DQ-164`)**: 루트 `Cargo.toml`의 `[workspace.lints.rust]`에 `deprecated = "deny"`를, `[workspace.lints.rustdoc]`에 `broken_intra_doc_links = "deny"`를 선언하고 모든 멤버 크레이트가 `[lints] workspace = true`를 상속받습니다. 더불어 배포 대상 공개 라이브러리 크레이트 9종 전원(`src/lib.rs` 및 `crates/nltk-{infra,core,text,corpus,nlp,parse,semantics,cli}/src/lib.rs`) 최상단에 `#![warn(missing_docs)]`를 선언하여 폐기 API, 깨진 인트라독 링크, 누락 문서를 CI에서 자동 차단합니다.
 
 ---
 
@@ -97,8 +97,8 @@ Git 파일 이력 보존을 위해 기존 `crates/nltk-*` 디렉토리 경로 8�
 | 4계층 | `nltk-resf-nlp` | `nltk_resf_nlp` | `crates/nltk-nlp` | `#![warn(missing_docs)]` 활성 | 공개 |
 | 5계층 | `nltk-resf-parse` | `nltk_resf_parse` | `crates/nltk-parse` | `#![warn(missing_docs)]` 활성 | 공개 |
 | 6계층 | `nltk-resf-semantics` | `nltk_resf_semantics` | `crates/nltk-semantics` | `#![warn(missing_docs)]` 활성 | 공개 |
-| 7계층 | `nltk-resf-cli` | lib `nltk_resf_cli` / bin `nltk-resf` (`doc = false`) | `crates/nltk-cli` | `docs-2` 적용 예정 | 공개 |
-| 파사드 | `nltk-resf` | `nltk_resf` | `.` (루트) | `docs-2` 적용 예정 | 공개 |
+| 7계층 | `nltk-resf-cli` | lib `nltk_resf_cli` / bin `nltk-resf` (`doc = false`) | `crates/nltk-cli` | `#![warn(missing_docs)]` 활성 | 공개 |
+| 파사드 | `nltk-resf` | `nltk_resf` | `.` (루트) | `#![warn(missing_docs)]` 활성 | 공개 |
 | 독립 도구 | `xtask` | bin `xtask` | `xtask` | 내부 도구 | `publish = false` |
 
 | 계층 | 크레이트 | 역할 및 현재 상태 |
@@ -110,9 +110,9 @@ Git 파일 이력 보존을 위해 기존 `crates/nltk-*` 디렉토리 경로 8�
 | 4계층 | `crates/nltk-nlp` (`nltk-resf-nlp`) | `limits`·`rng`(`NlpLimits` 21종 상수·`SplitMix64`), `classify`(`FiniteF64`·`FeatureValue`/`FeatureSet`·`ClassifierI`/`MultiClassifierI`·`NaiveBayes`·`DecisionTree`·`Maxent` [GIS/IIS·`MaxentEncoder`/`MaxentDecoder` 회수]·`ConditionalExponential`·`PositiveNaiveBayes`·`TextCat` 3계층 무전역 로더·`classify::util`), `cluster`(`ClusterI`·순수 Rust Jacobi SVD `VectorSpaceConfig`·`euclidean`/`cosine`·`Dendrogram`·`KMeans`·`GAAC`·`EM`), `lm`(`Vocabulary`·`NgramCounter`·`preprocessing`·`LanguageModel`·`smoothing` 3종·7종 언어 모델), `tbl`(`Feature`·`FeatureKind`·`Template`·`TagRule`·`RuleFormat`·`error_list`), `tag`(`TaggerI`·`util`·무전역 `TagsetMapping`/`map_tag*`·`BackoffTagger`·순차 태거 7종·`ClassifierBased*`·`Brill` 4종 프리셋/`BrillTaggerTrainer`·`HMM` 및 `MutableProbDist` 회수·Brants `TnT`·`PerceptronTagger` 비피클 JSON 로더·무전역 3계층 `pos_tag*`), `sentiment`(`VADER` 3계층 무전역 로더·`util`·`SentimentAnalyzer`), `wsd`(3계층 무전역 `lesk*`), `translate`(`AlignedSent`/`Alignment`·`phrase_based`·`IBMModel1`~`5`·`StackDecoder`·격리 `translate::metrics`·`bleu`/`nist`/`chrf`/`meteor` 및 보조 3종 `gleu`/`ribes`/`gale_church`), `text`(`Concordance*`·`ContextIndex`·`TokenSearcher`·`Text`·`TextCollection`), `tokenize` 이관 2종(`TextTilingTokenizer`, `NISTTokenizer`) (**4계층 10개 모듈군·이전 아크 이관 5건 회수·영문 Rustdoc·Doc-test 12건 완료**) |
 | 5계층 | `crates/nltk-parse` (`nltk-resf-parse`) | `limits`·`rng`(`ParseLimits` 12종 상한 + `DEFAULT_MAX_CCG_CAT_LEN`/`DEFAULT_PROJECTIVE_MAX_TOKENS`·`SplitMix64`), `chunk`(`ChunkTree`·`ChunkParserI`, `ChunkString`·8종 구조화+`Custom` 선형 세그먼트 `BoundedRegex` `RegexpChunkRule`·`RegexpParser`, `ChunkScore`·`chunk::util`, `NEChunkParserTagger`·`NEChunkParser`/`MaxentNeChunker`·무전역 3계층 `ne_chunk*`), `parse`(`ParserI`·`ProbabilisticParserI`, `RecursiveDescent`·`ShiftReduce`·순수 상태 기계 `Stepping*` 3종, `Chart`·4전략·`LeftCornerTable`, `Earley`·`Incremental*`, `Viterbi`·`pchart` 5종, `parse::util` `LoadedParser::{Cfg, Pcfg, Fcfg}`·`extract_test_sentences`·CoNLL, `featurechart` 6+4 파서·`InstantiateVarsChart`, 투영·비투영·`TransitionParser` 의존 파서군), `ccg`(9종 결합 규칙·5종 프리셋·선형 ReDoS 안전 `CCGLexicon`·`CCGChartParser`·`barendregt_normalize` 의미 합성·무부작용 포맷터), `tgrep`(`ParentedView`·`BoundedRegex` 31종+ 연산자·매크로·노드 라벨) (**5계층 4개 모듈군·영문 Rustdoc·Doc-test 6건 완료**) |
 | 6계층 | `crates/nltk-semantics` (`nltk-resf-semantics`) | `limits`(`SemanticsLimits` 8종 기본 상수 + 보안 패치 패리티 상수 3종), `sem` 10개 모듈군(`evaluate` [`EvalValue` 3변형·`Valuation`·`Assignment`·`Model`·`ValuationDecoder`], `cooper_storage` [`CooperStore`·`parse_with_bindops*`], `util` [`parse_sents*`·`interpret_sents*`·`evaluate_sents*`·3계층 `read_sents_*`], `drt` [`DrtExpression`·`DRS`·`DrtParser`·`resolve_anaphora*`], `linearlogic`, `glue` [`Glue`·`DrtGlue`], `relextract` [`RelDoc`·`RelCorpus`·`extract_rels`], `skolemize`, `hole` [`HoleSemantics`], `lfg` [`FStructure`]), `inference` 5개 모듈군(`api` [`Prover`·`ModelBuilder`], `tableau` [비재귀 힙 스택 `TableauProver`], `resolution` [`ResolutionProver`·Issue #2699 가드], `discourse` [`DiscourseTester`·`CfgReadingCommand`·`DrtGlueReadingCommand`·`load_fol`], `nonmonotonic` [`ClosedDomainProver`·`UniqueNamesProver`·`ClosedWorldProver`]) (**6계층 의미론·추론·영문 Rustdoc·Doc-test 4건 완료**; 순수 `logic` 계층은 1계층 `nltk-resf-core` 유지) |
-| 7계층 | `crates/nltk-cli` (`nltk-resf-cli`, 바이너리 `nltk-resf`) | 순수 안전 Rust `std::env::args` 인자 파서(신규 외부 크레이트 0건, `lib.rs`·`main.rs` 양쪽 `#![deny(unsafe_code)]`, `[[bin]] doc = false`), `CliExitCode`(`0`/`1`/`2`), `nltk-resf download` (`-d`/`-u`/`-q`/`-f`/`-e`/`--halt-on-error`/`--list`/`--status`/`--allow-http`), `nltk-resf tokenize` (`-l`/`-t` 5종/`-p`/`--no-preserve-line`/`-d`/`--data-dir`/파일·stdin UTF-8), `--help`/`--version`, 무전역 주입형 `run_cli` 오프라인 결정론 테스트 (**워크스페이스 10번째 멤버 · `nltk-resf` 개명 동기화 완료**) |
-| 파사드 | `.` (`nltk-resf`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출, `[features] default = [], http = ["nltk-resf-infra/http"]` (**Arc 1~7 전 모듈 32개 통합 완료, `#[cfg(feature = "http")]` 조건부 `nltk_resf::downloader::{HttpClientTransport, HttpTransportConfig, DEFAULT_*}` 및 루트 `nltk_resf::download`·`nltk_resf::download_to`, 기본 빌드 루트 145종 / `http` 활성 시 147종, 이름 충돌 0건·와일드카드 0건·Issue #4044 차단 실증 완료**) |
-| 독립 도구 | `xtask` (`xtask`, `publish = false`) | 원장 6종 무결성 감사(`check-ledger`, 공개 문서 주석·공개 마크다운 내부 표지 격리 검사 및 `crates/*/src/main.rs` `#![deny(unsafe_code)]` 검사 포함) 및 기본 무의존성(`-p nltk-resf-infra -p nltk-resf`) + 전체 워크스페이스(`--workspace`) 양방향 6단계 CI 파이프라인(`ci`, 양방향 `test --doc` 및 기본 무의존성 `cargo tree` `ureq`/`rustls` 0건 격리 검사 포함) 실행 (**`docs-1` 6단계 확장 완료**) |
+| 7계층 | `crates/nltk-cli` (`nltk-resf-cli`, 바이너리 `nltk-resf`) | 순수 안전 Rust `std::env::args` 인자 파서(신규 외부 크레이트 0건, `lib.rs`·`main.rs` 양쪽 `#![deny(unsafe_code)]`, `lib.rs` `#![warn(missing_docs)]`, `[[bin]] doc = false`), `CliExitCode`(`0`/`1`/`2`), `nltk-resf download` (`-d`/`-u`/`-q`/`-f`/`-e`/`--halt-on-error`/`--list`/`--status`/`--allow-http`), `nltk-resf tokenize` (`-l`/`-t` 5종/`-p`/`--no-preserve-line`/`-d`/`--data-dir`/파일·stdin UTF-8), `--help`/`--version`, 무전역 주입형 `run_cli` 오프라인 결정론 테스트 (**워크스페이스 10번째 멤버 · 영문 Rustdoc·Doc-test 3건·경량 `README.md` 완료**) |
+| 파사드 | `.` (`nltk-resf`) | 최상위 공개 API 표면 통합 및 명시적 `pub use` 재노출, `[features] default = [], http = ["nltk-resf-infra/http"]` (**Arc 1~7 전 모듈 32개 통합 완료, `#![warn(missing_docs)]`·5단 크레이트 루트·32개 모듈·직접 정의 `download`/`download_to` 4단 계약·양방향 Doc-test [기본 8 / `http` 10]·루트 `README.md`·단일 루트 `LICENSE` 완료, 기본 빌드 루트 145종 / `http` 활성 시 147종, 이름 충돌 0건·와일드카드 0건·Issue #4044 차단 실증 완료**) |
+| 독립 도구 | `xtask` (`xtask`, `publish = false`) | 원장 6종 무결성 감사(`check-ledger`, 공개 문서 주석·공개 마크다운 9개 내부 표지 격리 검사 및 `crates/*/src/main.rs` `#![deny(unsafe_code)]` 검사 포함) 및 기본 무의존성(`-p nltk-resf-infra -p nltk-resf`) + 전체 워크스페이스(`--workspace`) 양방향 6단계 CI 파이프라인(`ci`, 양방향 `test --doc` 및 기본 무의존성 `cargo tree` `ureq`/`rustls` 0건 격리 검사 포함) 실행 (**6단계 CI 및 공개 마크다운 자동 검증 완료**) |
 
 ---
 
@@ -297,7 +297,7 @@ flowchart LR
 - **최상위 `nltk-resf` 파사드 확장 및 `nltk_resf::sem::logic` 연속성 보존 (`F-1`, `DQ-148`, `rej:wildcard-reexport`)**: `src/lib.rs`에 기존 `nltk_resf::sem::logic` 하위 경로와 재노출을 그대로 보존하면서 `nltk_resf::sem`에 10개 하위 모듈군(`evaluate`, `cooper_storage`, `util`, `drt`, `linearlogic`, `glue`, `relextract`, `skolemize`, `hole`, `lfg`)과 평탄 기호(`HoleSemantics`, `FStructure` 포함)를 명시적 `pub use`로 확장하고, 신규 `nltk_resf::inference`(`api`, `tableau`, `resolution`, `discourse`, `nonmonotonic`)를 개설했습니다. 루트(`nltk_resf::*`)에는 기존 131종과 이름 충돌 0건인 `semantics-1` 대표 편의 기호 14종(`Assignment`, `CooperStore`, `DRS`, `DiscourseTester`, `DrtExpression`, `DrtGlue`, `Glue`, `Model`, `ModelBuilder`, `Prover`, `ResolutionProver`, `TableauProver`, `Valuation`, `read_valuation`)을 추가하여 누계 **145종**(이름 충돌 0건, 와일드카드 0건)을 구성했습니다.
 - **범위 밖 및 이연 경계 (`DQ-141`~`DQ-147`, `O-1`, `rej:pickle-deserialization`, `rej:gui-and-plotting`)**: 외부 정리 증명기·모델 생성기 바이너리 래퍼(`Prover9`, `Mace4`, `Boxer`)는 `O-1`, `chat80.py`·`storage.fcfg`/`bindop.fcfg`(`FeatureValueConcat` 의존)는 동결된 `core-2` 범위 밖, 피클 역직렬화 및 GUI/플롯은 영구 기각으로 유지합니다.
 
-### 3.10 7계층 `nltk-resf-cli` 순수 안전 Rust CLI 및 최종 최상위 파사드 통합 (`semantics-2` 완료 · `docs-1` 개명 동기화, `DQ-150`~`DQ-158`)
+### 3.10 7계층 `nltk-resf-cli` 순수 안전 Rust CLI 및 최종 최상위 파사드 통합 (`semantics-2` 완료 · `docs-1` 개명 · `docs-2` 문서화 완성, `DQ-150`~`DQ-158`, `DQ-164`)
 
 `crates/nltk-cli`는 루트 워크스페이스의 10번째 멤버(`nltk-resf-cli`)로 편성되어 `nltk-resf-cli -> nltk-resf (features = ["http"]) -> ... -> nltk-resf-infra` 단방향 DAG를 완성합니다. CLI 인자 파싱용 외부 크레이트를 0건 도입(`DQ-152`)하고 `lib.rs`와 `main.rs` 양쪽에 `#![deny(unsafe_code)]`와 `[lints] workspace = true`를 적용합니다.
 
@@ -340,26 +340,30 @@ flowchart LR
 
 ## 5. 거버넌스, 품질 게이트, 외부 의존성 격리 현황
 
-### 5.1 결정 원장 5종 레지스터 및 자동 검증 (`DQ-4`, `DQ-6`, `DQ-152`, `DQ-156`~`DQ-163`)
+### 5.1 결정 원장 5종 레지스터, 공개 문서 레이아웃 및 자동 검증 (`DQ-4`, `DQ-6`, `DQ-152`, `DQ-156`~`DQ-167`)
 
-설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 **173건**(`F-1`~`F-3`, `DQ-1`~`DQ-163`, `O-1`~`O-2` 살아 있음 및 `O-3` 닫힘/소비, 기각 4종, `glossary` 0건, **`미전사분: 0`** — `docs-1` 공식 종결·동결 완료, 결정 범위 `DQ-158`~`DQ-163`)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 **1,229건** 검증, 공개 문서 내부 표지 누출 **0건**, 프로덕션 `Unimplemented` 인용 **0건**, 기본 무의존성 단위·통합 **88건** + Doc-test **11건**, 전체 워크스페이스 단위·통합 **308건** + Doc-test **53건** = 총 **361건** 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`) 및 공개 문서(`//!`, `///`, 공개 마크다운)에는 내부 원장 표지를 혼입하지 않습니다.
+설계 결정의 정본은 `docs/decisions/` 아래 5종 JSON 레지스터(`invariants.json`, `decisions.json`, `deferred.json`, `rejected.json`, `glossary.json`)와 규약 문서 `docs/decisions/SPEC.md`가 보관하며, 현재 총 **177건**(`F-1`~`F-3`, `DQ-1`~`DQ-167`, `O-1`~`O-2` 살아 있음 및 `O-3` 닫힘/소비, 기각 4종, `glossary` 0건 — `docs-2` 구현 착지 완료, **`미전사분: 1` [`DQ-168` 종료 전사 대기]**)이 등재되어 있습니다. 모든 프로덕션 구현은 대응하는 `// DD:<ID> — <one-line English summary>` 주석(현재 **1,231건** 검증, 공개 문서 내부 표지 누출 **0건**, 프로덕션 `Unimplemented` 인용 **0건**, 기본 무의존성 단위·통합 **88건** + Doc-test **19건** = **107건**, 전체 워크스페이스 단위·통합 **308건** + Doc-test **66건** = 총 **374건** 통과)으로 원장과 연결되며, 사용자 노출 에러 문자열(`Display`) 및 공개 문서(`//!`, `///`, 공개 마크다운 9개)에는 내부 원장 표지를 혼입하지 않습니다.
 
-### 5.2 `cargo xtask ci` 6단계 양방향 피처 품질 게이트 (`DQ-6`, `DQ-152`, `DQ-155`, `DQ-158`~`DQ-163`)
+- **공개 문서 vs 내부 거버넌스 문서 레이아웃 (`DQ-159`, `DQ-164`~`DQ-167`)**:
+  - **공개 영문 문서**: 루트 `README.md`(고정 9절 176줄, 단일 `flat` 배지 5개, `Verification Matrix and Community Contributions` 포함), 배포 대상 하위 8개 크레이트 4단 경량 `crates/nltk-{infra,core,text,corpus,nlp,parse,semantics,cli}/README.md`(`xtask` 제외), 단일 루트 Apache License Version 2.0 `LICENSE`(하위 사본 0건), 그리고 전 공개 9개 라이브러리 크레이트 `#![warn(missing_docs)]` 영문 Rustdoc 및 실행 가능 Doc-test 66건(실행 60건 + `no_run` 6건, `ignore` 0건). 별도 `docs/guides/`·`docs/reference/`·`CHANGELOG.md`는 두지 않습니다.
+  - **내부 한국어 거버넌스 정본**: `docs/architecture.md`(본 문서), `docs/decisions/`, `GEMINI.md`, `.agents/rules/`.
+
+### 5.2 `cargo xtask ci` 6단계 양방향 피처 품질 게이트 (`DQ-6`, `DQ-152`, `DQ-155`, `DQ-158`~`DQ-167`)
 
 로컬 검증 환경(RAM 7.4 GiB)에서는 대량 Doc-test 병렬 컴파일 시 메모리 초과를 방지하기 위해 `CARGO_BUILD_JOBS=4 cargo xtask ci` 실행을 기본 권장합니다.
 
 | 단계 | 실행 명령 | 검증 항목 |
 |---|---|---|
 | 1/6 | `cargo fmt --all -- --check` | 워크스페이스 전역 코드 포매팅 일관성 |
-| 2/6a · 2/6b | `cargo clippy -p nltk-resf-infra -p nltk-resf --all-targets -- -D warnings` → `cargo clippy --workspace --all-targets -- -D warnings` | 기본 무의존성(`http` 꺼짐)과 전체 워크스페이스(`nltk-resf-cli`·`http` 켜짐) 양방향 정적 분석 경고 0건, `[workspace.lints.rust] deprecated = "deny"` 및 하위 7개 크레이트 `#![warn(missing_docs)]` 집행 |
+| 2/6a · 2/6b | `cargo clippy -p nltk-resf-infra -p nltk-resf --all-targets -- -D warnings` → `cargo clippy --workspace --all-targets -- -D warnings` | 기본 무의존성(`http` 꺼짐)과 전체 워크스페이스(`nltk-resf-cli`·`http` 켜짐) 양방향 정적 분석 경고 0건, `[workspace.lints.rust] deprecated = "deny"` 및 배포 대상 9개 공개 크레이트 전원 `#![warn(missing_docs)]` 집행 |
 | 3/6a · 3/6b | `cargo test -p nltk-resf-infra -p nltk-resf` → `cargo test --workspace` | 기본 무의존성 단위·통합 테스트(88건)와 전체 워크스페이스 단위·통합·로컬 루프백 테스트(308건) 전원 통과 |
-| 4/6a · 4/6b | `cargo test --doc -p nltk-resf-infra -p nltk-resf` → `cargo test --doc --workspace` | 기본 무의존성 Doc-test(11건)와 전체 워크스페이스 Doc-test(53건, 하위 7개 라이브러리 크레이트 전량 `0 tests` 해소 및 `http` 조건부 양방향 검증) 전원 통과 |
+| 4/6a · 4/6b | `cargo test --doc -p nltk-resf-infra -p nltk-resf` → `cargo test --doc --workspace` | 기본 무의존성 Doc-test(19건: `nltk_resf` 8 + `nltk_resf_infra` 11)와 전체 워크스페이스 Doc-test(66건: 배포 대상 9개 라이브러리 타깃 전원 `0 tests` 해소, 실행 60 + `no_run` 6, `ignore` 0) 전원 통과 |
 | 5/6a · 5/6b | `RUSTDOCFLAGS="-D warnings" cargo doc -p nltk-resf-infra -p nltk-resf --no-deps` → `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | 기본 및 전체 워크스페이스 공개 API 문서화, `[workspace.lints.rustdoc] broken_intra_doc_links = "deny"`, 누락 문서 경고 0건 검증 |
-| 6/6a · 6/6b | `cargo xtask check-ledger` → `cargo tree -p nltk-resf-infra -e normal` & `cargo tree -p nltk-resf -e normal` | 원장 5종 스키마(173건), `DD:` 표지 실존(1,229건) 및 `Display` 미혼입, 공개 문서 주석(`//!`, `///`)·공개 마크다운 내부 표지 누출 0건, 프로덕션 금지 패턴·`unsafe` 0건, 모든 크레이트 루트 `#![deny(unsafe_code)]`, 파사드 와일드카드·`Unimplemented` 인용·잔여 `ENTRY_CARD_*.json` 0건, 그리고 기본 무의존성 빌드 의존성 트리의 `ureq`·`rustls` 0건 격리 검증 |
+| 6/6a · 6/6b | `cargo xtask check-ledger` → `cargo tree -p nltk-resf-infra -e normal` & `cargo tree -p nltk-resf -e normal` | 원장 5종 스키마(177건), `DD:` 표지 실존(1,231건) 및 `Display` 미혼입, 공개 문서 주석(`//!`, `///`)·공개 마크다운 9개 내부 표지 누출 0건, 프로덕션 금지 패턴·`unsafe` 0건, 모든 크레이트 루트 `#![deny(unsafe_code)]`, 파사드 와일드카드·`Unimplemented` 인용·잔여 `ENTRY_CARD_*.json` 0건, 그리고 기본 무의존성 빌드 의존성 트리의 `ureq`·`rustls` 0건 격리 검증 |
 
-### 5.3 최종 승인 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`, `DQ-93`, `DQ-102`, `DQ-112`, `DQ-122`, `DQ-130`, `DQ-139`, `DQ-150`, `DQ-152`, `DQ-158`)
+### 5.3 최종 승인 외부 의존성 격리 현황 (`F-2`, `DQ-5`, `DQ-13`, `DQ-16`, `DQ-21`, `DQ-28`, `DQ-41`, `DQ-51`, `DQ-60`, `DQ-71`, `DQ-83`, `DQ-93`, `DQ-102`, `DQ-112`, `DQ-122`, `DQ-130`, `DQ-139`, `DQ-150`, `DQ-152`, `DQ-158`, `DQ-166`)
 
-`core`~`semantics-1` 전 구간에서 외부 크레이트 4종을 유지한 뒤, `semantics-2`에서 조건부 이연 `O-3` 소비를 위해 비동기 런타임 없는 순수 동기 HTTP·TLS 클라이언트 `ureq` 1종만 선택적 `http` 피처 전용으로 추가 승인했습니다(`crates/nltk-cli`는 순수 `std::env::args` 파서로 신규 외부 크레이트 0건, `docs-1` 역시 신규 외부 크레이트 0건). 핵심 라이브러리 기본 빌드(`default = []`)는 기존 4종만으로 무의존성 빌드를 유지하며, 워크스페이스 전체 승인 외부 크레이트는 아래 **5종**으로 완결됩니다.
+`core`~`semantics-1` 전 구간에서 외부 크레이트 4종을 유지한 뒤, `semantics-2`에서 조건부 이연 `O-3` 소비를 위해 비동기 런타임 없는 순수 동기 HTTP·TLS 클라이언트 `ureq` 1종만 선택적 `http` 피처 전용으로 추가 승인했습니다(`crates/nltk-cli`는 순수 `std::env::args` 파서로 신규 외부 크레이트 0건, `docs-1`·`docs-2` 역시 신규 외부 크레이트 0건이며 `docs-2`에서는 10개 `Cargo.toml`과 `Cargo.lock`을 무수정으로 유지했습니다). 핵심 라이브러리 기본 빌드(`default = []`)는 기존 4종만으로 무의존성 빌드를 유지하며, 워크스페이스 전체 승인 외부 크레이트는 아래 **5종**으로 완결됩니다.
 
 | 외부 크레이트 | 선언 위치 및 설정 | 소비 모듈 | 공개 API 격리 방식 |
 |---|---|---|---|
