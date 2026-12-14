@@ -2299,7 +2299,7 @@
       "title": "[workspace.lints.rustdoc] broken_intra_doc_links = \"deny\", 단계적 #![warn(missing_docs)] 기준선 및 문서 규약 편입·docs/architecture.md 계층 지정 계약",
       "status": "active",
       "phase": "docs-1",
-      "decision": "루트 Cargo.toml에 [workspace.lints.rustdoc] 절과 broken_intra_doc_links = \"deny\"를 선언하여 모든 워크스페이스 멤버가 [lints] workspace = true로 상속하도록 고정한다. 공개 API 누락 문서 방지를 위해 docs-1에서는 문서화가 완료되는 하위 7개 라이브러리 크레이트 루트(crates/nltk-{infra,core,text,corpus,nlp,parse,semantics}/src/lib.rs)에 #![warn(missing_docs)]를 단계적으로 선언하고, docs-2에서 최상위 src/lib.rs 문서화를 완료하는 시점에 최상위 파사드까지 일괄 확장하여 CI의 cargo clippy -- -D warnings 및 RUSTDOCFLAGS=\"-D warnings\" cargo doc에서 누락 문서 0건을 강제한다. 아울러 공개 영문 문서 작성 규약 4종(.agents/rules/formal-english.md, rustdoc-standard.md, readme-standard.md, repo-docs-standard.md)을 로컬 규칙 체계로 편입하고, docs/architecture.md는 프로젝트의 Internal(한국어) 상주 아키텍처 정본으로 지정하여 GEMINI.md에 명시한다.",
+      "decision": "루트 Cargo.toml에 [workspace.lints.rustdoc] 절과 broken_intra_doc_links = \"deny\"를 선언하여 모든 워크스페이스 멤버가 [lints] workspace = true로 상속하도록 고정한다. 공개 API 누락 문서 방지를 위해 docs-1에서는 문서화가 완료되는 하위 7개 라이브러리 크레이트 루트(crates/nltk-{infra,core,text,corpus,nlp,parse,semantics}/src/lib.rs)에 #![warn(missing_docs)]를 단계적으로 선언하고, docs-2에서 최상위 src/lib.rs 문서화를 완료하는 시점에 최상위 파사드까지 일괄 확장하여 CI의 cargo clippy -- -D warnings 및 RUSTDOCFLAGS=\"-D warnings\" cargo doc에서 누락 문서 0건을 강제한다. 아울러 공개 영문 문서 작성 규약 4종(.agents/rules/formal-english.md, rustdoc-standard.md, readme-standard.md, repo-docs-standard.md)을 로컬 규칙 체계로 편입하고, docs/architecture.md는 프로젝트의 Internal(한국어) 상주 아키텍처 정본으로 지정하여 GEMINI.md에 명시한다. [docs-1 STOP-0 실측 보강(DQ-163): 로컬 .agents/rules/의 영문 문체 규약 실존 파일명은 formal_english_writing_guidelines.md이며, 이동·개명 없이 현행 경로를 정본 규약으로 준수한다.]",
       "rationale": "깨진 인트라독 링크와 누락 문서를 임시 allow 우회 없이 CI에서 자동 차단하면서, 공개 영어 문서와 내부 한국어 거버넌스 정본 사이의 언어·식별자 경계를 명확히 분리하기 위함이다.",
       "affects": [
         "Cargo.toml",
@@ -2361,6 +2361,31 @@
         "crates/nltk-nlp/src/",
         "crates/nltk-parse/src/",
         "crates/nltk-semantics/src/"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "DQ-163",
+      "title": "docs-1 STOP-0·STOP-1 실측 세부 분기 5건 보강 및 docs-1 공식 종결",
+      "status": "active",
+      "phase": "docs-1",
+      "decision": "docs-1 STOP-0 및 STOP-1 전수 실측과 사후 판정 결과에 따라 다음 5개 세부 사항을 확정한다. (1) crates.io API 읽기 전용 조회에서 목표 9개 패키지명(nltk-resf, nltk-resf-{infra,core,text,corpus,nlp,parse,semantics,cli}) 전량이 HTTP 404(미등록, 선점 충돌 0건)로 확인되었으므로 일괄 개명을 확정하고, 루트 [workspace.dependencies]의 nltk-resf = { path = \".\" } 및 crates/nltk-cli/Cargo.toml의 nltk-resf = { workspace = true, features = [\"http\"] } 연결, xtask/src/main.rs 테스트 픽스처(pub use nltk_resf_infra::util::*;) 동기화를 적용한다. 반면 NLTK_DATA, NLTK_DOWNLOAD_URL, nltk:, nltk_data, [nltk_data], 공개 Rust 타입명(NltkError, NLTKWordTokenizer 등), 기존 비문서 주석 // DD:DQ-1~// DD:DQ-157, crates/nltk-* 디렉토리 8종 및 xtask는 그대로 보존한다. (2) 로컬 .agents/rules/의 영문 문체 규약 실존 파일명이 .agents/rules/formal_english_writing_guidelines.md임을 실측 확인하여 이동·개명 없이 현행 경로를 정본 규약으로 준수한다(DQ-159 보강). (3) 공개 문서 주석 내 내부 표지 혼입 5건(crates/nltk-nlp/src/tokenize/{nist,texttiling}.rs 및 crates/nltk-semantics/src/inference/api.rs의 DQ-*/O-1 표지 3건, crates/nltk-nlp/src/{text.rs,sentiment/sentiment_analyzer.rs}의 rej:* 표지 2건)과 통합 테스트 tests/parse_facade.rs의 페이즈 표기를 전량 정화하고, 하위 7개 크레이트 문서 주석의 구 명칭 및 모호 수식어(lightweight 7건, fast 5건)를 객관적 기술 표현으로 치환한다(relextract.rs의 underscore-joined는 문자 '_' 지칭으로 유지, src/lib.rs:1033의 fast는 docs-2로 이관). (4) xtask/src/main.rs의 공개 문서 내부 표지 격리 검사 정규식을 (?:^|[^A-Za-z0-9_-])DD:, \\bDQ-[1-9][0-9]*\\b, \\bO-[1-9][0-9]*\\b로 확정하여 crates/nltk-corpus/src/encoding.rs의 ISO-8859-1/2/15 및 공개 마크다운 날짜 표기(YYYY-MM-DD:) 오탐을 차단하고, 스캔 범위를 collect_production_rust_files(#[cfg(test)] 제외)의 //!·/// 줄과 실존하는 공개 마크다운 파일로 한정하며 단위 테스트 3건(xtask 총 10건)으로 검증한다. (5) 하위 7개 라이브러리 크레이트의 4단 영문 Rustdoc 적용 밀도를 A안(전수 # Errors + 핵심 4단 계약)으로 확정하여, 7개 크레이트 루트(//!)와 44개 최상위 공개 모듈(도메인 40개 + limits 4개)에 53건의 Doc-test(실행 50건 + no_run 3건, nltk-resf-infra 기본 11건 / http 활성 13건, ignore 0건)를 확보하고, 하위 7개 크레이트의 Result 반환 공개 API 총 1,426건(pub fn 1,354건 + pub trait fn 72건) 전량에 # Errors 섹션을 기재한다(100.0%).",
+      "rationale": "docs-1 STOP-0·STOP-1 실측에서 확정된 crates.io 가용성·보존 경계, 로컬 영문 규약 경로, 공개 문서 정화 범위, ISO-8859 오탐 차단 정규식, 그리고 하위 7개 크레이트 전수 # Errors 및 Doc-test 밀도 기준을 결정 원장에 정본으로 고정하여 미전사분을 0건으로 해소하고 docs-1을 공식 종결·동결하기 위함이다.",
+      "affects": [
+        "Cargo.toml",
+        "crates/nltk-cli/Cargo.toml",
+        "crates/nltk-infra/src/",
+        "crates/nltk-core/src/",
+        "crates/nltk-text/src/",
+        "crates/nltk-corpus/src/",
+        "crates/nltk-nlp/src/",
+        "crates/nltk-parse/src/",
+        "crates/nltk-semantics/src/",
+        "tests/parse_facade.rs",
+        "xtask/src/main.rs",
+        "docs/decisions/SPEC.md",
+        "docs/architecture.md",
+        "GEMINI.md"
       ],
       "supersedes": []
     }
