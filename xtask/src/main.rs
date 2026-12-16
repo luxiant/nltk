@@ -1301,6 +1301,7 @@ fn display_rel(root: &Path, path: &Path) -> String {
         .unwrap_or(path)
         .display()
         .to_string()
+        .replace('\\', "/")
 }
 
 /// Strip comments and string/char literals from Rust source, preserving line boundaries.
