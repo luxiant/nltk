@@ -92,13 +92,9 @@ fn build_graph_from_span(tokens: &[&str], span: &DependencySpan) -> Result<Depen
             root_addr = Some(addr);
         }
     }
-    for idx in 0..tokens.len() {
+    for (idx, &arc) in span.arcs.iter().enumerate().take(tokens.len()) {
         let addr = idx + 1;
-        let head_addr = if span.arcs[idx] < 0 {
-            0usize
-        } else {
-            (span.arcs[idx] as usize) + 1
-        };
+        let head_addr = if arc < 0 { 0usize } else { (arc as usize) + 1 };
         dg.add_arc(head_addr, addr)?;
     }
     dg.set_root(root_addr);

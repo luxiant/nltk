@@ -480,8 +480,13 @@ impl AlignmentInfo {
 
     pub(crate) fn zero_indexed_alignment(&self) -> Alignment {
         let mut pairs = Vec::with_capacity(self.trg_sentence.len().saturating_sub(1));
-        for j in 1..self.trg_sentence.len() {
-            let src_i = self.alignment[j];
+        for (j, &src_i) in self
+            .alignment
+            .iter()
+            .enumerate()
+            .take(self.trg_sentence.len())
+            .skip(1)
+        {
             let zero_i = if src_i == 0 { None } else { Some(src_i - 1) };
             pairs.push((j - 1, zero_i));
         }

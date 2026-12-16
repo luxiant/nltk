@@ -18,7 +18,7 @@
 //!
 //! | Feature | Default | Effect | Dependency Impact |
 //! | --- | --- | --- | --- |
-//! | `default` | Yes | Offline-safe core infrastructure without network I/O | Core dependencies only (`regex`, `serde`, `serde_json`, `zip`) |
+//! | `default` | Yes | Offline-safe core infrastructure without network I/O | Core dependencies only (`regex`, `serde_json`, `zip`) |
 //! | `http` | No | Enables `downloader::HttpClientTransport` and `downloader::HttpTransportConfig` | Adds synchronous pure-Rust TLS client (`ureq` with `rustls`) |
 //!
 //! # Modules

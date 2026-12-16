@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
+### Fixed
+- Replace constant-size `chunks_exact` calls with `as_chunks`, slice fill loops with `slice::fill`, and indexed range loops with iterators to satisfy Rust `1.100` Clippy lints while preserving MSRV `1.95`.
+- Format canonicalized Windows paths as RFC 8089 `file:///...` URIs (stripping `\\?\` prefixes and converting backslashes) in `nltk-resf-infra` `DataFinder` tests, and compare `validate_archive_member_path` doc-test outputs via `Path` equality for cross-platform separator compatibility.
+- Remove the unused direct `serde` dependency from `nltk-resf-infra` and redundant `package.homepage` entries matching `package.repository` across published workspace manifests to eliminate Cargo `1.100` manifest warnings.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added
@@ -29,5 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The default build of `nltk-resf` is offline and excludes HTTP/TLS clients (`ureq`, `rustls`) and CLI binaries; enable the `http` feature for live downloads.
 - External binary and JVM wrappers (`Stanford`, `CoreNLP`, `Malt`, `Bllip`, `Prover9`, `Mace4`, `Boxer`, `Weka`, `CRF`), external ML and scientific bridges (`numpy`, `scipy`, `scikit-learn`), Python `pickle` deserialization, GUI tools, Matplotlib plotting, and live social-network API clients are excluded from this pure-Rust core release.
 
-[Unreleased]: https://github.com/luxiant/nltk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/luxiant/nltk/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/luxiant/nltk/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/luxiant/nltk/releases/tag/v1.0.0

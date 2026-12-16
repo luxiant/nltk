@@ -7,11 +7,13 @@
 //! # Examples
 //!
 //! ```rust
+//! use std::path::Path;
+//!
 //! use nltk_resf_infra::pathsec::validate_archive_member_path;
 //!
 //! # fn main() -> nltk_resf_infra::Result<()> {
 //! let safe = validate_archive_member_path("corpora/sample/readme.txt")?;
-//! assert_eq!(safe.to_string_lossy(), "corpora/sample/readme.txt");
+//! assert_eq!(safe, Path::new("corpora/sample/readme.txt"));
 //! assert!(validate_archive_member_path("../escape.txt").is_err());
 //! # Ok(())
 //! # }

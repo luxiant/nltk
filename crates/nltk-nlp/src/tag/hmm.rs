@@ -670,9 +670,7 @@ impl HiddenMarkovModelTagger {
         }
         let n = self.states.len();
         let mut beta = vec![vec![NINF; n]; t_len];
-        for slot in &mut beta[t_len - 1] {
-            *slot = 0.0; // log2(1)
-        }
+        beta[t_len - 1].fill(0.0); // log2(1)
 
         for t in (0..t_len - 1).rev() {
             let next_tok = tokens[t + 1];

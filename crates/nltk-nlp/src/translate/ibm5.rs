@@ -39,8 +39,8 @@ impl Slots {
     fn vacancies_at(&self, position: usize) -> isize {
         let end = position.min(self.len());
         let mut count = 0isize;
-        for k in 1..=end {
-            if !self.occupied[k] {
+        for &occupied in self.occupied.iter().take(end + 1).skip(1) {
+            if !occupied {
                 count += 1;
             }
         }

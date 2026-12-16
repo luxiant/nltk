@@ -1055,6 +1055,17 @@ mod tests {
 
     fn assert_send_sync<T: Send + Sync>() {}
 
+    fn path_to_file_url(path: &Path) -> String {
+        let raw = path.to_string_lossy();
+        let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+        let forward = stripped.replace('\\', "/");
+        if forward.starts_with('/') {
+            format!("file://{forward}")
+        } else {
+            format!("file:///{forward}")
+        }
+    }
+
     #[test]
     fn data_finder_and_pointers_are_send_sync() {
         assert_send_sync::<DataFinder>();
@@ -1163,7 +1174,7 @@ mod tests {
 
         // Sandboxed `file://` inside configured search root succeeds.
         let abs_hello = fs::canonicalize(text_dir.join("hello.txt")).unwrap();
-        let file_url = format!("file://{}", abs_hello.display());
+        let file_url = path_to_file_url(&abs_hello);
         assert_eq!(finder.load_text(&file_url).unwrap(), "hello world");
 
         // Missing resource returns Lookup with searched_paths preserved.
@@ -1228,7 +1239,7 @@ mod tests {
         }
 
         // `file:` outside registered data roots is rejected as PathTraversal.
-        let external_url = format!("file://{}", fs::canonicalize(&secret).unwrap().display());
+        let external_url = path_to_file_url(&fs::canonicalize(&secret).unwrap());
         let ext_err = finder.find(&external_url).unwrap_err();
         assert!(matches!(
             ext_err,

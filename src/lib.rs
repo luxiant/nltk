@@ -17,7 +17,7 @@
 //!
 //! | Feature | Default | Effect | Dependency Impact |
 //! | --- | --- | --- | --- |
-//! | `default` | Yes | Offline pure-Rust NLP library across layers 0 through 6 | Core dependencies only (`regex`, `serde`, `serde_json`, `zip`); excludes `ureq`, `rustls`, and CLI binaries |
+//! | `default` | Yes | Offline pure-Rust NLP library across layers 0 through 6 | Core dependencies only (`regex`, `serde_json`, `zip`); excludes `ureq`, `rustls`, and CLI binaries |
 //! | `http` | No | Enables `download`, `download_to`, `downloader::HttpClientTransport`, and `downloader::HttpTransportConfig` | Adds synchronous `ureq` with pure-Rust `rustls` TLS (no async runtime) |
 //!
 //! # Quick Start

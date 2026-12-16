@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 description = "Layer-1 core NLP data structures, grammars, probability distributions, and logic for nltk-resf"
 keywords = ["nltk", "nlp", "grammar", "syntax-tree", "logic"]

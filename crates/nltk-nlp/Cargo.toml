@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 description = "Layer-4 statistical NLP algorithms: classification, clustering, language models, tagging, VADER, and MT for nltk-resf"
 keywords = ["nltk", "nlp", "pos-tagging", "sentiment", "language-model"]

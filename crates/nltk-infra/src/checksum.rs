@@ -94,7 +94,7 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     }
     padded.extend_from_slice(&bit_len.to_be_bytes());
 
-    for block in padded.chunks_exact(64) {
+    for block in padded.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
         for (i, word) in w.iter_mut().take(16).enumerate() {
             let offset = i * 4;
@@ -246,7 +246,7 @@ pub(crate) fn md5_hex(data: &[u8]) -> String {
     }
     padded.extend_from_slice(&bit_len.to_le_bytes());
 
-    for block in padded.chunks_exact(64) {
+    for block in padded.as_chunks::<64>().0 {
         let mut m = [0u32; 16];
         for (i, word) in m.iter_mut().enumerate() {
             let offset = i * 4;
